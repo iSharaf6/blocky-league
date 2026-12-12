@@ -14,10 +14,13 @@ Zip: `release/submission/crazygames/upload/blocky-league-crazygames-v1.2.0.zip`.
 
 > Version 1.2.0. As asked by FC Barcelona's lawyers, every blue and garnet striped design is removed: the hero club now
 > wears a navy shirt with a gold sash, the kit and crest editors no longer allow blue and red stripes, older saves with
-> such a kit are changed to a sash in the same colours, and all three thumbnails are new. Also: keyboard control returns
-> to the game after ads (players could not kick off or pass after half time), menus work with a controller, Road to Glory
-> difficulty can be chosen on the match card and in Settings, season awards (Golden Boot, Top Assists, Golden Glove,
-> Player of the Season) and an awards race, and the squad screen now shows on older iPhones.
+> such a kit are changed to a sash in the same colours, and all three thumbnails are new. New: an Awards Night and Season
+> Review at the end of each Road to Glory season (Golden Boot, Top Assists, Golden Glove, Player of the Season, Young
+> Player), a signing unveil for new players, a LAST GASP moment for late winners, a limited Winter Cup inside Road to
+> Glory, a livelier crowd with home club tifos and a pre-match tifo display, and redesigned pitchside boards. Fixed:
+> keyboard control now returns to the game after ads (players could not kick off or pass after half time), menus work
+> with a controller, the squad screen shows on older iPhones, flicker at goals and kick-offs, and the game recovers from
+> a lost graphics context instead of freezing.
 
 **Reply to Christophe (CrazyGames) by 18 December:**
 
