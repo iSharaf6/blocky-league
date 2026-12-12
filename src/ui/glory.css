@@ -191,9 +191,6 @@ button.gl-soon { appearance: none; width: 100%; margin: 0; cursor: pointer; colo
   box-shadow: 0 2px 0 #b9b5aa;
 }
 
-/* The AI difficulty chip (ui/career.ts diffChip): the same chip; blue while the player has eased the AI. */
-.cr-next .mc-chip.gl-diff.eased { color: #fff; background: var(--blue); box-shadow: 0 2px 0 var(--blue-d); }
-
 /* (A taller target than it looks: the chip is small, the tap area is not.) */
 .cr-next .mc-chip.gl-len { position: relative; }
 .cr-next .mc-chip.gl-len::after { content: ''; position: absolute; inset: -9px -5px; }

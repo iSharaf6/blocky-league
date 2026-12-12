@@ -12,12 +12,11 @@ import { ads } from '../platform/ads';
 import {
   BOTTOM_DIVISION, CLUBS_PER_DIVISION, DIVISION_NAMES, MATCHDAYS, STADIUM_MAX, STADIUM_NAMES, TOP_DIVISION, YOU,
   afterMatch, clubRating, compsDue, compTieReward, cupClubs, cupDue, cupTieReward, finishSeason, forfeitScore, groundBonus, leagueClubs, leagueTable,
-  matchAttendance, matchReward, newSeason, nextMatch, payTable, refreshMarket, resolveCompTie, resolveCupTie, resolveMatchday,
+  matchAttendance, matchDifficulty, matchReward, newSeason, nextMatch, payTable, refreshMarket, resolveCompTie, resolveCupTie, resolveMatchday,
   rivalStadiumLevel, startAsLegend, startNextSeason,
   type CareerState, type Fixture, type LeagueClub, type NextMatch, type SeasonState, type TableRow,
 } from '../meta/career';
 import { CUP_AFTER, ROUND_NAMES, cupPrize, retiredCupNote, type TieOutcome } from '../meta/cup';
-import { gloryCoinScale, gloryEased, gloryLevel, gloryScaled, nextGloryPick } from '../meta/gloryDifficulty';
 import { COMP_NAMES, CONT_PRIZE, STAGE_NAMES, WORLD_PRIZE, type CompOutcome } from '../meta/comps';
 import { payBoard } from '../meta/board';
 import { payoutText, syncCareerGems } from '../meta/gemSources';
@@ -255,21 +254,6 @@ function lenChip(app: AppContext): string {
   return `<button class="mc-chip gl-len" data-a="len" aria-label="Match length: ${m} minute halves. Tap to change">${pixelIcon('clock', 'currentColor', 1.1, 'inl')}${m} MIN</button>`;
 }
 
-/**
- * The AI difficulty chip on the next-match card (meta/gloryDifficulty.ts): the level this match is played at, a tap one
- * level easier, down to EASY, then back to the division's own. Blue while eased (the coins are scaled then).
- */
-function diffChip(app: AppContext, division: number): string {
-  const pick = app.save.settings.gloryDifficulty;
-  const lvl = DIFFICULTIES[gloryLevel(division, pick)];
-  return `<button class="mc-chip gl-len gl-diff${gloryEased(division, pick) ? ' eased' : ''}" data-a="diff" data-v="${division}" aria-label="AI difficulty: ${lvl}. Tap to change">AI ${lvl}</button>`;
-}
-
-/** Coins on a card as this match pays them with the player's difficulty pick (AUTO: as they are). */
-function paid(app: AppContext, division: number, coins: number): number {
-  return Math.round(coins * gloryCoinScale(division, app.save.settings.gloryDifficulty));
-}
-
 /** The next league match: both clubs, the big PLAY (and SIM for an ordinary one), and what a result pays. */
 function leagueCard(app: AppContext, st: CareerState, nm: NextMatch, table: TableRow[]): string {
   const club = st.club!;
@@ -294,15 +278,14 @@ function leagueCard(app: AppContext, st: CareerState, nm: NextMatch, table: Tabl
   const chip = tag ? `<span class="mc-chip story ${tag.tone}">${esc(tag.tag)}</span>` : `<span class="mc-chip div">DIV ${season.division}</span>`;
   const line = tag
     ? `<p class="mc-pay story">${esc(tag.line)}</p>`
-    : `<p class="mc-pay">WIN +${fmt(paid(app, season.division, pay.win))}${sep()}DRAW +${fmt(paid(app, season.division, pay.draw))}${sep()}LOSS +${fmt(paid(app, season.division, pay.loss))}${sep()}GOAL +${paid(app, season.division, pay.goal)}</p>`;
+    : `<p class="mc-pay">WIN +${fmt(pay.win)}${sep()}DRAW +${fmt(pay.draw)}${sep()}LOSS +${fmt(pay.loss)}${sep()}GOAL +${pay.goal}</p>`;
   // SIM THIS MATCH (meta/week.ts): an ordinary league match settled in one tap for half the coins. Derbies,
   // deciders and cup ties are always played, so the button is only there when it can be used.
   const sim = simBlock(st) ? '' : '<button class="btn gl-sim" data-a="sim" aria-label="Sim this match: the result now, for half the coins">SIM<small>HALF COINS</small></button>';
   return `<section class="mc-next cr-next">
       <div class="mc-nexttop">
         ${chip}
-        <span>MATCHDAY ${nm.md + 1}/${MATCHDAYS}</span>
-        ${diffChip(app, season.division)}
+        <span>MATCHDAY ${nm.md + 1}/${MATCHDAYS}${sep()}AI ${DIFFICULTIES[matchDifficulty(season.division)]}</span>
         ${lenChip(app)}
         <span class="mc-chip ${nm.userHome ? 'home' : 'away'}">${nm.userHome ? 'HOME' : 'AWAY'}</span>
       </div>
@@ -323,15 +306,13 @@ function compCard(app: AppContext, st: CareerState, nm: NextMatch): string {
   const world = nm.competition === 'world';
   const prize = world ? WORLD_PRIZE : CONT_PRIZE;
   const stage = nm.stage ?? 'group';
-  const pz = (c: number) => fmt(paid(app, TOP_DIVISION, c));
-  const stake = stage === 'final' ? `LIFT IT +${pz(prize.final + prize.trophy)}` : stage === 'sf' ? `REACH THE FINAL +${pz(prize.sf)}` : `GROUP WIN +${pz(prize.group)}`;
+  const stake = stage === 'final' ? `LIFT IT +${fmt(prize.final + prize.trophy)}` : stage === 'sf' ? `REACH THE FINAL +${fmt(prize.sf)}` : `GROUP WIN +${fmt(prize.group)}`;
   const venue = nm.neutral ? '<span class="mc-chip">NEUTRAL</span>' : `<span class="mc-chip ${nm.userHome ? 'home' : 'away'}">${nm.userHome ? 'HOME' : 'AWAY'}</span>`;
   const label = nm.label.replace(`${COMP_NAMES[nm.competition as 'continental' | 'world']} `, '');
   return `<section class="mc-next cr-next cup-next ${world ? 'world-next' : 'cont-next'}">
       <div class="mc-nexttop">
         <span class="mc-chip cup">${pixelIcon('trophy', 'currentColor', 1.6, 'inl')}${world ? 'WORLD' : 'CONTINENTAL'}</span>
-        <span>${esc(label)}</span>
-        ${diffChip(app, TOP_DIVISION)}
+        <span>${esc(label)}${sep()}AI ${DIFFICULTIES[matchDifficulty(TOP_DIVISION)]}</span>
         ${lenChip(app)}
         ${venue}
       </div>
@@ -351,13 +332,12 @@ function cupCard(app: AppContext, st: CareerState, nm: NextMatch): string {
   const them = sideHtml(themKit, nm.rival.short, nm.rival.name, `OVR ${nm.rival.rating}${sep()}DIV ${nm.rivalDivision}`);
   const round = ROUND_NAMES[nm.cupRound];
   const venue = nm.neutral ? '<span class="mc-chip">NEUTRAL</span>' : `<span class="mc-chip ${nm.userHome ? 'home' : 'away'}">${nm.userHome ? 'HOME' : 'AWAY'}</span>`;
-  const prize = paid(app, division, cupPrize(nm.cupRound, true, division));
+  const prize = cupPrize(nm.cupRound, true, division);
   const stake = nm.cupRound === 2 ? `LIFT THE CUP +${fmt(prize)}` : `GO THROUGH +${fmt(prize)}`;
   return `<section class="mc-next cr-next cup-next">
       <div class="mc-nexttop">
         <span class="mc-chip cup">${pixelIcon('trophy', 'currentColor', 1.6, 'inl')}CUP</span>
-        <span>${round}</span>
-        ${diffChip(app, division)}
+        <span>${round}${sep()}AI ${DIFFICULTIES[matchDifficulty(division)]}</span>
         ${lenChip(app)}
         ${venue}
       </div>
@@ -474,18 +454,6 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
           buzz('tap');
           draw();
           scr.toast(`${app.save.settings.halfMinutes} MINUTE HALVES`, 'info');
-        },
-        // AI DIFFICULTY (meta/gloryDifficulty.ts): one level easier a tap, down to EASY, then the division's own again.
-        diff: (el) => {
-          const s = app.save.settings;
-          // (The card's own division: a continental or world tie is played at the top division's level.)
-          const division = Number(el.dataset.v) || st.season?.division || BOTTOM_DIVISION;
-          s.gloryDifficulty = nextGloryPick(division, s.gloryDifficulty);
-          app.persist();
-          buzz('tap');
-          draw();
-          const pct = Math.round(gloryCoinScale(division, s.gloryDifficulty) * 100);
-          scr.toast(`AI ${DIFFICULTIES[gloryLevel(division, s.gloryDifficulty)]} / ${pct < 100 ? `MATCH COINS ${pct}%` : 'FULL MATCH COINS'}`, 'info');
         },
         staff: () => openClub(app, { tab: 'staff', backLabel: 'ROAD TO GLORY', onBack: () => openCareer(app, undefined, tab) }),
         stafflocked: () => scr.toast(`STAFF OPENS AFTER ${staffLeft(st)} MORE ${staffLeft(st) === 1 ? 'MATCH' : 'MATCHES'}`, 'info'),
@@ -611,8 +579,6 @@ export function playMatchday(app: AppContext, st: CareerState): void {
   const decider = tag && /DECIDER|SURVIVAL/.test(tag.tag) ? tag.tag : undefined;
   st.notice = null;
   closeMeta();
-  // ROAD TO GLORY's difficulty pick, fixed for this match: its level and its coins (meta/gloryDifficulty.ts).
-  const pick = app.save.settings.gloryDifficulty;
   app.startMatch({
     kind: 'career',
     decider,
@@ -620,8 +586,7 @@ export function playMatchday(app: AppContext, st: CareerState): void {
     away: nm.away,
     kits: nm.kits,
     humanSide: userHome ? 0 : 1,
-    // (The division's level, or easier where the player picked it: meta/gloryDifficulty.ts.)
-    difficulty: gloryLevel(division, pick),
+    difficulty: matchDifficulty(division),
     halfMinutes: app.save.settings.halfMinutes,
     // (At home the fans' mood shows in the stands: fuller after a festival, thinner after a protest. meta/events.ts)
     attendance: Math.max(0.1, Math.min(1, matchAttendance(venue) + (userHome ? fanAttendance(st) : 0))),
@@ -637,7 +602,7 @@ export function playMatchday(app: AppContext, st: CareerState): void {
       const my = userHome ? r.score[0] : r.score[1];
       const their = userHome ? r.score[1] : r.score[0];
       if (ok) recordFacts(cur, r, userHome ? 0 : 1, xi, rival.name);
-      return ok ? gloryScaled(groundBonus(cur, matchReward(division, stadium, my, their), userHome, division), division, pick) : { coins: 0, label: 'MATCH ALREADY SETTLED' };
+      return ok ? groundBonus(cur, matchReward(division, stadium, my, their), userHome, division) : { coins: 0, label: 'MATCH ALREADY SETTLED' };
     },
     nextLabel: 'BACK TO THE ROAD',
     onDone: (r) => {
@@ -685,8 +650,6 @@ function playCupTie(app: AppContext, st: CareerState, nm: NextMatch): void {
   };
   st.notice = null;
   closeMeta();
-  // ROAD TO GLORY's difficulty pick, fixed for this match: its level and its coins (meta/gloryDifficulty.ts).
-  const pick = app.save.settings.gloryDifficulty;
   app.startMatch({
     kind: 'career',
     // A cup tie lost can be played again once (main.ts, economy v3).
@@ -695,7 +658,7 @@ function playCupTie(app: AppContext, st: CareerState, nm: NextMatch): void {
     away: nm.away,
     kits: nm.kits,
     humanSide: hs,
-    difficulty: gloryLevel(division, pick),
+    difficulty: matchDifficulty(division),
     halfMinutes: app.save.settings.halfMinutes,
     attendance: neutral ? 1 : matchAttendance(venue),
     stadiumLevel: venue,
@@ -712,8 +675,7 @@ function playCupTie(app: AppContext, st: CareerState, nm: NextMatch): void {
       const cur = current();
       outcome = cur ? resolveCupTie(cur, my, their, won, pens) : null;
       if (cur && outcome) recordFacts(cur, r, hs, xi, rival.name);
-      const paidTie = cur ? groundBonus(cur, cupTieReward(division, stadium, my, their, outcome), userHome && !neutral, division) : cupTieReward(division, stadium, my, their, outcome);
-      return gloryScaled(paidTie, division, pick);
+      return cur ? groundBonus(cur, cupTieReward(division, stadium, my, their, outcome), userHome && !neutral, division) : cupTieReward(division, stadium, my, their, outcome);
     },
     nextLabel: 'BACK TO THE ROAD',
     onDone: () => {
@@ -779,8 +741,6 @@ function playCompTie(app: AppContext, st: CareerState, nm: NextMatch): void {
   };
   st.notice = null;
   closeMeta();
-  // ROAD TO GLORY's difficulty pick, fixed for this match: its level and its coins (meta/gloryDifficulty.ts).
-  const pick = app.save.settings.gloryDifficulty;
   app.startMatch({
     kind: 'career',
     // A knockout lost (the semi final, the final) can be played again once (main.ts, economy v3).
@@ -789,7 +749,7 @@ function playCompTie(app: AppContext, st: CareerState, nm: NextMatch): void {
     away: nm.away,
     kits: nm.kits,
     humanSide: hs,
-    difficulty: gloryLevel(TOP_DIVISION, pick),
+    difficulty: matchDifficulty(TOP_DIVISION),
     halfMinutes: app.save.settings.halfMinutes,
     attendance: neutral ? 1 : matchAttendance(venue),
     stadiumLevel: venue,
@@ -807,7 +767,7 @@ function playCompTie(app: AppContext, st: CareerState, nm: NextMatch): void {
       outcome = cur ? resolveCompTie(cur, my, their, won, pens) : null;
       if (cur && outcome) recordFacts(cur, r, hs, xi, rival.name);
       const base = compTieReward(division, stadium, my, their, outcome);
-      return gloryScaled(cur ? groundBonus(cur, base, userHome && !neutral, division) : base, TOP_DIVISION, pick);
+      return cur ? groundBonus(cur, base, userHome && !neutral, division) : base;
     },
     nextLabel: 'BACK TO THE ROAD',
     onDone: () => {

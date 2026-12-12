@@ -1,7 +1,6 @@
 import { sfx } from '../audio/sfx';
 import { stripeSafeKit } from '../core/noStripeClash';
 import { WEATHER_KINDS } from '../sim/weather';
-import { GLORY_AUTO, gloryPick } from '../meta/gloryDifficulty';
 import { logoSvg } from './gameLogo';
 import {
   ASSIST_LEVELS, CAM_ZOOMS, controlsOf, levelOf, levelTitle, type AssistLevel, type Challenge, type ControlSettings, type SaveData, BALL_SKIN_IDS,
@@ -2130,7 +2129,6 @@ export class Menus {
               <button data-k="colorblind"></button>
               <button data-k="quickSubs"></button>
               <button data-k="sideShows"></button>
-              <button data-k="gloryDifficulty"></button>
             </div>
             <div class="set-pane set-grid ctl-grid" data-pane="controls" role="tabpanel">
               ${rows.map(ctlRow).join('')}
@@ -2391,7 +2389,6 @@ export class Menus {
     const labels: Record<string, string> = {
       sfx: 'SOUND FX', crowd: 'CROWD', music: 'MUSIC', commentary: 'COMMENTARY', colorblind: 'COLOUR BLIND', quality: 'GRAPHICS',
       camZoom: 'CAMERA', ballSkin: 'BALL', celebration: 'CELEBRATION', quickSubs: 'QUICK SUBS', sideShows: 'EXTRA SCENES', textSize: 'TEXT SIZE', vibration: 'VIBRATION',
-      gloryDifficulty: 'ROAD TO GLORY AI',
     };
     const VIB: HapticLevel[] = ['off', 'light', 'full'];
     const draw = () => {
@@ -2417,12 +2414,6 @@ export class Menus {
         if (k === 'textSize') {
           // Menu and HUD text only (ui/textSize.ts): SMALL, MEDIUM, LARGE.
           b.innerHTML = `<span>${labels[k]}</span><b>${TEXT_SIZE_LABEL[s.textSize ?? 'medium']}</b>`;
-          return;
-        }
-        if (k === 'gloryDifficulty') {
-          // ROAD TO GLORY's difficulty (meta/gloryDifficulty.ts): AUTO (each division's own level), or a ceiling.
-          const p = gloryPick(s.gloryDifficulty);
-          b.innerHTML = `<span>${labels[k]}</span><b>${p === GLORY_AUTO ? 'AUTO' : DIFFICULTIES[p]}</b>`;
           return;
         }
         if (k === 'vibration') {
@@ -2464,14 +2455,9 @@ export class Menus {
         else if (k === 'quickSubs') s.quickSubs = s.quickSubs === false;
         else if (k === 'sideShows') s.sideShows = s.sideShows === false;
         else if (k === 'vibration') s.vibration = VIB[(VIB.indexOf(controlsOf(s).vibration) + 1) % VIB.length];
-        // ROAD TO GLORY AI: AUTO -> EASY -> NORMAL -> HARD -> AUTO (a LEGEND ceiling is AUTO: no division plays above it).
-        else if (k === 'gloryDifficulty') {
-          const p = gloryPick(s.gloryDifficulty);
-          s.gloryDifficulty = p === GLORY_AUTO ? 0 : p >= 2 ? GLORY_AUTO : p + 1;
-        } else (s as unknown as Record<string, boolean>)[k] = !s[k];
+        else (s as unknown as Record<string, boolean>)[k] = !s[k];
         draw();
         onChange();
-        if (k === 'gloryDifficulty') hint('<b>ROAD TO GLORY AI</b> AUTO: EACH DIVISION AT ITS OWN LEVEL. EASIER PAYS FEWER COINS');
         if (k === 'vibration' && vibRow) {
           buzz('success');
           hint(why(vibRow));
