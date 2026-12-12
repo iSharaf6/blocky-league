@@ -4,6 +4,36 @@ _Release instructions refreshed 2 October 2026. Historical research and browser 
 
 Everything you upload is already made and checked. Your part: create the accounts, accept the terms, click upload and paste. Nobody else can do those for you.
 
+## 00. v1.2.0: the FC Barcelona stripes request (12 December 2026)
+
+Zip: `release/submission/crazygames/upload/blocky-league-crazygames-v1.2.0.zip`. Covers: the three files in
+`release/submission/crazygames/covers/` (new, no stripes). Do NOT upload the old videos in
+`release/submission/crazygames/videos/`: they still show the old striped kit, so remove the videos from the listing.
+
+**Update Notes:**
+
+> Version 1.2.0. As asked by FC Barcelona's lawyers, every blue and garnet striped design is removed: the hero club now
+> wears a navy shirt with a gold sash, the kit and crest editors no longer allow blue and red stripes, older saves with
+> such a kit are changed to a sash in the same colours, and all three thumbnails are new. Also: keyboard control returns
+> to the game after ads (players could not kick off or pass after half time), menus work with a controller, Road to Glory
+> difficulty can be chosen on the match card and in Settings, season awards (Golden Boot, Top Assists, Golden Glove,
+> Player of the Season) and an awards race, and the squad screen now shows on older iPhones.
+
+**Reply to Christophe (CrazyGames) by 18 December:**
+
+> Hi Christophe,
+>
+> Thanks for the specific details. We have updated Blocky League to remove the blue and garnet striped design entirely.
+> The club that wore it now plays in a navy shirt with a gold sash, the game's thumbnails and artwork have been replaced
+> with the new kit, and players can no longer create blue and red striped kits or crests in the game (any existing ones
+> in saved games are converted automatically). Version 1.2.0 has been submitted on the developer portal and the preview
+> videos showing the old kit have been removed.
+>
+> Please let FC Barcelona's lawyers know, and tell us if they need anything else.
+>
+> Best regards,
+> Islam S
+
 ## 0. CrazyGames Full Launch update (14 October 2026)
 
 ### Reply to the 22 October review (23 October 2026)
