@@ -1,7 +1,10 @@
 import type * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CHAR_H } from '../src/render/characters';
-import { CROWD_DENSITY, FAN_HEADS, FAN_SCALE, cardColor, crowdFill, fanBodyGeometry, fanHeadGeometry } from '../src/render/crowdFans';
+import {
+  CROWD_DENSITY, FAN_HEADS, FAN_SCALE, TIFO_ZONE_GLSL, ZONE_EDGE, bindTifoZone, cardColor, crowdFill, crowdUniforms, fanBodyGeometry,
+  fanHeadGeometry, zoneCover,
+} from '../src/render/crowdFans';
 import { isBannedStripe } from '../src/core/noStripeClash';
 
 /** Every face of a mesh: its axis, which way it faces, its plane and its rectangle. */
@@ -86,5 +89,23 @@ describe('crowd fans (render/crowdFans.ts)', () => {
     expect(grid[7][18]).toBe(0xffd23a);
     // No row reads as bands of blue and red (the shirt red here, the frame white, the crest gold).
     for (const row of grid) expect(isBannedStripe(row, 'stripes')).toBe(false);
+  });
+  it('a cloth over the fans (the pre-match tifo, a bought giant tifo, the surfing flag) calms them in its zone, softly at its edge', () => {
+    // x0, x1, z0, z1 (the stadium's x and z).
+    const box = { x: -5, y: 5, z: -40, w: -36 };
+    expect(zoneCover(box, 0, -38)).toBe(1);
+    expect(zoneCover(box, 5 + ZONE_EDGE + 0.01, -38)).toBe(0);
+    expect(zoneCover(box, 0, -40 - ZONE_EDGE - 0.01)).toBe(0);
+    const edge = zoneCover(box, 5 + ZONE_EDGE / 2, -38);
+    expect(edge).toBeGreaterThan(0);
+    expect(edge).toBeLessThan(1);
+    // The shader reads both zones, and one binding shares them with every crowd material (fans, flags, cards).
+    expect(TIFO_ZONE_GLSL).toContain('uTifoBox');
+    expect(TIFO_ZONE_GLSL).toContain('uCoverBox');
+    const u = crowdUniforms();
+    const bound: Record<string, { value: unknown }> = {};
+    bindTifoZone(bound, u);
+    expect(bound.uTifoOn).toBe(u.uTifoOn);
+    expect(bound.uCoverBox).toBe(u.uCoverBox);
   });
 });

@@ -40,7 +40,8 @@ function trophyGeometry(kind: AwardKind): THREE.BufferGeometry {
   switch (kind) {
     case 'boot': {
       // A golden boot on its side, toe to screen right: the sole, the studs, the upper, the collar.
-      b.box(0.02, 0.17, 0, 0.42, 0.05, 0.15, GOLD_D);
+      // (The sole 5 mm proud of the upper at the front and back: their faces never share a plane.)
+      b.box(0.02, 0.17, 0, 0.42, 0.05, 0.16, GOLD_D);
       for (const x of [-0.13, -0.04, 0.08, 0.17]) b.box(x, 0.14, 0, 0.04, 0.03, 0.11, GOLD_D);
       b.box(-0.05, 0.25, 0, 0.28, 0.13, 0.15, GOLD, { top: GOLD_L });
       b.box(0.15, 0.225, 0, 0.16, 0.08, 0.14, GOLD, { top: GOLD_L });

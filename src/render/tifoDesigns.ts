@@ -31,6 +31,7 @@ import { stripeSafeSecond } from '../core/noStripeClash';
 import type { Kit, PlayerDef } from '../sim/types';
 import { Footballer, footballerTopVoxels, HAND_Y, paintFootballerFront, raisedGrips, VU } from './characters';
 import { cssHex, mix, shade } from './palette';
+import { FRONT_WALL_D } from './stadium';
 import { paintShirt, SHIRT_H, SHIRT_W } from './unveilStage';
 
 export const TIFO_DESIGNS = ['mosaic', 'unroll', 'twotier', 'shirt', 'scarves', 'ticker', 'figure'] as const;
@@ -505,11 +506,22 @@ export class TifoDisplay {
   private k = 0;
   private wasUp = false;
   done = false;
+  /**
+   * The stretch of the stand it covers (the stadium's x and z), for the crowd (render/stadium.ts watchTifo): the fans
+   * there keep still and lower their own flags and cards while it is up, so nothing pokes through it.
+   */
+  readonly zone: { x0: number; x1: number; z0: number; z1: number };
 
   constructor(design: TifoDesign, readonly club: TifoClub, readonly stand: TifoStand, range: TifoRange, quality: TifoQuality, seed: number) {
     this.design = quality === 'low' ? lowTifo(design) : design;
     this.range = range;
     this.group.name = 'tifo';
+    {
+      const back = stand.rows.length ? stand.rows[stand.rows.length - 1].d + 2 : 2;
+      const a = standPoint(stand, range.a0 - 0.6, -0.5, 0);
+      const b = standPoint(stand, range.a1 + 0.6, back, 0);
+      this.zone = { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) };
+    }
     const rows = stand.rows;
     const split = rows.some((r) => r.tier === 2) ? rows.filter((r) => r.tier === 2).length : Math.ceil(rows.length * 0.55);
     const segs = quality === 'low' ? 6 : quality === 'medium' ? 12 : 20;
@@ -554,6 +566,11 @@ export class TifoDisplay {
     return this.k;
   }
 
+  /** How far the crowd under it is cleared (0..1): from the first moment it starts up until it is lowered away. */
+  get cover(): number {
+    return this.done ? 0 : smooth01(this.k / 0.12);
+  }
+
   update(dt: number, time: number): void {
     if (this.done) return;
     if (this.k > 0) {
@@ -572,6 +589,7 @@ export class TifoDisplay {
   }
 
   dispose(): void {
+    this.done = true;
     this.group.removeFromParent();
     for (const d of this.disposables) d.dispose();
     this.disposables.length = 0;
@@ -687,8 +705,9 @@ export class TifoDisplay {
     const mat = this.keep(new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
     const geo = this.keep(new THREE.PlaneGeometry(len, tall));
     const mesh = new THREE.Mesh(geo, mat);
-    // (0.31 m in front of the front wall: the rail banner is 0.06 proud of it.)
-    standPoint(st, (a0 + a1) / 2, -0.31, r0.h - 0.02 + tall / 2, mesh.position);
+    // (In front of the stand's front wall, whose face is FRONT_WALL_D out: 0.12 m proud of it, clear of the rail
+    // banner hung 0.06 proud of it.)
+    standPoint(st, (a0 + a1) / 2, -FRONT_WALL_D - 0.12, r0.h - 0.02 + tall / 2, mesh.position);
     mesh.rotation.y = faceRot(st.side);
     this.group.add(mesh);
     const y0 = mesh.position.y;
@@ -779,7 +798,8 @@ export class TifoDisplay {
             const a = (i0 * vPer + j) * 3;
             const b = (i1 * vPer + j) * 3;
             tmp.set(home[a] + (home[b] - home[a]) * f, home[a + 1] + (home[b + 1] - home[a + 1]) * f, home[a + 2] + (home[b + 2] - home[a + 2]) * f);
-            const wave = Math.sin(time * 2.1 + j * 0.9 + i * 0.7) * amp + Math.sin(time * 1.3 - j * 0.4) * amp * 0.5;
+            // (Pushed up from below, never down: the cloth stays over the fans' heads, CLOTH_Y up.)
+            const wave = (0.5 + 0.5 * Math.sin(time * 2.1 + j * 0.9 + i * 0.7)) * amp + (0.5 + 0.5 * Math.sin(time * 1.3 - j * 0.4)) * amp * 0.5;
             tmp.y += sv <= unroll ? wave : 0;
             pos[kk * 3] = tmp.x;
             pos[kk * 3 + 1] = tmp.y;
@@ -833,8 +853,9 @@ export class TifoDisplay {
       rows.forEach((r) => {
         const i = spots.indexOf(r);
         for (let j = 0; j < per; j++) {
-          // (Over his head, a hand's breadth in front of his face: clear of his hat and the next row's.)
-          standPoint(st, a0 + (j + 0.5) * step, r.d - 0.12, r.h, p);
+          // (Over his head, a hand's breadth in front of his face: clear of his hat and the next row's. Every other
+          // scarf 4 cm further forward: neighbours swaying into each other never share a plane.)
+          standPoint(st, a0 + (j + 0.5) * step, r.d - 0.12 - (j % 2) * 0.04, r.h, p);
           base.push({ x: p.x, y: p.y, z: p.z, ph: (i * 0.71 + j * 0.37) % (Math.PI * 2), dl: (i / spots.length) * 0.5 + Math.abs(j / per - 0.5) * 0.3 });
         }
       });
@@ -872,7 +893,8 @@ export class TifoDisplay {
     for (let i = spots.length - 1; i >= Math.floor(spots.length * 0.5); i -= 2) {
       const r = spots[i];
       for (let a = a0 + 2.5 + (i % 4 === 1 ? 2.2 : 0); a < a1 - 2; a += 4.4) {
-        standPoint(st, a, r.d + 0.05, r.h, p);
+        // (The pole held up in front of his face, between his row and the one in front: never through a fan.)
+        standPoint(st, a, r.d - 0.43, r.h, p);
         at.push({ x: p.x, y: p.y, z: p.z, ph: (a * 0.53 + i) % 6.28 });
       }
     }
@@ -928,8 +950,9 @@ export class TifoDisplay {
       const row = spots[Math.floor(rnd() * spots.length)];
       pt.along[i] = a0 + rnd() * (a1 - a0);
       pt.d[i] = row.d - 1.2 + rnd() * 1.4;
-      pt.floor[i] = row.h + 1.2;
-      pt.y[i] = anyY ? row.h + 1.4 + rnd() * (top.h + 9 - row.h) : top.h + 7 + rnd() * 4;
+      // (Gone into the crowd at the fans' heads, never falling through their faces.)
+      pt.floor[i] = row.h + 1.85;
+      pt.y[i] = anyY ? row.h + 1.9 + rnd() * (top.h + 9 - row.h) : top.h + 7 + rnd() * 4;
       pt.vy[i] = 1.1 + rnd() * 1.3;
       pt.ph[i] = rnd() * 6.28;
     };

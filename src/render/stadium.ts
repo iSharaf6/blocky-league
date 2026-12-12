@@ -16,13 +16,43 @@ import { buildPitchsideCrew } from './pitchsideCrew';
 import { drawWithPixelFont, pxFont } from './pixelFont';
 import { stripeSafeSecond } from '../core/noStripeClash';
 import {
-  CROWD_DENSITY, CROWD_MAX, CROWD_NEAR, CROWD_NEAR_R, FAN_HEADS, FAN_POSE, FAN_SEAT_PITCH, cardColor, crowdFill, crowdUniforms,
-  fanBodyGeometry, fanCardGeometry, fanCardMaterial, fanFarGeometry, fanHeadGeometry, fanMaterial, type CrowdQuality,
+  CROWD_DENSITY, CROWD_MAX, CROWD_NEAR, CROWD_NEAR_R, FAN_HEADS, FAN_POSE, FAN_SEAT_PITCH, cardColor, crowdFill, crowdUniforms, bindTifoZone,
+  fanBodyGeometry, fanCardGeometry, fanCardMaterial, fanFarGeometry, fanHeadGeometry, fanMaterial, TIFO_ZONE_GLSL, type CrowdQuality,
 } from './crowdFans';
 import type { DecorAnchors } from './stadiumStyle';
 
 /** A fan's flag pole stands this far (m) to his side, by his hand: clear of his head and his neighbours'. */
 const FLAG_POLE_X = 0.57;
+/**
+ * The hand flag's cloth (m): its foot over a jumping neighbour's head (a fan stands 1.75 m at most, and jumps 0.42),
+ * so the flag reaching across his place never cuts through him; the pole up to its top from the bearer's hand.
+ */
+const FLAG_W = 0.95;
+const FLAG_H = 0.6;
+const FLAG_Y0 = 2.3;
+const FLAG_HAND_Y = 1.15;
+/**
+ * The hand flags' motion (pole and cloth alike, in the vertex shader): up and down with the bearer's jumps, the pole
+ * rocked gently forward and back from his hand (more when the crowd is up), a slow ripple running out along the cloth,
+ * and lowered out of sight under the tifo. Expects aPhase, aTeam, uTime, uHypeHome/Away, uTifoBox/On, tifoCover().
+ */
+const FLAG_MOTION = /* glsl */ `
+  float hype = aTeam < 0.5 ? uHypeHome : aTeam < 1.5 ? uHypeAway : (uHypeHome + uHypeAway) * 0.5;
+  float rate = 5.0 + fract(aPhase * 7.31) * 3.0;
+  float hop = max(0.0, sin(uTime * rate + aPhase * 6.2831));
+  float joins = step(fract(aPhase * 3.77), 0.25 + hype * 0.75);
+  float under = tifoCover();
+  float lift = hop * hop * mix(0.02, 0.42, hype) * joins * (1.0 - under) + sin(uTime * (0.7 + fract(aPhase * 17.3) * 0.9) + aPhase * 40.0) * 0.012;
+  float cloth = clamp((position.x - ${(FLAG_POLE_X + 0.03).toFixed(3)}) / ${FLAG_W.toFixed(3)}, 0.0, 1.0);
+  transformed.z += sin(cloth * 4.5 - uTime * (3.2 + 2.6 * hype) + aPhase * 6.2831) * (0.03 + 0.05 * hype) * cloth;
+  transformed.y -= cloth * cloth * 0.03;
+  float rock = sin(uTime * (1.5 + 1.3 * hype) + aPhase * 6.2831) * (0.04 + 0.12 * smoothstep(0.2, 0.7, hype));
+  vec3 fromHand = transformed - vec3(${FLAG_POLE_X.toFixed(3)}, ${FLAG_HAND_Y.toFixed(3)}, 0.0);
+  float rc = cos(rock), rs = sin(rock);
+  transformed = vec3(fromHand.x, fromHand.y * rc - fromHand.z * rs, fromHand.y * rs + fromHand.z * rc) + vec3(${FLAG_POLE_X.toFixed(3)}, ${FLAG_HAND_Y.toFixed(3)}, 0.0);
+  transformed.y += lift - under * 3.4;
+  if (under > 0.999) transformed = vec3(0.0);
+`;
 /** The card display's half width along the main stand (m). */
 const CARD_HALF_W = 15.5;
 
@@ -235,6 +265,8 @@ const STAND_Z = HALF_W + 5.6;
 const STAND_X = HALF_L + 6.2;
 const STEP_D = 0.86;
 const STEP_H = 0.56;
+/** How far the stands' front wall stands out in front of the first row (m): its face, where the rail banner hangs. */
+export const FRONT_WALL_D = 0.4;
 const BANNER_X = [-30, -4, 22, 42];
 /** Ad boards: pixels per word on the texture, metres per word on the board. */
 /** One sponsor panel's length on the boards (m): the canvas panel is drawn to the face's own shape. */
@@ -308,9 +340,13 @@ export class Stadium {
   /** The crowd's level of detail (crowdLod): the far crowd, the near meshes (body, then a head per variant), each fan's data. */
   private lod: {
     far: THREE.InstancedMesh; near: THREE.InstancedMesh[]; headOf: Int32Array; team: Float32Array; fan: Float32Array;
-    cols: Float32Array; seat: Float32Array; shirt: Float32Array; cap: number; picked: number[]; at: THREE.Vector3; dir: THREE.Vector3; fov: number;
+    cols: Float32Array; seat: Float32Array; shirt: Float32Array; cap: number; at: THREE.Vector3; dir: THREE.Vector3; fov: number;
+    /** (Scratch, made once: the candidates' sort keys, the fans picked last time, a count per near mesh.) */
+    key: Float64Array; picked: Int32Array; nPicked: number; fill: Int32Array;
   } | null = null;
   private lodP = new THREE.Vector3();
+  /** The pre-match tifo in this ground (render/tifoDesigns.ts TifoDisplay), whose stretch of the crowd keeps clear. */
+  private tifoRef: { readonly zone: { x0: number; x1: number; z0: number; z1: number }; readonly cover: number } | null = null;
   private lodD = new THREE.Vector3();
   private cardsUp = 0;
   private nets: GoalNet[] = [];
@@ -863,7 +899,7 @@ export class Stadium {
       const t1 = rows.filter((r) => r.tier === 1);
       const t2 = rows.filter((r) => r.tier === 2);
       // Front wall with a painted band.
-      this.standBox(b, side, 0, -0.2, 0.6, span * 2, 0.4, 1.2, shade(side === 'right' ? away : home, 0.9), 0xfbfbf4);
+      this.standBox(b, side, 0, -FRONT_WALL_D / 2, 0.6, span * 2, FRONT_WALL_D, 1.2, shade(side === 'right' ? away : home, 0.9), 0xfbfbf4);
       const last = rows[rows.length - 1];
       const backD = last.d + STEP_D * 1.05;
       if (t2.length) {
@@ -871,7 +907,8 @@ export class Stadium {
         const cd = t1[t1.length - 1].d + STEP_D;
         const ch = t2[0].h - 0.5;
         this.standBox(b, side, 0, cd + 0.85, ch / 2, span * 2, 1.7, ch, shade(CONCRETE, 0.78), shade(CONCRETE, 0.9));
-        this.standBox(b, side, 0, cd + 1.55, t2[0].h - 0.9, span * 2, 0.3, 0.8, shade(seatCol, 0.7));
+        // (Its top 1 cm proud of the concourse's, its back and ends 2 cm in from the wall's: no two faces share a plane.)
+        this.standBox(b, side, 0, cd + 1.54, t2[0].h - 0.895, span * 2 - 0.04, 0.28, 0.81, shade(seatCol, 0.7));
       }
       // The near stand is kept low and open so the broadcast camera looks over it; the back it turns to the
       // gantry is a dark LED ad board (the strip along the bottom of the frame), not bare concrete.
@@ -1203,8 +1240,9 @@ export class Stadium {
         const firstSeatX = rowAnchor - Math.floor((rowAnchor + span) / FAN_SEAT_PITCH) * FAN_SEAT_PITCH;
         for (let seat = 0; firstSeatX + seat * FAN_SEAT_PITCH <= span + 0.001; seat++) {
           const t = firstSeatX + seat * FAN_SEAT_PITCH;
-          // Leave the rows under the fan banners empty.
-          if (side === 'far' && i <= 3 && this.bannerX.some((bx) => Math.abs(t - bx) < 5.3)) {
+          // Leave the rows under the fan banners empty (and the seats beside them, so no raised arm reaches into one:
+          // a banner is 10 m wide, a fan's reach 0.53 m).
+          if (side === 'far' && i <= 3 && this.bannerX.some((bx) => Math.abs(t - bx) < 5.6)) {
             runLeft = 0;
             continue;
           }
@@ -1347,7 +1385,10 @@ export class Stadium {
         im.visible = false;
         im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       }
-      this.lod = { far: farMesh, near: parts, headOf, team, fan, cols, seat: seatC, shirt: shirtC, cap: nearCap, picked: [], at: new THREE.Vector3(1e9, 0, 0), dir: new THREE.Vector3(), fov: 0 };
+      this.lod = {
+        far: farMesh, near: parts, headOf, team, fan, cols, seat: seatC, shirt: shirtC, cap: nearCap, at: new THREE.Vector3(1e9, 0, 0), dir: new THREE.Vector3(), fov: 0,
+        key: new Float64Array(n), picked: new Int32Array(nearCap), nPicked: 0, fill: new Int32Array(parts.length),
+      };
     }
 
     // The card display: each card holder's card in its crest colour, up at a big match's kick-off.
@@ -1370,10 +1411,12 @@ export class Stadium {
     const interval = (s: { x: number; z: number; y: number; stand: boolean }) =>
       s.stand && Math.abs(s.z) > HALF_W + 3 && s.y > 1.4 && s.y < 2.7 && Math.abs((((s.x + 3.5) % 7) + 7) % 7 - 3.5) < 0.59;
     const flagSeats = seats.map((s, i) => ({ s, i })).filter(({ s, i }) => !s.edge && s.card < 0 && fan[i * 4 + 2] < 0.5 && (interval(s) || rng.chance(0.03)));
-    const fg = new THREE.BoxGeometry(0.95, 0.6, 0.04);
-    fg.translate(FLAG_POLE_X + 0.5, 2.26, 0);
-    const pole = new THREE.BoxGeometry(0.05, 1.78, 0.05);
-    pole.translate(FLAG_POLE_X, 1.56, 0);
+    // (A cloth in 6 strips, for the ripple; both faces drawn. The pole from under his hand to the cloth's top.)
+    const fg = new THREE.PlaneGeometry(FLAG_W, FLAG_H, 6, 1);
+    fg.translate(FLAG_POLE_X + 0.03 + FLAG_W / 2, FLAG_Y0 + FLAG_H / 2, 0);
+    const poleTop = FLAG_Y0 + FLAG_H + 0.04;
+    const pole = new THREE.BoxGeometry(0.05, poleTop - 0.67, 0.05);
+    pole.translate(FLAG_POLE_X, (poleTop + 0.67) / 2, 0);
     const flags = new THREE.InstancedMesh(fg, this.flagMaterial(), flagSeats.length);
     const poles = new THREE.InstancedMesh(pole, this.crowdMaterial(), flagSeats.length);
     const fPhase = new Float32Array(flagSeats.length);
@@ -1458,28 +1501,17 @@ export class Stadium {
     });
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    const mat = new THREE.MeshLambertMaterial({ map: tex });
+    // (Both faces: the crest shows through from behind, as on a real flag.)
+    const mat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide });
     this.crowdMats.push(mat);
-    const u = this.crowdUniforms;
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = u.uTime;
-      sh.uniforms.uHypeHome = u.uHypeHome;
-      sh.uniforms.uHypeAway = u.uHypeAway;
+      this.flagUniforms(sh);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aPhase;\nattribute float aTeam;\nattribute float aFlag;\nuniform float uTime;\nuniform float uHypeHome;\nuniform float uHypeAway;')
+        .replace('#include <common>', `#include <common>\n${this.flagDecl()}\nattribute float aFlag;`)
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = vMapUv.x * 0.5 + aFlag * 0.5;')
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-          float hype = aTeam < 0.5 ? uHypeHome : aTeam < 1.5 ? uHypeAway : (uHypeHome + uHypeAway) * 0.5;
-          float rate = 5.0 + fract(aPhase * 7.31) * 3.0;
-          float hop = max(0.0, sin(uTime * rate + aPhase * 6.2831));
-          float joins = step(fract(aPhase * 3.77), 0.25 + hype * 0.75);
-          transformed.y += hop * hop * mix(0.02, 0.42, hype) * joins + sin(uTime * (0.7 + fract(aPhase * 17.3) * 0.9) + aPhase * 40.0) * 0.012;
-          transformed.z += sin(uTime * (3.0 + hype * 4.0) + aPhase * 6.2831) * max(0.0, position.x - ${(FLAG_POLE_X + 0.03).toFixed(2)}) * (0.18 + hype * 0.25);`,
-        );
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${FLAG_MOTION}`);
     };
-    mat.customProgramCacheKey = () => 'crowd-crest-flag';
+    mat.customProgramCacheKey = () => 'crowd-crest-flag-2';
     return mat;
   }
 
@@ -1487,36 +1519,27 @@ export class Stadium {
   private crowdMaterial(): THREE.Material {
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     this.crowdMats.push(mat);
-    const u = this.crowdUniforms;
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = u.uTime;
-      sh.uniforms.uHypeHome = u.uHypeHome;
-      sh.uniforms.uHypeAway = u.uHypeAway;
+      this.flagUniforms(sh);
       sh.vertexShader = sh.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          attribute float aPhase;
-          attribute float aTeam;
-          uniform float uTime;
-          uniform float uHypeHome;
-          uniform float uHypeAway;`,
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-          float hype = aTeam < 0.5 ? uHypeHome : aTeam < 1.5 ? uHypeAway : (uHypeHome + uHypeAway) * 0.5;
-          float rate = 5.0 + fract(aPhase * 7.31) * 3.0;
-          float hop = max(0.0, sin(uTime * rate + aPhase * 6.2831));
-          float joins = step(fract(aPhase * 3.77), 0.25 + hype * 0.75);
-          float idle = sin(uTime * (0.7 + fract(aPhase * 17.3) * 0.9) + aPhase * 40.0) * 0.012;
-          transformed.y += hop * hop * mix(0.02, 0.42, hype) * joins + idle;
-          // (Only the cloth past the pole waves, at most ~0.4 m: never into the rows in front or behind.)
-          transformed.z += sin(uTime * (3.0 + hype * 4.0) + aPhase * 6.2831) * max(0.0, position.x - ${(FLAG_POLE_X + 0.03).toFixed(2)}) * (0.18 + hype * 0.25);`,
-        );
+        .replace('#include <common>', `#include <common>\n${this.flagDecl()}`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${FLAG_MOTION}`);
     };
-    mat.customProgramCacheKey = () => 'crowd-sway';
+    mat.customProgramCacheKey = () => 'crowd-sway-2';
     return mat;
+  }
+
+  /** The hand flags' shared uniforms (FLAG_MOTION). */
+  private flagUniforms(sh: { uniforms: Record<string, THREE.IUniform> }): void {
+    const u = this.crowdUniforms;
+    sh.uniforms.uTime = u.uTime;
+    sh.uniforms.uHypeHome = u.uHypeHome;
+    sh.uniforms.uHypeAway = u.uHypeAway;
+    bindTifoZone(sh.uniforms, u);
+  }
+
+  private flagDecl(): string {
+    return `attribute float aPhase;\nattribute float aTeam;\nuniform float uTime;\nuniform float uHypeHome;\nuniform float uHypeAway;\n${TIFO_ZONE_GLSL}`;
   }
 
   // ------------------------------------------------------------------ floodlights
@@ -2055,8 +2078,9 @@ export class Stadium {
     });
     this.bannerMats.push(mat);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(len, tall), mat);
-    // (On the front wall, 6 cm proud of it: no shared plane.)
-    mesh.position.set(0, r0.h - 0.05 - tall / 2, -STAND_Z + 0.06);
+    // (On the front wall, 6 cm proud of its face, which stands FRONT_WALL_D in front of the stand's edge: no shared
+    // plane, and in front of the wall rather than inside it.)
+    mesh.position.set(0, r0.h - 0.05 - tall / 2, -STAND_Z + FRONT_WALL_D + 0.06);
     this.group.add(mesh);
   }
 
@@ -2371,8 +2395,19 @@ export class Stadium {
     }
   }
 
+  /**
+   * The tifo going up in this ground (render/tifoDesigns.ts TifoDisplay): while it is up the fans under it keep still
+   * and lower their flags and cards (crowdFans.ts tifoCover), so none of them pokes through the cards or the cloth.
+   */
+  watchTifo(t: { readonly zone: { x0: number; x1: number; z0: number; z1: number }; readonly cover: number } | null): void {
+    this.tifoRef = t;
+    if (t) this.crowdUniforms.uTifoBox.value.set(t.zone.x0, t.zone.x1, t.zone.z0, t.zone.z1);
+    else this.crowdUniforms.uTifoOn.value = 0;
+  }
+
   update(dt: number, time: number): void {
     this.crowdUniforms.uTime.value = time;
+    if (this.tifoRef) this.crowdUniforms.uTifoOn.value = this.tifoRef.cover;
     if (this.snowing && this.snowT < 40) {
       this.snowT += dt;
       const k = smoothstep(0, 30, this.snowT);
@@ -2432,16 +2467,20 @@ export class Stadium {
     if (!L) return;
     const P = this.group.worldToLocal(cam.getWorldPosition(this.lodP));
     const D = cam.getWorldDirection(this.lodD);
-    if (L.at.distanceToSquared(P) < 6.25 && L.dir.dot(D) > 0.9925 && L.fov === cam.fov) return;
+    // (A lens easing its zoom changes the fov a hair every frame: within a degree is the same view.)
+    if (L.at.distanceToSquared(P) < 6.25 && L.dir.dot(D) > 0.9925 && Math.abs(L.fov - cam.fov) < 1) return;
     L.at.copy(P);
     L.dir.copy(D);
     L.fov = cam.fov;
+    // (No allocation: candidates go into a preallocated key array, distance and index packed in one number, sorted
+    // in place; the near meshes are filled straight from the fans' data and only their used part is uploaded.)
     const half = Math.min(1.5, Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * Math.hypot(1, cam.aspect)) + 0.2);
     const cosH = Math.cos(half);
     const R2 = CROWD_NEAR_R * CROWD_NEAR_R;
-    const m = L.far.instanceMatrix.array;
+    const m = L.far.instanceMatrix.array as Float32Array;
     const n = L.far.count;
-    const cand: { i: number; d2: number }[] = [];
+    const key = L.key;
+    let c = 0;
     for (let i = 0; i < n; i++) {
       const o = i * 16;
       // (An emptied seat, scale 0: the seats mosaic's.)
@@ -2451,37 +2490,63 @@ export class Stadium {
       const dz = m[o + 14] - P.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > R2 || dx * D.x + dy * D.y + dz * D.z < cosH * Math.sqrt(d2)) continue;
-      cand.push({ i, d2 });
+      key[c++] = Math.floor(d2 * 1024) * 65536 + i;
     }
-    cand.sort((a, b) => a.d2 - b.d2);
-    const picked = cand.slice(0, L.cap).map((c) => c.i);
+    sortRange(key, 0, c - 1);
+    const count = Math.min(c, L.cap);
     const flag = L.far.geometry.getAttribute('aNear') as THREE.InstancedBufferAttribute;
-    for (const i of L.picked) flag.array[i] = 0;
-    for (const i of picked) flag.array[i] = 1;
+    const near = flag.array as Float32Array;
+    for (let k = 0; k < L.nPicked; k++) near[L.picked[k]] = 0;
+    for (let k = 0; k < count; k++) {
+      const j = key[k] % 65536;
+      L.picked[k] = j;
+      near[j] = 1;
+    }
+    L.nPicked = count;
     flag.needsUpdate = true;
-    L.picked = picked;
-    const fill = (im: THREE.InstancedMesh, idx: readonly number[]) => {
+    // The body for every one picked, the head on its variant's mesh.
+    const fill = L.fill;
+    fill.fill(0);
+    for (let k = 0; k < count; k++) {
+      const j = L.picked[k];
+      this.lodPut(L.near[0], fill[0]++, j, m);
+      const v = 1 + L.headOf[j];
+      this.lodPut(L.near[v], fill[v]++, j, m);
+    }
+    for (let v = 0; v < L.near.length; v++) {
+      const im = L.near[v];
+      const k = fill[v];
+      im.count = k;
+      im.visible = k > 0;
+      if (k === 0) continue;
       const g = im.geometry;
-      const copy = (name: string, src: Float32Array, w: number) => {
-        const a = g.getAttribute(name) as THREE.InstancedBufferAttribute;
-        idx.forEach((j, k) => (a.array as Float32Array).set(src.subarray(j * w, j * w + w), k * w));
-        a.needsUpdate = true;
-      };
-      idx.forEach((j, k) => (im.instanceMatrix.array as Float32Array).set((m as Float32Array).subarray(j * 16, j * 16 + 16), k * 16));
-      im.instanceMatrix.needsUpdate = true;
-      copy('aTeam', L.team, 1);
-      copy('aFan', L.fan, 4);
-      copy('aCols', L.cols, 4);
-      copy('aSeat', L.seat, 1);
-      if (im.instanceColor) {
-        idx.forEach((j, k) => (im.instanceColor!.array as Float32Array).set(L.shirt.subarray(j * 3, j * 3 + 3), k * 3));
-        im.instanceColor.needsUpdate = true;
-      }
-      im.count = idx.length;
-      im.visible = idx.length > 0;
-    };
-    fill(L.near[0], picked);
-    for (let v = 0; v < FAN_HEADS.length; v++) fill(L.near[1 + v], picked.filter((i) => L.headOf[i] === v));
+      uploadFirst(im.instanceMatrix, k);
+      uploadFirst(g.getAttribute('aTeam') as THREE.BufferAttribute, k);
+      uploadFirst(g.getAttribute('aFan') as THREE.BufferAttribute, k);
+      uploadFirst(g.getAttribute('aCols') as THREE.BufferAttribute, k);
+      uploadFirst(g.getAttribute('aSeat') as THREE.BufferAttribute, k);
+      if (im.instanceColor) uploadFirst(im.instanceColor, k);
+    }
+  }
+
+  /** Copy far fan `j`'s place and looks into slot `k` of a near mesh. */
+  private lodPut(im: THREE.InstancedMesh, k: number, j: number, m: Float32Array): void {
+    const L = this.lod!;
+    const g = im.geometry;
+    const im16 = im.instanceMatrix.array as Float32Array;
+    for (let e = 0; e < 16; e++) im16[k * 16 + e] = m[j * 16 + e];
+    (g.getAttribute('aTeam').array as Float32Array)[k] = L.team[j];
+    (g.getAttribute('aSeat').array as Float32Array)[k] = L.seat[j];
+    const fan = g.getAttribute('aFan').array as Float32Array;
+    const cols = g.getAttribute('aCols').array as Float32Array;
+    for (let e = 0; e < 4; e++) {
+      fan[k * 4 + e] = L.fan[j * 4 + e];
+      cols[k * 4 + e] = L.cols[j * 4 + e];
+    }
+    if (im.instanceColor) {
+      const sh = im.instanceColor.array as Float32Array;
+      for (let e = 0; e < 3; e++) sh[k * 3 + e] = L.shirt[j * 3 + e];
+    }
   }
 
   /**
@@ -2550,6 +2615,7 @@ export class Stadium {
       lamps: this.lampHeads.map((v) => ({ x: v.x, z: v.z, h: v.y })),
       crowd: this.crowdMeshes,
       bannerX: this.bannerX,
+      tifoZone: this.crowdUniforms,
     };
   }
 }
@@ -2589,6 +2655,50 @@ export function stadiumPreviewLights(): THREE.Object3D[] {
   const sun = new THREE.DirectionalLight(0xfff6e6, 2.8);
   sun.position.set(-44, 48, 30);
   return [hemi, sun, sun.target];
+}
+
+/** Upload only the first `k` items of an instance attribute (the near crowd's used part). */
+function uploadFirst(a: THREE.BufferAttribute, k: number): void {
+  a.clearUpdateRanges();
+  a.addUpdateRange(0, k * a.itemSize);
+  a.needsUpdate = true;
+}
+
+/** Sort a[lo..hi] ascending in place (quicksort, insertion sort for short runs): no allocation. */
+function sortRange(a: Float64Array, lo: number, hi: number): void {
+  while (hi - lo > 16) {
+    const p = a[(lo + hi) >> 1];
+    let i = lo;
+    let j = hi;
+    while (i <= j) {
+      while (a[i] < p) i++;
+      while (a[j] > p) j--;
+      if (i <= j) {
+        const t = a[i];
+        a[i] = a[j];
+        a[j] = t;
+        i++;
+        j--;
+      }
+    }
+    // (Recurse into the smaller side, loop on the larger: shallow stack.)
+    if (j - lo < hi - i) {
+      sortRange(a, lo, j);
+      lo = i;
+    } else {
+      sortRange(a, i, hi);
+      hi = j;
+    }
+  }
+  for (let i = lo + 1; i <= hi; i++) {
+    const v = a[i];
+    let j = i - 1;
+    while (j >= lo && a[j] > v) {
+      a[j + 1] = a[j];
+      j--;
+    }
+    a[j + 1] = v;
+  }
 }
 
 let netTexture: THREE.CanvasTexture | null = null;

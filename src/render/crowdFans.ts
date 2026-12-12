@@ -436,13 +436,64 @@ export interface CrowdUniforms {
   uCards: { value: number };
   /** The ball (world), for the heads to follow. */
   uBall: { value: THREE.Vector3 };
+  /**
+   * The tifo's stretch of the stand (render/tifoDesigns.ts TifoDisplay.zone: x0, x1, z0, z1 in the stadium's space)
+   * and how far it is up (0..1): the fans under it keep still and lower their flags and cards, so nothing they hold
+   * pokes through the cards, the cloth or the scarves.
+   */
+  uTifoBox: { value: THREE.Vector4 };
+  uTifoOn: { value: number };
+  /**
+   * The same for a bought stadium style's cloth over the fans (render/stadiumStyle.ts: the giant tifo, the surfing
+   * flag as it passes): its stretch and whether it is there (0 or 1).
+   */
+  uCoverBox: { value: THREE.Vector4 };
+  uCoverOn: { value: number };
 }
 
 export function crowdUniforms(): CrowdUniforms {
   return {
     uTime: { value: 0 }, uHypeHome: { value: 0.1 }, uHypeAway: { value: 0.1 },
     uMissHome: { value: 0 }, uMissAway: { value: 0 }, uCards: { value: 0 }, uBall: { value: new THREE.Vector3() },
+    uTifoBox: { value: new THREE.Vector4() }, uTifoOn: { value: 0 }, uCoverBox: { value: new THREE.Vector4() }, uCoverOn: { value: 0 },
   };
+}
+
+/** The cloth zones' soft edge (m): see tifoCover. */
+export const ZONE_EDGE = 1.2;
+
+/** A cloth zone's cover at (x, z) (CPU twin of TIFO_ZONE_GLSL's inZone, for things the decor moves itself). */
+export function zoneCover(b: { readonly x: number; readonly y: number; readonly z: number; readonly w: number }, x: number, z: number): number {
+  const ramp = (a: number, c: number, v: number) => (v <= a ? 0 : v >= c ? 1 : ((v - a) / (c - a)) ** 2 * (3 - 2 * ((v - a) / (c - a))));
+  return ramp(b.x - ZONE_EDGE, b.x, x) * (1 - ramp(b.y, b.y + ZONE_EDGE, x)) * ramp(b.z - ZONE_EDGE, b.z, z) * (1 - ramp(b.w, b.w + ZONE_EDGE, z));
+}
+
+/**
+ * GLSL (its uniforms with it: bind them with bindTifoZone): how far this instance is under a cloth (0..1), the
+ * pre-match tifo's (uTifoOn inside uTifoBox) or a bought style's (uCoverOn inside uCoverBox), by its place.
+ */
+export const TIFO_ZONE_GLSL = /* glsl */ `
+  uniform vec4 uTifoBox;
+  uniform float uTifoOn;
+  uniform vec4 uCoverBox;
+  uniform float uCoverOn;
+  // (A soft edge, ${ZONE_EDGE} m: a cloth moving along the stand calms the fans and lowers their flags as it nears.)
+  float inZone(vec4 b, vec2 p) {
+    return smoothstep(b.x - ${ZONE_EDGE.toFixed(2)}, b.x, p.x) * (1.0 - smoothstep(b.y, b.y + ${ZONE_EDGE.toFixed(2)}, p.x))
+      * smoothstep(b.z - ${ZONE_EDGE.toFixed(2)}, b.z, p.y) * (1.0 - smoothstep(b.w, b.w + ${ZONE_EDGE.toFixed(2)}, p.y));
+  }
+  float tifoCover() {
+    vec2 p = instanceMatrix[3].xz;
+    return max(uTifoOn * inZone(uTifoBox, p), uCoverOn * inZone(uCoverBox, p));
+  }
+`;
+
+/** Bind TIFO_ZONE_GLSL's uniforms (shared: one write moves every material that reads them). */
+export function bindTifoZone(uniforms: Record<string, THREE.IUniform>, u: CrowdUniforms): void {
+  uniforms.uTifoBox = u.uTifoBox;
+  uniforms.uTifoOn = u.uTifoOn;
+  uniforms.uCoverBox = u.uCoverBox;
+  uniforms.uCoverOn = u.uCoverOn;
 }
 
 /** Per-fan state (body and head share it, so a head moves with its body): hype, the bob, the arms, sitting. */
@@ -458,22 +509,25 @@ const FAN_STATE = /* glsl */ `
   float fShow = aBits.z;
   // (Colours are unpacked only where a vertex needs one: see the colour step.)
   float hype = aTeam < 0.5 ? uHypeHome : aTeam < 1.5 ? uHypeAway : (uHypeHome + uHypeAway) * 0.5;
-  float miss = aTeam < 0.5 ? uMissHome : aTeam < 1.5 ? uMissAway : 0.0;
+  // (Under the tifo: no jumping and arms down, so no head, hand or card comes up through the cards, the cloth or
+  // the scarves held over them.)
+  float calm = 1.0 - tifoCover();
+  float miss = (aTeam < 0.5 ? uMissHome : aTeam < 1.5 ? uMissAway : 0.0) * calm;
   float pose = fPose;
-  float cards = uCards * fCard;
+  float cards = uCards * fCard * calm;
   float rate = 5.0 + fract(fPhase * 7.31) * 3.0;
   float hop = max(0.0, sin(uTime * rate + fPhase * 6.2831));
   float joins = step(fract(fPhase * 3.77), 0.25 + hype * 0.75);
   float th = 0.3 + 0.45 * fract(fPhase * 5.13);
-  float excite = joins * smoothstep(th, th + 0.12, hype) * (1.0 - cards);
+  float excite = joins * smoothstep(th, th + 0.12, hype) * (1.0 - cards) * calm;
   float sit = fSit * (1.0 - smoothstep(th - 0.08, th + 0.06, hype)) * (1.0 - cards);
-  float still = max(sit, cards);
+  float still = max(max(sit, cards), 1.0 - calm);
   // Idle: every fan sways at his own speed and phase (no two in step).
   float idleRate = 0.7 + fract(fPhase * 17.3) * 0.9;
   float idle = sin(uTime * idleRate + fPhase * 40.0);
   float bob = hop * hop * mix(0.02, 0.42, hype) * joins * (1.0 - still) + idle * 0.012;
   // Arms: (phi out to the side, psi forward and up) per pose, then the moments override.
-  float act = smoothstep(0.16, 0.3, hype);
+  float act = smoothstep(0.16, 0.3, hype) * calm;
   float phiL = 0.06, psiL = 0.05 * idle, phiR = 0.06, psiR = 0.05 * idle;
   if (pose > 0.5 && pose < 1.5) { // clapper
     float clap = 0.5 + 0.5 * sin(uTime * (8.0 + 5.0 * hype) + fPhase * 20.0);
@@ -518,6 +572,7 @@ const FAN_ATTRS = /* glsl */ `
   uniform float uMissAway;
   uniform float uCards;
   uniform vec3 uBall;
+  ${TIFO_ZONE_GLSL}
   vec3 fanArm(vec3 v, float side, float phi, float psi) {
     float a = side * phi;
     float c = cos(a), s = sin(a);
@@ -692,11 +747,14 @@ export function fanCardMaterial(u: CrowdUniforms): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uCards = u.uCards;
+    bindTifoZone(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uCards;')
+      .replace('#include <common>', `#include <common>\nuniform float uCards;\n${TIFO_ZONE_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed.y -= (1.0 - uCards) * 0.5;
-        if (uCards < 0.02) transformed = vec3(0.0);`);
+        // (Lowered under the tifo, out of the cloth's and the cards' way.)
+        float up = uCards * (1.0 - tifoCover());
+        transformed.y -= (1.0 - up) * 0.5;
+        if (up < 0.02) transformed = vec3(0.0);`);
   };
   mat.customProgramCacheKey = () => 'crowd-cards';
   return mat;
