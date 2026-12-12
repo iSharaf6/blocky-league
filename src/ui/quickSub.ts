@@ -1,4 +1,4 @@
-import { bindings, keyLabel, padLabel, type Input } from '../core/input';
+import { bindings, keyLabel, padDown, padLabel, type Input } from '../core/input';
 import { QS_SHOW_S, type QuickSubs } from '../game/quickSub';
 import { overall, type PlayerDef } from '../sim/types';
 import { surname } from './commentary';
@@ -165,7 +165,7 @@ export class QuickSubCard {
     this.drawKey();
     // VIEW on the pad: on the press, not while held.
     let down = false;
-    if (this.padFree) for (const gp of pads()) if (gp?.buttons[QS_PAD]?.pressed) down = true;
+    if (this.padFree) for (const gp of pads()) if (padDown(gp, QS_PAD)) down = true;
     if (down && !this.padHeld) this.press();
     this.padHeld = down;
   }

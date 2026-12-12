@@ -910,9 +910,10 @@ export class Hud {
    * pointer from the card to the taker's own gold arrow and name tag, so the man is never in doubt and the one press
    * that kicks off is the only step (never a THIS IS YOU card over him to dismiss first).
    */
-  setKickoff(p: { verb: string; key: string; taker: number; top: number; you?: string | null } | null): void {
+  setKickoff(p: { verb: string; key: string; taker: number; top: number; you?: string | null; nudge?: boolean } | null): void {
     if (!p) {
       this.kickAt = null;
+      if (this.kick.classList.contains('nudge')) this.kick.classList.remove('nudge');
       if (this.kick.classList.contains('on')) {
         this.kick.classList.remove('on');
         // The ticker may have the band back now.
@@ -922,6 +923,8 @@ export class Hud {
     }
     if (this.kickVerb.textContent !== p.verb) this.kickVerb.textContent = p.verb;
     if (this.kickKey.textContent !== p.key) this.kickKey.textContent = p.key;
+    // (Waited long, or the keys can't reach the game: it pulses bigger. game/kickoffNudge.ts, coach.css .nudge)
+    if (this.kick.classList.contains('nudge') !== !!p.nudge) this.kick.classList.toggle('nudge', !!p.nudge);
     const you = p.you ?? '';
     if (this.kickYou.textContent !== you) this.kickYou.textContent = you;
     if (this.kickYou.hidden !== !you) {

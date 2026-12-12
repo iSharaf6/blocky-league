@@ -361,7 +361,7 @@ export function freeKey(code: string): boolean {
 /** Gamepad button `i` is down on any pad and isn't bound to any action (the match camera's VIEW / BACK button). */
 export function freePadButton(i: number): boolean {
   if (PAD_ACTIONS.some((a) => padNow[a].includes(i))) return false;
-  return gamepads().some((gp) => !!gp?.buttons[i]?.pressed);
+  return gamepads().some((gp) => padDown(gp, i));
 }
 
 /** Keys that scroll a page by themselves: on a portal the game sits in a frame, and they would move the host's page. */
@@ -416,12 +416,60 @@ function editable(t: EventTarget | null): boolean {
 
 const MOVE_DIRS: [KeyAction, number, number][] = [['up', 0, 1], ['down', 0, -1], ['left', -1, 0], ['right', 1, 0]];
 
-/** Some embedded browsers deny the gamepad API through their frame permissions policy. */
-function gamepads(): readonly (Gamepad | null)[] {
+/**
+ * Take the keyboard back for the game. On a portal the game sits in a frame, and an ad is drawn by the HOST page: when
+ * it ends, the keyboard is still the host page's, so SPACE never reaches the match (players: "it wont let me pass the
+ * ball at halftime", "i cant kickoff"). Called whenever live play resumes and when an ad lets go of the game: whatever
+ * has focus in the game (a menu button that would eat SPACE) lets go, and the frame asks for the keyboard. A text box
+ * keeps its focus. Never throws: where the browser refuses, a click on the pitch gives the keyboard back.
+ */
+export function reclaimKeyboard(): void {
+  if (typeof document === 'undefined') return;
   try {
-    return typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const a = document.activeElement as HTMLElement | null;
+    if (a && a !== document.body && !editable(a) && typeof a.blur === 'function') a.blur();
+  } catch {
+    /* nothing to let go of */
+  }
+  try {
+    if (typeof window !== 'undefined' && typeof window.focus === 'function') window.focus();
+  } catch {
+    /* the host page keeps it: a click or tap on the game gives it back */
+  }
+}
+
+/**
+ * Every connected pad, polled (no gamepadconnected event needed: a pad already plugged in when the page loaded, or
+ * found by the browser only on its first press, is read the same way). Some embedded browsers deny the gamepad API
+ * through their frame's permissions policy (it throws): no pads then, never an error.
+ */
+export function gamepads(): readonly (Gamepad | null)[] {
+  try {
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return [];
+    const list = navigator.getGamepads();
+    return list ? Array.from(list) : [];
   } catch {
     return [];
+  }
+}
+
+/** Is button `i` of `gp` down (a trigger counts past 0.3)? Never throws, whatever the pad reports. */
+export function padDown(gp: Gamepad | null | undefined, i: number): boolean {
+  try {
+    const btn = gp?.buttons?.[i];
+    return !!btn && (btn.pressed || (btn.value ?? 0) > 0.3);
+  } catch {
+    return false;
+  }
+}
+
+/** Axis `i` of `gp` (0 when it isn't there or can't be read). */
+export function padAxis(gp: Gamepad | null | undefined, i: number): number {
+  try {
+    const v = gp?.axes?.[i];
+    return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -516,8 +564,8 @@ export class Input {
     const pm = padNow;
     for (const gp of pads) {
       if (!gp) continue;
-      const ax = gp.axes[0] ?? 0;
-      const ay = gp.axes[1] ?? 0;
+      const ax = padAxis(gp, 0);
+      const ay = padAxis(gp, 1);
       const gl = Math.hypot(ax, ay);
       if (gl > 0.18) {
         const kk = Math.min(1, (gl - 0.18) / 0.72) / gl;
@@ -525,10 +573,7 @@ export class Input {
         out.sy = -ay * kk;
         this.lastDevice = 'gamepad';
       }
-      const b = (i: number) => {
-        const btn = gp.buttons[i];
-        return !!btn && (btn.pressed || (btn.value ?? 0) > 0.3);
-      };
+      const b = (i: number) => padDown(gp, i);
       const on = (a: PadAction) => pm[a].some(b);
       const pass = on('pass');
       const shoot = on('shoot');
@@ -573,7 +618,7 @@ export class Input {
 
   gamepadPause(): boolean {
     const pads = gamepads();
-    for (const gp of pads) if (gp && padNow.pause.some((i) => gp.buttons[i]?.pressed)) return true;
+    for (const gp of pads) if (gp && padNow.pause.some((i) => padDown(gp, i))) return true;
     return false;
   }
 
@@ -585,9 +630,10 @@ export class Input {
     const pads = gamepads();
     for (const gp of pads) {
       if (!gp) continue;
-      for (let i = 0; i < gp.buttons.length; i++) {
+      const n = Math.min(18, gp.buttons?.length ?? 0);
+      for (let i = 0; i < n; i++) {
         if (PAD_RESERVED.has(i) || ignore.has(i)) continue;
-        if (gp.buttons[i]?.pressed) return i;
+        if (padDown(gp, i)) return i;
       }
     }
     return -1;
@@ -599,7 +645,8 @@ export class Input {
     const pads = gamepads();
     for (const gp of pads) {
       if (!gp) continue;
-      gp.buttons.forEach((b, i) => b?.pressed && held.add(i));
+      const n = Math.min(18, gp.buttons?.length ?? 0);
+      for (let i = 0; i < n; i++) if (padDown(gp, i)) held.add(i);
     }
     return held;
   }

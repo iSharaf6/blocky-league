@@ -1,6 +1,7 @@
 import { sfx } from '../audio/sfx';
 import { matchAudio } from '../audio/director';
-import { freeKey, freePadButton, type Input } from '../core/input';
+import { freeKey, freePadButton, reclaimKeyboard, type Input } from '../core/input';
+import { LiveEdge, kickPrompt, pageHasFocus } from './kickoffNudge';
 import { CAM_ZOOMS, CELEBRATION_IDS, type CamZoom, type CelebrationId } from '../core/save';
 import { clamp, damp, smoothstep } from '../core/math';
 import { crestFor, crestPixels } from '../core/crest';
@@ -464,6 +465,12 @@ export class MatchSession {
    * from skipping the intro is swallowed until it is let go).
    */
   private firstYou = false;
+  /** Our kick-off is waiting on the player this frame (its prompt is up): a click on the pitch kicks off too. */
+  private kickWaiting = false;
+  /** How long (s) it has waited with nothing reaching the game (game/kickoffNudge.ts KICK_NUDGE_S). */
+  private kickWaitT = 0;
+  /** Live play coming back (after a break, an ad, a pause, a replay): the keyboard is taken back then. */
+  private readonly liveEdge = new LiveEdge();
   private eatButtons = false;
   /**
    * A Football Moment in progress (SessionOptions.scenario): the sim clock it started on, the brief's hold,
@@ -805,17 +812,21 @@ export class MatchSession {
       // to), a touch button by its own press.
       this.offKey = input.onKey(() => {
         this.anyPress = true;
+        // (A key got through: the kick-off prompt's wait starts again.)
+        this.kickWaitT = 0;
         this.latchPresses(input.read());
       });
       this.touch.onPress = (k) => {
         this.anyPress = true;
         this.latch[k] = true;
       };
-      // A tap or click on the picture itself counts as "any input" too (it skips a replay).
+      // A tap or click on the picture itself counts as "any input" too (it skips a replay). While our kick-off waits,
+      // it kicks off as well (game/kickoffNudge.ts: the keys may be stuck in a portal's page after its ad).
       const cv = (world as { canvas?: HTMLCanvasElement }).canvas;
       if (cv && typeof cv.addEventListener === 'function') {
         const down = () => {
           this.anyPress = true;
+          if (this.kickWaiting && !this.paused) this.latch.pass = true;
         };
         cv.addEventListener('pointerdown', down);
         this.offPointer = () => cv.removeEventListener('pointerdown', down);
@@ -3981,6 +3992,9 @@ export class MatchSession {
       hud.setKickoff(null);
       return;
     }
+    // Live play is back (the second half, after a pause, an ad, a replay): the keyboard is the game's again, never a
+    // menu button's or the portal page's (core/input.ts reclaimKeyboard).
+    if (this.liveEdge.rose(live && !this.paused && !this.demo)) reclaimKeyboard();
     const dev = this.input.lastDevice;
     const r = m.restart;
     // Our kick-off, waiting on the player (the first, the second half's, after a goal): the prompt in the middle
@@ -3990,12 +4004,17 @@ export class MatchSession {
     const kickTaker = m.phase === 'kickoff' && r && r.kind === 'kickoff' && r.side === hs ? m.players[r.taker] : null;
     const kickWait = !!kickTaker && !kickTaker.order && live && !this.paused && this.cam.mode !== 'card' && !this.cineHud;
     if (this.firstYou && (m.phase !== 'kickoff' || !!kickTaker?.order)) this.firstYou = false;
-    hud.setKickoff(kickWait && kickTaker ? {
-      verb: dev === 'touch' ? 'TAP' : 'PRESS',
+    this.kickWaiting = kickWait;
+    this.kickWaitT = kickWait ? this.kickWaitT + dt : 0;
+    // (Waited long, or the keys can't reach the game: CLICK OR PRESS SPACE, pulsing bigger. game/kickoffNudge.ts)
+    const ask = kickWait ? kickPrompt(dev, this.kickWaitT, pageHasFocus()) : null;
+    hud.setKickoff(kickWait && kickTaker && ask ? {
+      verb: ask.verb,
       key: keyCap('pass', dev, 'setpiece'),
       taker: kickTaker.idx,
       top: this.view.headTop + 1.9,
       you: this.firstYou ? 'THIS IS YOU' : null,
+      nudge: ask.nudge,
     } : null);
     const so = m.phase === 'shootout' ? m.shootout : null;
     const mine = m.ball.owner >= 0 && m.players[m.ball.owner].side === hs;

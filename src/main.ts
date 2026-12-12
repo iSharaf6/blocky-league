@@ -8,8 +8,9 @@ import type { AppContext, MatchKind, MatchRequest } from './app';
 import { sfx } from './audio/sfx';
 import { localDay } from './core/day';
 import { ddaAssist, ddaRecord, suggestEasy, type Outcome } from './core/dda';
-import { Input, currentDevice, holdsPage, isKey, setBindings, setDeviceSource } from './core/input';
+import { Input, currentDevice, holdsPage, isKey, reclaimKeyboard, setBindings, setDeviceSource } from './core/input';
 import { adHold, adWait } from './ui/adHold';
+import { PadNav } from './ui/padNav';
 import {
   BASICS_STEPS, LOCKED_FEATURES, basicsDone, completeBasics, featureOpen, heroOf, noteGoals, straightToBasics, type LockedFeature,
 } from './core/onboarding';
@@ -82,6 +83,8 @@ Trainer.input = input;
 // Every on-screen key hint names the device in hand (core/input.ts).
 setDeviceSource(() => input.lastDevice);
 const menus = new Menus();
+// The menus by gamepad (ui/padNav.ts): the D-pad or stick moves between buttons, A presses, B goes back.
+const padNav = new PadNav(menus.root, input);
 // SAVE CLIP is a file download and SHARE the system share sheet: both lead out of the game, so a portal build has
 // neither (the literal check drops their code too) and its screens draw no clip row (Menus.clipRow).
 if (!(import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || (import.meta.env.DEV && devPortal()))) {
@@ -1760,7 +1763,12 @@ function adShield(busy: boolean): void {
   const ui = document.getElementById('ui');
   if (ui) ui.inert = busy;
   window.removeEventListener('keydown', swallowKey, true);
-  if (!busy) return;
+  if (!busy) {
+    // The ad was drawn by the portal's page, which keeps the keyboard when it goes: ask for it back, or SPACE at half
+    // time and the kick-off after it never reaches the game (players: "it wont let me pass the ball at halftime").
+    reclaimKeyboard();
+    return;
+  }
   window.addEventListener('keydown', swallowKey, true);
   input.reset();
   autoPause();
@@ -1881,6 +1889,7 @@ function frame(now: number): void {
   shown?.update(dt);
   payPlay(dt);
   basicsWatch(dt);
+  padNav.poll(dt);
   syncControlsUi(session);
   recoveryT += dt;
   checkpointMatch();
@@ -2059,6 +2068,7 @@ if (import.meta.env.DEV) {
         // (As the frame loop does: the portals' "gameplay started" is paid here, so a hidden pane can check it.)
         payPlay(dt);
         basicsWatch(dt);
+        padNav.poll(dt);
       }
       syncControlsUi(session);
       world.render();

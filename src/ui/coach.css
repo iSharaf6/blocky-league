@@ -190,6 +190,14 @@
 }
 @keyframes kick-pulse { 50% { transform: translateX(-50%) scale(1.05); } }
 @media (prefers-reduced-motion: reduce) { .hud .hud-kick.on { animation: none; } }
+/* The kick-off has waited long, or the keys can't reach the game (a portal's page kept them after its ad): CLICK OR
+   PRESS SPACE, pulsing bigger and quicker. It moves, never fades (game/kickoffNudge.ts). */
+.hud .hud-kick.on.nudge { animation: kick-nudge 0.8s ease-in-out infinite; }
+@keyframes kick-nudge {
+  0%, 100% { transform: translateX(-50%) scale(1.1); }
+  50% { transform: translateX(-50%) scale(1.2); }
+}
+@media (prefers-reduced-motion: reduce) { .hud .hud-kick.on.nudge { animation: none; transform: translateX(-50%) scale(1.1); } }
 /* The first match's first kick-off (Hud.setKickoff `you`): THIS IS YOU over the prompt, in gold, and a gold pointer from
    the card to the taker's own gold arrow and name tag (down from above him; up from under his boots: .ptr-up). One
    step: the press that kicks off is the only thing to do. Short frames (a phone on its side) keep it one row. */
