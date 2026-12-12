@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSave, normalizeShop, PASS_IDS, type SaveData } from '../src/core/save';
 import { activatePass, claimAllPass, claimCarryItems, claimPassTier, passActive, passTotals } from '../src/meta/pass';
 import { passReward, rollSeason, seasonOf, tierXp, unclaimedPassTiers } from '../src/meta/season';
@@ -99,6 +99,16 @@ describe("today's deal", () => {
 });
 
 describe('the Club Pass', () => {
+  // A new save's Journey is the month it is made in (defaultSave reads the clock), and its signature pieces are named
+  // for that month: the clock is held at OCT so tier 10 is 'pass10' whatever day the suite runs.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(OCT);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('bought after earning XP, it hands over every tier already reached; ~5,500 coins and six signature pieces in all', () => {
     const totals = passTotals('2026-10');
     expect(totals.coins).toBeGreaterThanOrEqual(5500);
