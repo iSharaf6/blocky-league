@@ -24,7 +24,7 @@ import { partDef, stadiumParts } from '../meta/ground';
 import { bestProspectIndex, matchLift, promoteProspect, releaseProspect } from '../meta/life';
 import { marketUnread } from '../meta/market';
 import { masteryOf } from '../meta/mastery';
-import { storyTag } from '../meta/story';
+import { isDerby, storyTag } from '../meta/story';
 // The long game (ui/glory.ts draws it): event cards, SIM THIS MATCH, the staff, what is coming up.
 import { fanAttendance, pendingEvent } from '../meta/events';
 import { syncNetwork } from '../meta/premium';
@@ -632,6 +632,8 @@ export function playMatchday(app: AppContext, st: CareerState): void {
   app.startMatch({
     kind: 'career',
     decider,
+    // A derby or a top-division match: the home end's grand tifo (game/tifoShow.ts).
+    occasion: isDerby(st, rival.id) ? 'derby' : division === TOP_DIVISION ? 'top' : undefined,
     home: nm.home,
     away: nm.away,
     kits: nm.kits,
@@ -887,6 +889,7 @@ function playCompTie(app: AppContext, st: CareerState, nm: NextMatch): void {
     // European nights: always under the lights.
     timeOfDay: 'night',
     knockout,
+    occasion: 'cup',
     reward: (r) => {
       const my = r.score[hs];
       const their = r.score[them];

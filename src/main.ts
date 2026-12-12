@@ -1265,6 +1265,7 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
     timeOfDay: req.timeOfDay ?? (early || basics ? 'day' : pickTime()),
     weather: req.weather ?? (early || basics ? 'clear' : pickWeather()),
     knockout: req.knockout,
+    occasion: req.occasion,
     // Career and the cup stay classic; Quick Match passes the mode the player picked.
     mode: req.mode ?? 'classic',
     // HYPE and the SUPER SHOT (sim/hype.ts): every classic match (Blitz has its power-ups; not a moment or the basics).

@@ -2496,6 +2496,12 @@ export class Stadium {
     (side === 0 ? this.crowdUniforms.uMissHome : this.crowdUniforms.uMissAway).value = 1;
   }
 
+  /** The home end, for the tifo (render/tifoDesigns.ts): the north end where it stands, else the main stand. */
+  tifoStand(): { side: 'far' | 'left'; front: number; span: number; rows: { d: number; h: number; tier: number }[] } | null {
+    const side = this.layout.left ? 'left' : this.layout.far ? 'far' : null;
+    return side ? { side, front: this.front(side), span: this.span(side), rows: this.profile(side) } : null;
+  }
+
   setHype(home: number, away: number, dt: number): void {
     const um = this.crowdUniforms;
     um.uMissHome.value = Math.max(0, um.uMissHome.value - dt / 2.6);

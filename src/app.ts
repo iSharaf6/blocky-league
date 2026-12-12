@@ -99,6 +99,8 @@ export interface MatchRequest {
    * no `decider`, so a match is never replayed twice.
    */
   decider?: string;
+  /** What makes it a big match for the home end's tifo beyond a knockout (a derby, the top division): game/tifoShow.ts. */
+  occasion?: import('./game/tifoShow').TifoOccasion;
 }
 
 /** Shared services the menus and meta screens use. */

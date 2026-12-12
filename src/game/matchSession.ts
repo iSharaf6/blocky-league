@@ -36,7 +36,8 @@ import { ActionPop } from '../ui/actionPop';
 import { RUSH_RANGE } from '../sim/keeper';
 import { STAND_REACH } from '../sim/dribble';
 import { CutFlash } from '../render/transition';
-import { PITCH_Y, Stadium, stadiumFill, type StadiumParts } from '../render/stadium';
+import { PITCH_Y, Stadium, bannerTexts, stadiumFill, type StadiumParts } from '../render/stadium';
+import { TIFO_INTRO_FROM, TifoShow, tifoDisplayDue, type TifoOccasion } from './tifoShow';
 import { StadiumDecor } from '../render/stadiumStyle';
 import { Weather, type WeatherKind } from '../render/weather';
 import { wetWeather } from '../sim/weather';
@@ -105,6 +106,8 @@ export interface SessionOptions extends MatchConfig {
   tutorial?: boolean;
   /** No fly-in intro: straight to the kick-off framing (a rematch). */
   skipIntro?: boolean;
+  /** What makes this a big match for the home end's tifo beyond a knockout (a derby, the top division): game/tifoShow.ts. */
+  occasion?: TifoOccasion;
   /** Broadcast camera distance (default 'normal'). */
   camZoom?: CamZoom;
   /** Unlockable ball look (progression); undefined = the classic ball. */
@@ -669,6 +672,8 @@ export class MatchSession {
   private matchAward: MatchAward | null = null;
   private postMatchStoryDone = false;
   private sportsmanshipDone = false;
+  /** THE HOME END's tifo and its cut-scene (game/tifoShow.ts); null when this match has none. */
+  private tifo: TifoShow | null = null;
   private sceneShot: SceneShot = { px: 0, py: 20, pz: 40, tx: 0, ty: 0, tz: 0, fov: 30 };
   private sceneKeep: number[] = [];
   private sceneClear = 0;
@@ -732,6 +737,7 @@ export class MatchSession {
     world.scene.add(this.fxKit.group);
     this.subScene.group.position.y = PITCH_Y;
     world.scene.add(this.subScene.group);
+    this.tifo = this.buildTifo(opt, level);
     if (!this.demo && !opt.humanSides && !this.moment && this.match.cfg.humanSide >= 0) {
       this.matchTunnel = new MatchTunnel(opt.kits[0].shirt, opt.kits[1].shirt);
       this.matchTunnel.group.position.y = PITCH_Y;
@@ -949,13 +955,82 @@ export class MatchSession {
     this.sceneClear = 0;
     this.present?.hidePlate();
     this.hud?.setSkippable(false);
-    this.introLeft = INTRO_S * (1 - LINEUP_INTRO_FROM);
-    this.cam.introT = LINEUP_INTRO_FROM;
+    // THE HOME END next, when its fans have a tifo for this one (game/tifoShow.ts); then the fly-in.
+    if (this.tifo?.pending) this.startTifo();
+    else this.flyIn(LINEUP_INTRO_FROM);
+  }
+
+  /** The fly-in from `from` (0..1) of the way in: the fixture card and the walkout go with it. */
+  private flyIn(from: number): void {
+    this.introLeft = INTRO_S * (1 - from);
+    this.cam.introT = from;
     this.cam.setMode('intro');
     this.fixtureCard(this.introLeft);
     this.decor?.kickoffIn(0.15);
     // (The men are back on their marks this frame, as they are: no cross-fade out of the row.)
     this.view.apply(this.prev, this.cur, 1, this.time, 0);
+  }
+
+  /**
+   * THE HOME END's tifo (game/tifoShow.ts, render/tifoDesigns.ts), the home club's in every part: for a big match,
+   * or the session's first ordinary home match. Null when this match has none.
+   */
+  private buildTifo(opt: SessionOptions, level: number): TifoShow | null {
+    const stand = this.stadium.tifoStand();
+    const facts = {
+      demo: this.demo, tutorial: !!opt.tutorial, firstMatch: !!opt.firstMatch, scenario: !!this.moment || !!opt.scenario,
+      humanSides: !!opt.humanSides, humanSide: opt.humanSide, skipIntro: !!opt.skipIntro, knockout: !!opt.knockout,
+      occasion: opt.occasion ?? null, level, attendance: opt.attendance, hasStand: !!stand,
+    };
+    if (!stand || !tifoDisplayDue(facts)) return null;
+    const team = this.match.teams[0];
+    const kit = opt.kits[0];
+    // (The stadium's own seed, a draw from the sim's rng already made: nothing more is drawn from it here.)
+    const seed = this.stadium.opt.seed ?? 0;
+    // Its words: the approved family-friendly cheers only (render/stadium.ts bannerTexts).
+    const cheers = bannerTexts(team.name, team.short, this.match.teams[1].name, this.match.teams[1].short);
+    const club = { name: team.name, short: team.short, kit, crest: this.stadium.opt.crests?.[0] ?? null, slogan: cheers[seed & 1] };
+    // (On the main stand it keeps clear of a bought stadium style's own tifo over the home half: render/stadiumStyle.ts.)
+    const avoid = stand.side === 'far' && opt.decor?.slots?.tifo ? { a0: -30, a1: -2 } : null;
+    const show = new TifoShow(club, stand, avoid, facts, this.world.quality, seed, {
+      caption: (title, line) => this.present?.showPlate('HOME END', title, line, crestSvg(team.name, team.short, kit, 3), cssHex(kit.shirt)),
+      hideCaption: () => this.present?.hidePlate(),
+      roar: () => sfx.cheer(1.3),
+      chant: () => sfx.chant(undefined, 0, true),
+      flashes: (n) => this.stadium.flashBurst(n),
+    });
+    this.stadium.group.add(show.display.group);
+    return show;
+  }
+
+  /** The tifo's cut-scene: the lens along the home end, a tap, a click or a button moves on to the fly-in. */
+  private startTifo(): void {
+    const t = this.tifo!;
+    t.start();
+    // (A press that skipped the line-up is no skip of this.)
+    this.anyPress = false;
+    this.cam.setMode('scene');
+    this.hud?.setSkippable(true);
+    t.step(0, false, this.sceneShot, this.world.camera.aspect || 16 / 9);
+    this.view.apply(this.prev, this.cur, 1, this.time, 0);
+  }
+
+  private stepTifo(dt: number): void {
+    const c = this.input.read();
+    const btn = c.pass || c.shoot || c.through;
+    const skip = (btn && !this.prevButtons) || this.anyPress;
+    this.prevButtons = btn;
+    const over = this.tifo!.step(dt, skip, this.sceneShot, this.world.camera.aspect || 16 / 9);
+    this.view.apply(this.prev, this.cur, 1, this.time, dt);
+    if (over) {
+      this.hud?.setSkippable(false);
+      this.flyIn(TIFO_INTRO_FROM);
+    }
+  }
+
+  /** Dev (window.__bl.session.tifoState): this match's tifo, or null. */
+  get tifoState(): TifoShow['state'] | null {
+    return this.tifo?.state ?? null;
   }
 
   /** Is there a change to show, and is the picture free for it? At a dead ball, on the broadcast shot, nothing else on. */
@@ -1097,7 +1172,7 @@ export class MatchSession {
     f.replayHit = goalReplay && this.replayT * 60 >= this.replayGoalIdx;
     f.incident = (!!this.replay && !goalReplay) || this.incidents().waiting(m);
     // (A set piece's own view from behind the taker counts: nothing sits over the goal he is aiming at.)
-    f.busy = this.lineupLeft > 0 || !!this.subCut || !!this.interlude || (!!this.motm && !this.motmDone) || this.cardT > 0 || this.cam.mode === 'card' ||
+    f.busy = this.lineupLeft > 0 || !!this.tifo?.on || !!this.subCut || !!this.interlude || (!!this.motm && !this.motmDone) || this.cardT > 0 || this.cam.mode === 'card' ||
       !!this.so || this.cam.behindActive;
     f.intro = this.introLeft > 0;
     f.interlude = this.interlude?.kind ?? '';
@@ -1470,6 +1545,9 @@ export class MatchSession {
     this.wearing = this.match.players.map(p => p.def);
     for (const p of this.match.players) this.view.replacePlayer(p.idx, p.def, this.opt.kits[p.side]);
     this.lineupLeft = this.introLeft = 0;
+    // (A match brought back: its tifo is long down.)
+    this.tifo?.dispose();
+    this.tifo = null;
     this.firstYou = false;
     this.view.frameHook = null;
     this.view.celeb.end();
@@ -1706,6 +1784,8 @@ export class MatchSession {
       if (this.hitStopT <= 1e-4) this.acc = DT * 0.999;
     } else if (this.lineupLeft > 0) {
       this.stepLineup(dt);
+    } else if (this.tifo?.on) {
+      this.stepTifo(dt);
     } else if (this.introLeft > 0) {
       this.introLeft -= dt;
       this.cam.introT = Math.min(1, 1 - this.introLeft / INTRO_S);
@@ -1983,6 +2063,8 @@ export class MatchSession {
     // (The mascot's cutaway, under a second, may take the lens during a goal celebration only: never a replay, and
     // never a celebration filmed from its own angle, the flip or the shush, whose moment it would cut away from.)
     this.decor?.update(this.paused ? 0 : dt, this.time, m.phase === 'goal' && !this.replay && focus.lockAngle === undefined);
+    // THE HOME END's tifo: up through the walkout and its cut-scene until the first kick, then lowered and gone.
+    this.tifo?.frame(this.paused ? 0 : dt, this.time, this.tifo.on || this.lineupLeft > 0 || this.introLeft > 0 || (m.phase === 'kickoff' && m.clock < 0.5));
     this.effects.update(held || this.paused ? 0 : dt);
     this.fxKit.update(held || this.paused ? 0 : dt, this.world.camera);
     this.weather.update(dt, this.cam.focusX, this.cam.focusZ, this.time, this.world.camera.position);
@@ -4528,6 +4610,8 @@ export class MatchSession {
   dispose(): void {
     this.foulPresentation.clear();
     this.incidents().clear();
+    this.tifo?.dispose();
+    this.tifo = null;
     this.world.scene.remove(this.stadium.group, this.view.group, this.effects.mesh, this.weather.group);
     this.weather.dispose();
     if (!this.demo) document.body.classList.remove('night');
