@@ -87,6 +87,8 @@ export class FunPresenter {
   private boltAcc = 0;
   private finalOn = false;
   private v = new THREE.Vector3();
+  /** The goal just scored is a LAST GASP one (game/lastGasp.ts: the session sets it as the goal goes in). */
+  lastGasp = false;
 
   constructor(private readonly o: FunPresenterOpts) {
     const m = (this.m = o.match);
@@ -145,10 +147,14 @@ export class FunPresenter {
         hud.style(c);
         if (c.up && (c.grade === 'A' || c.grade === 'S')) sfx.click();
         break;
-      case 'goalCall':
-        hud.goalTags(c.tags, c.ours || this.hs < 0);
+      case 'goalCall': {
+        // (A LAST GASP goal's own banner says it: the plate drops its LATE WINNER / LATE EQUALISER callout.)
+        const tags = this.lastGasp ? c.tags.filter((t) => !/^LATE /.test(t.text)) : c.tags;
+        this.lastGasp = false;
+        hud.goalTags(tags, c.ours || this.hs < 0);
         this.goalJuice(c);
         break;
+      }
       case 'final':
         this.finalOn = true;
         hud.finalMinutes(c.diff);

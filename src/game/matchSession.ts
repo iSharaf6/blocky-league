@@ -83,6 +83,8 @@ import { encodeState, decodeState, type StateGraph } from './stateCodec';
 import { recoveredMatch, savedHype, restoreHype, savedBlitz, restoreBlitz, savedScenario, restoreScenario } from './matchRecovery';
 import { FunPresenter } from './funPresent';
 import type { FunSummary } from './funLayer';
+import { GASP_BANNER_MIN_S, GASP_BANNER_S, GASP_HOLD, GASP_HYPE_S, GASP_REPLAY_FROM, GASP_REPLAY_RATE, GASP_REPLAY_TO, GASP_SLOW_RATE, GASP_SLOW_S, lastGaspOf, tenseOf, type LastGaspKind } from './lastGasp';
+import { LastGaspUi } from '../ui/lastGasp';
 import { BALL_OFS, FRAME_LEN, LUNGE_S, PF, ReplayBuffer, SENT_OFF_CODE, STATE_CODE, isSentOff, writeFrame } from './replay';
 import { IncidentReplays, type IncidentReplay, type IncidentStep } from './incidentReplay';
 import { advanceOffsideReplay } from './offsideReplay';
@@ -560,6 +562,9 @@ export class MatchSession {
   private skillPerfects = 0;
   /** The ball's owner and pace before the last sim step (who was tackled; was a strike first-time; how hard it hit the post). */
   private ownerBefore = -1;
+  /** LAST GASP (game/lastGasp.ts): its banner and the clock's TENSION pulse (local and online matches, never a moment), and this goal's kind. */
+  private gaspUi: LastGaspUi | null = null;
+  private gasp: LastGaspKind | null = null;
   private activeBefore = -1;
   private ballSpeedBefore = 0;
   /** The ball's trail look since the last kick (see juice.ts kickTrailStyle), and the recent kicks' for replays. */
@@ -860,6 +865,7 @@ export class MatchSession {
       // Practice waits on its teaching cue, never on a timed intro that swallows the first action.
       if (!s.untimed) this.hud.show(s.title, s.brief, 'small intro', MOMENT_BRIEF_S - 0.1);
       this.hud.setScore(this.match.score[0], this.match.score[1]);
+      if (!this.moment) this.gaspUi = new LastGaspUi(this.hud.root, !!reduce);
       this.stadium.setScore(this.match.score[0], this.match.score[1], `${this.match.minute()}'`);
       this.prevButtons = true;
     } else if (this.hud && intro) {
@@ -1983,6 +1989,13 @@ export class MatchSession {
     this.flash.update(this.paused ? 0 : dt);
     this.clips.update(this.paused ? 0 : dt);
     // The clip of a goal with no replay: the celebration, until the kick-off.
+    if (this.gaspUi) {
+      // (LAST GASP's banner goes with the wide shot: never across the scorer's close-up once it has been read, never
+      // over the replay or the kick-off after a tap skipped the celebration.)
+      const g = this.gaspUi;
+      if (g.showing && (m.phase !== 'goal' || this.replay || (this.cam.mode !== 'broadcast' && g.age >= GASP_BANNER_MIN_S))) g.hide();
+      this.gaspUi.frame(this.paused ? 0 : dt, !this.replay && tenseOf(m));
+    }
     if (this.clipLive && this.clips.recording && m.phase !== 'goal') this.endClip();
     if (this.posterWanted) this.takePoster();
     this.anyPress = false;
@@ -2061,6 +2074,8 @@ export class MatchSession {
       }
       if (this.moment?.outcome) {
         // The goal settled the moment: no replay, no kick-off; the verdict once the celebration has landed
+      // (LAST GASP's slow motion: a press ends it at once, so the tap through below is never held up by it.)
+      if (this.gasp && this.slowT > 0 && this.anyPress) this.slowT = 0;
         // (the party plays on under it).
         if (m.phaseT > at) this.finishMoment();
       } else if (m.phaseT > at && !this.replayDone) {
@@ -2385,6 +2400,35 @@ export class MatchSession {
     const m = this.match;
     const hs = m.cfg.humanSide;
     this.spAim?.update(dt);
+    // LAST GASP: the wide shot of the ball in the net pushes in on it (CameraRig.drama).
+    cam.drama = this.gasp && !this.replay && m.phase === 'goal' && m.phaseT < this.goalWideS ? 1 : 0;
+  }
+
+  /**
+   * LAST GASP (game/lastGasp.ts): a goal in the final minute that wins it or draws it level. Its banner (ui/lastGasp.ts),
+   * the crowd up louder and for longer, the lens pushing in on the ball in the net (updateChance), the replay slowed
+   * right down at the line (stepReplay), and for the player's own goal a longer hold on the impact and a short slow
+   * motion after it (the session's presentation pace: against the AI only, never online; a press ends it). Nothing
+   * here touches the sim, the goal's timings or the portals' gameplay stop.
+   */
+  private lastGaspGoal(side: Side): void {
+    const m = this.match;
+    this.gasp = this.gaspUi ? lastGaspOf(m, side) : null;
+    if (!this.gasp) return;
+    const human = m.cfg.humanSide;
+    const ours = human < 0 || !!m.cfg.humanSides || side === human;
+    this.gaspUi!.show(this.gasp, ours, GASP_BANNER_S);
+    if (this.fun) this.fun.lastGasp = true;
+    this.goalHypeT = GASP_HYPE_S;
+    this.stadium.flashBurst(ours ? 110 : 60);
+    sfx.cheer(ours ? 2.2 : 1.3);
+    if (!ours) return;
+    this.hold(GASP_HOLD);
+    if (!this.driver) {
+      this.slowT = GASP_SLOW_S;
+      this.slowRate = GASP_SLOW_RATE;
+    }
+    this.cam.shakePx(SHAKE_PX.goal * 0.5);
     const want = !this.demo && hs >= 0 && m.cfg.difficulty <= GHOST_MAX_DIFFICULTY;
     if (!want) return;
     const g = (this.ghost ??= this.makeGhost());
@@ -2811,7 +2855,9 @@ export class MatchSession {
       this.cam.cut();
     }
     const near = finish;
-    const rate = frozen ? 0 : incident ? (near ? INCIDENT_SLOW_RATE : 1) : near ? REPLAY_SLOW_RATE : REPLAY_BUILD_RATE;
+    // (LAST GASP: the goal-line shot all but stops as the ball crosses the line: presentation time, the footage's own.)
+    const gaspLine = !incident && !!this.gasp && idx >= this.replayGoalIdx - GASP_REPLAY_FROM * 60 && idx <= this.replayGoalIdx + GASP_REPLAY_TO * 60;
+    const rate = frozen ? 0 : incident ? (near ? INCIDENT_SLOW_RATE : 1) : gaspLine ? GASP_REPLAY_RATE : near ? REPLAY_SLOW_RATE : REPLAY_BUILD_RATE;
     if (!offside) this.replayT += dt * rate;
     const lens = this.cam.replayLens;
     if (incident && lens && incident.fouler !== undefined) {
@@ -3010,6 +3056,8 @@ export class MatchSession {
           }
           this.stadium.punchNet(gx + Math.sign(gx) * GOAL_DEPTH, Math.max(0.6, Math.min(2, m.ball.pos.y)), m.ball.pos.z, 24);
           this.stadium.flashBurst(golden ? 90 : 60);
+          // LAST GASP: the final minute's winner or equaliser gets the dramatic version (game/lastGasp.ts).
+          this.lastGaspGoal(side);
           if (golden) this.effects.burst(gx - Math.sign(gx) * 3, 2.4, m.ball.pos.z, [0xffd23a, 0xfff0b0, 0xffb300], 70, 11, 3);
           this.cam.shakePx(SHAKE_PX.goal);
           this.cam.kick(0.12);
@@ -4520,3 +4568,4 @@ export class MatchSession {
 }
 
 import type * as THREE from 'three';
+    this.gaspUi?.dispose();

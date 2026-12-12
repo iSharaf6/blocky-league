@@ -187,6 +187,10 @@ const ZOOM_W = 2.5;
 /** The final minutes (CameraRig.tension): the broadcast lens comes in by up to this share of its distance, at this ease rate. */
 const TENSION_IN = 0.06;
 const TENSION_W = 1.2;
+/** LAST GASP (CameraRig.drama): the lens narrows by up to this share, slides this share of the way onto the ball, at this ease rate (1/s). */
+const DRAMA_IN = 0.34;
+const DRAMA_LOOK = 0.75;
+const DRAMA_W = 3.2;
 /** The controlled player's feet kept clear of the bottom HUD too: that extra pull eases at this rate (rad/s). */
 const FEET_W = 2;
 /**
@@ -303,6 +307,13 @@ export class CameraRig {
    * TENSION_IN of its distance, eased in and out. At 0 the framing is exactly what it always was.
    */
   tension = 0;
+  /**
+   * LAST GASP (0..1, set every frame by game/matchSession.ts while a last-minute winner's or equaliser's wide shot is
+   * up: game/lastGasp.ts): the broadcast lens slides over onto the ball in the net and pushes in on it, eased in.
+   * Nothing under reduced motion; at 0 the framing is exactly what it always was.
+   */
+  drama = 0;
+  private dramaX = 0;
   private tensionE = new Ease();
   private chanceE = new Ease();
   private chanceW = 0;
@@ -412,6 +423,7 @@ export class CameraRig {
     this.tensionE.reset();
     this.feetE.reset();
     this.cineE.reset();
+    this.dramaX = 0;
     this.spPrimed = false;
     this.pieceShot = null;
     this.pieceHold = 0;
@@ -1184,6 +1196,21 @@ export class CameraRig {
           this.post -= dt;
         }
       }
+    }
+    // LAST GASP: the broadcast lens slides across onto the ball (look and lens together, so the angle holds) and
+    // pushes in on it (see `drama`).
+    const dk = this.mode === 'broadcast' && !behind && this.shakeFx.enabled ? clamp(this.drama, 0, 1) : 0;
+    if (dk === 0 && this.mode !== 'broadcast') this.dramaX = 0;
+    else if (dt > 0) this.dramaX += (dk - this.dramaX) * (1 - Math.exp(-DRAMA_W * dt));
+    const dw = smoothstep(0, 1, this.dramaX);
+    if (dw > 1e-3) {
+      const sx = (f.bx - tx) * DRAMA_LOOK * dw;
+      const sz = (f.bz - tz) * DRAMA_LOOK * dw;
+      tx += sx;
+      tz += sz;
+      px += sx;
+      pz += sz;
+      fov *= 1 - DRAMA_IN * dw;
     }
     // The over-the-shoulder set-piece camera is a different camera: cut to it and back, never fly.
     if (behind !== this.behind) {
