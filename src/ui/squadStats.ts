@@ -79,6 +79,13 @@ function block(rows: [string, string, string][], extra = ''): string {
     .join('')}${extra}</div>`;
 }
 
+/** MINUTES in the detail's narrow number columns: 1,000 and up as 1.3K, 10,000 and up as 12K ("1,260" ran out of its column at 745 wide). */
+export function minsText(n: number): string {
+  if (n < 1000) return numText(n);
+  const k = Math.round(n / 100) / 10;
+  return k < 10 ? `${k.toFixed(1)}K` : `${Math.round(n / 1000)}K`;
+}
+
 function detailHtml(st: CareerState, club: ClubState, p: PlayerDef): string {
   const s = seasonLine(p, seasonOf(st));
   const c = careerLine(p);
@@ -88,7 +95,7 @@ function detailHtml(st: CareerState, club: ClubState, p: PlayerDef): string {
   const left = [
     row('APPS', n('apps')),
     row('STARTS', n('starts')),
-    row('MINUTES', n('mins')),
+    row('MINUTES', (l) => minsText(l.mins)),
     row('GOALS', n('goals')),
     row('ASSISTS', n('assists')),
     row('RATING', (l) => ratingText(l)),

@@ -148,7 +148,8 @@
   white-space: nowrap;
 }
 
-.ss-row b i { margin-left: 2px; font: 400 max(9px, var(--fs-floor, 0px))/1 var(--px); font-style: normal; color: var(--ink-2); }
+/* (A keeper's CS / SV under his number, not beside it: "41SV" ran out of its column at 745 wide.) */
+.ss-row b i { display: block; margin-top: 1px; font: 400 max(9px, var(--fs-floor, 0px))/1 var(--px); font-style: normal; color: var(--ink-2); }
 .ss-row b.avg { color: var(--blue-d); }
 
 /* The picked player. */

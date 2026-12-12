@@ -55,6 +55,8 @@
 .hub-screen .hub-hero > * { flex-shrink: 0; }
 .hub-screen .hh-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .hub-screen .hh-meta { flex: 0 1 auto; }
+/* (The card's WAITING badge sits in its top right corner: the division chip stops short of it, 745x290 DISTRICT LEAGUE.) */
+.hub-screen .hub-hero:has(> .hub-badge) .hh-meta { margin-right: 22px; }
 .hub-screen .hub-daily.done { grid-template-columns: auto minmax(0, 1fr); }
 .hub-screen .hub-daily .hd-next { display: block; font: 400 max(calc(9px * var(--ts)), var(--fs-floor, 0px)) / 1.1 var(--round); color: var(--cream-2); }
 

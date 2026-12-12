@@ -85,7 +85,7 @@ function academySection(st: CareerState): string {
   const rows = ps
     .map((p, i) => `<div class="fv-row fv-prospect">
         <span class="mc-role r-${p.role}">${p.role}</span>
-        <span class="fv-t">${esc(plainName(p.name))}<small>AGE ${playerAge(p)}${sep()}UP TO ${prospectCeiling(p)}</small><small class="pc-keys">${keyStatsLine(p)}${sep()}WAGE ${fmt(wageOf(p))}</small></span>
+        <span class="fv-t">${esc(plainName(p.name))}<small>AGE ${playerAge(p)}${sep()}UP TO ${prospectCeiling(p)}${sep()}WAGE ${fmt(wageOf(p))}</small><small class="pc-keys">${keyStatsLine(p)}</small></span>
         ${stars(playerPotential(p))}
         <b class="mc-ovr">${overall(p)}</b>
         <button class="btn btn-go fv-mini" data-a="promote" data-i="${i}" ${full ? 'disabled' : ''} aria-label="Promote ${esc(p.name)}">PROMOTE</button>
