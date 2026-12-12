@@ -398,11 +398,22 @@ function buildLeg(o: Outfit, skin: number, boots: number): THREE.BufferGeometry 
 }
 
 function buildHead(look: Look, hairLook?: string): THREE.BufferGeometry {
+  return meshVoxels(headGrid(look, hairLook), { scale: VU, pivot: [HEAD / 2 + 2, 0, HEAD / 2 + 2] });
+}
+
+/** Head grid size: the skin cube is HEAD voxels, at (2, 0, 2) in a (HEAD + 4, HEAD + 5, HEAD + 4) grid, face on +x. */
+export const HEAD_VOXELS = HEAD;
+
+/**
+ * A footballer's head as a voxel grid (the face, hair and beard every player wears). The crowd's fans are meshed from
+ * the same grid (render/crowdFans.ts), with `colors` standing in for the skin and hair palette so each fan recolours.
+ */
+export function headGrid(look: Look, hairLook?: string, colors?: { skin: number; hair: number }): VoxelGrid {
   // Skin cube occupies [0..HEAD) in head space; the grid is offset so hair can overhang.
   const OX = 2, OZ = 2;
   const g = new VoxelGrid(HEAD + 4, HEAD + 5, HEAD + 4);
-  const skin = SKIN[look.skin % SKIN.length];
-  const hair = HAIR[look.hairColor % HAIR.length];
+  const skin = colors?.skin ?? SKIN[look.skin % SKIN.length];
+  const hair = colors?.hair ?? HAIR[look.hairColor % HAIR.length];
   const S = (x: number, y: number, z: number, c: number | null) => g.set(x + OX, y, z + OZ, c);
   const B = (x: number, y: number, z: number, sx: number, sy: number, sz: number, c: number) => {
     for (let a = x; a < x + sx; a++) for (let b = y; b < y + sy; b++) for (let d = z; d < z + sz; d++) S(a, b, d, c);
@@ -470,7 +481,7 @@ function buildHead(look: Look, hairLook?: string): THREE.BufferGeometry {
   } else if (look.beard === 2) {
     B(F, 0, 0, 1, 2, H, hair); B(4, 0, 0, 4, 3, 1, hair); B(4, 0, H - 1, 4, 3, 1, hair);
   }
-  return meshVoxels(g, { scale: VU, pivot: [H / 2 + OX, 0, H / 2 + OZ] });
+  return g;
 }
 
 /** A conceding player slower than this (m/s) is standing with it: bent double, or the keeper on his knees. */

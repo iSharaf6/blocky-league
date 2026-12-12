@@ -12,11 +12,51 @@ import {
   ROAD, SAND, SKIN, STEEL, TRUNK, WATER, cssHex, mix, shade,
 } from './palette';
 import { BoxBuilder, voxelMaterial } from './voxel';
-import { CROWD_DENSITY, FAN_HAIR, crowdFill, fanGeometry, fanMaterial, type CrowdQuality } from './crowdFans';
+import { buildPitchsideCrew } from './pitchsideCrew';
+import { stripeSafeSecond } from '../core/noStripeClash';
+import {
+  CROWD_DENSITY, CROWD_MAX, CROWD_NEAR, CROWD_NEAR_R, FAN_HEADS, FAN_POSE, FAN_SEAT_PITCH, cardColor, crowdFill, crowdUniforms,
+  fanBodyGeometry, fanCardGeometry, fanCardMaterial, fanFarGeometry, fanHeadGeometry, fanMaterial, type CrowdQuality,
+} from './crowdFans';
 import type { DecorAnchors } from './stadiumStyle';
 
 /** A fan's flag pole stands this far (m) to his side, by his hand: clear of his head and his neighbours'. */
-const FLAG_POLE_X = 0.4;
+const FLAG_POLE_X = 0.57;
+/** The card display's half width along the main stand (m). */
+const CARD_HALF_W = 15.5;
+
+/**
+ * What the fans' banners may say: family-friendly cheers built from the match's own clubs (any name, made by anyone),
+ * never anything about dying, fighting or the other side. NAME is the club's name, SHORT its short name.
+ */
+export const BANNER_TEMPLATES = [
+  'COME ON NAME', 'WE LOVE SHORT', 'SHORT SHORT SHORT!', 'ALLEZ SHORT', 'SHARAF STAND', 'SHORT AWAY DAY',
+] as const;
+
+/**
+ * The four banners over the main stand: two cheers for the home club, the studio's named stand, and the away end's.
+ * "COME ON <NAME>" when the name fits, else a cheer on the short name; every one from BANNER_TEMPLATES, and the
+ * painter shrinks the type so none overflows.
+ */
+export function bannerTexts(homeName: string, homeShort: string | undefined, awayName: string, awayShort: string | undefined): [string, string, string, string] {
+  const hs = bannerName(homeShort || homeName.split(' ')[0] || 'HOME', undefined, 6);
+  const as = bannerName(awayShort || awayName.split(' ')[0] || 'AWAY', undefined, 6);
+  const comeOn = bannerName(homeName, hs, 13);
+  return [
+    comeOn.length > 6 ? `COME ON ${comeOn}` : `WE LOVE ${hs}`,
+    comeOn.length > 6 ? `ALLEZ ${hs}` : `${hs} ${hs} ${hs}!`,
+    'SHARAF STAND',
+    `${as} AWAY DAY`,
+  ];
+}
+
+/** Upper-case club name for a banner, with a short form when it won't fit. */
+function bannerName(name: string, short: string | undefined, max: number): string {
+  const full = name.trim().toUpperCase();
+  if (full.length <= max) return full;
+  const sh = (short || full.split(/\s+/)[0]).toUpperCase();
+  return sh.length <= max ? sh : sh.slice(0, max);
+}
 
 export interface StadiumOptions {
   home: number;
@@ -27,6 +67,13 @@ export interface StadiumOptions {
   attendance: number;
   /** Graphics quality: fewer fans on MEDIUM, fewer and simpler on LOW (render/crowdFans.ts). Default high. */
   crowdQuality?: CrowdQuality;
+  /** The clubs' short names (banners) and second kit colours (some fans wear them). Default: from the names / white. */
+  homeShort?: string;
+  awayShort?: string;
+  home2?: number;
+  away2?: number;
+  /** A big match (a cup tie, the top division, PLAY NOW): the home end holds up the club's crest in cards at kick-off. */
+  bigMatch?: boolean;
   /** Stadium size 0 (park pitch) .. 5 (full bowl). Default 5. */
   level?: number;
   seed?: number;
@@ -189,8 +236,17 @@ const STEP_D = 0.86;
 const STEP_H = 0.56;
 const BANNER_X = [-30, -4, 22, 42];
 /** Ad boards: pixels per word on the texture, metres per word on the board. */
-const BOARD_SEG_PX = 384;
-const BOARD_WORD_M = 10;
+/** One sponsor panel's length on the boards (m): the canvas panel is drawn to the face's own shape. */
+const BOARD_WORD_M = 6;
+/** Each sponsor's pixel mark (a: the panel's ink, w: white, s: shadow), drawn left of its name. */
+const BOARD_MARKS: { readonly [w: string]: readonly string[] } = {
+  'BLOCKY LEAGUE': ['..aaaa..', '.awwaww.', 'awwaawwa', 'aaaaaaaa', 'aaaaaaaa', 'awwaawwa', '.awwaww.', '..aaaa..'],
+  'CUBE COLA': ['.aaaa.', 'awwwwa', 'aaaaaa', 'aaaaaa', 'awwwwa', 'aaaaaa', 'aaaaaa', '.aaaa.'],
+  'HOP HOP': ['...a...', '..aaa..', '.aa.aa.', 'aa...aa', '...a...', '..aaa..', '.aa.aa.', 'aa...aa'],
+  'VOXEL BANK': ['...aa...', '.aaaaaa.', 'aaaaaaaa', 'saaaaaas', 'ssaaaass', 'sssaasss', '.ssaass.', '...ss...'],
+  'CHUNKY BOOTS': ['aaa.....', 'aaa.....', 'aaa.....', 'aaaa....', 'aaaaaaa.', 'aaaaaaaa', 'wwwwwwww', '.a.a..a.'],
+  'PIXEL AIR': ['....a...', '....aa..', 'a...aaa.', 'aaaaaaaa', 'a...aaa.', '....aa..', '....a...', '........'],
+};
 /** Calynx (the studio): its blue, and its lynx head (the wordmark's x: tufted ears, the muzzle to the right). */
 export const CALYNX_BLUE = 0x2230d6;
 /** The playing surface is a raised lawn; players, ball and goals sit on top of it. */
@@ -245,7 +301,17 @@ export class Stadium {
   private arch: THREE.Mesh | null = null;
   /** Pitch-level objects (lawn, lines, goals, flags), lifted by PITCH_Y. */
   readonly pitch = new THREE.Group();
-  readonly crowdUniforms = { uTime: { value: 0 }, uHypeHome: { value: 0.1 }, uHypeAway: { value: 0.1 } };
+  readonly crowdUniforms = crowdUniforms();
+  /** The fans' meshes (bodies first, then one per head variant), and the card display's. */
+  private crowdMeshes: THREE.InstancedMesh[] = [];
+  /** The crowd's level of detail (crowdLod): the far crowd, the near meshes (body, then a head per variant), each fan's data. */
+  private lod: {
+    far: THREE.InstancedMesh; near: THREE.InstancedMesh[]; headOf: Int32Array; team: Float32Array; fan: Float32Array;
+    cols: Float32Array; seat: Float32Array; shirt: Float32Array; cap: number; picked: number[]; at: THREE.Vector3; dir: THREE.Vector3; fov: number;
+  } | null = null;
+  private lodP = new THREE.Vector3();
+  private lodD = new THREE.Vector3();
+  private cardsUp = 0;
   private nets: GoalNet[] = [];
   private flags: THREE.Object3D[] = [];
   private boardTex: THREE.CanvasTexture[] = [];
@@ -321,6 +387,8 @@ export class Stadium {
     this.zones = opt.parts ? partZones(opt.parts) : [];
     this.lightTowers = this.masts ? FLOODLIGHT_TOWERS : PORTABLE_LIGHTS;
     this.bannerX = this.layout.far ? BANNER_X.filter((x) => Math.abs(x) < this.layout.far!.span - 5) : [];
+    // A big match's card display fills the middle of the main stand's lower tier: no banner hangs there.
+    if (opt.bigMatch) this.bannerX = this.bannerX.filter((x) => Math.abs(x) > CARD_HALF_W + 5.5);
     this.pitch.position.y = PITCH_Y;
     this.group.add(this.pitch);
     this.buildPitch();
@@ -337,6 +405,7 @@ export class Stadium {
     else this.buildBenches();
     if (this.level >= 3) this.buildPhotographers();
     this.buildBanners();
+    this.buildRailBanner();
     this.buildFlashes();
     this.scoreCanvas = document.createElement('canvas');
     this.scoreCanvas.width = 512;
@@ -549,51 +618,75 @@ export class Stadium {
 
   // ------------------------------------------------------------------ ad boards
 
-  private makeBoardTexture(words: string[], bgs: number[], fgs?: string[]): THREE.CanvasTexture {
+  /**
+   * A strip of sponsor panels, `panelM` metres long each on a face `faceH` metres tall: the canvas panel has the same
+   * shape (64 px tall), so the words and marks are never stretched, whatever the board's length (the strip repeats:
+   * repeat.x = length / (panelM x panels)). Each panel: its colour, LED rows top and bottom, a pixel mark and the name
+   * in the pixel face at its own width, padded, centred; a dark seam between panels.
+   */
+  private makeBoardTexture(words: string[], bgs: number[], fgs?: string[], panelM = BOARD_WORD_M, faceH = 0.82): THREE.CanvasTexture {
+    const H = 64;
+    const segW = Math.round((H * panelM) / faceH);
     const c = document.createElement('canvas');
-    c.width = BOARD_SEG_PX * words.length;
-    c.height = 64;
+    c.width = segW * words.length;
+    c.height = H;
     const g = c.getContext('2d')!;
-    const segW = BOARD_SEG_PX;
+    g.imageSmoothingEnabled = false;
     words.forEach((w, i) => {
+      const x0 = i * segW;
       const bg = bgs[i % bgs.length];
       g.fillStyle = cssHex(bg);
-      g.fillRect(i * segW, 0, segW, 64);
-      // Chunky pixel stripe at the edges like LED panels.
-      g.fillStyle = 'rgba(0,0,0,0.18)';
-      g.fillRect(i * segW, 56, segW, 8);
+      g.fillRect(x0, 0, segW, H);
+      // LED rows: a darker band top and bottom, and a seam at the panel's end.
+      g.fillStyle = 'rgba(0,0,0,0.16)';
+      g.fillRect(x0, 0, segW, 5);
+      g.fillRect(x0, H - 7, segW, 7);
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.fillRect(x0 + segW - 3, 0, 3, H);
       if (w === 'CALYNX') {
         // The studio board: the real logo (pixel art from the studio's artwork) in its blue on the white panel.
-        const cell = Math.max(1, Math.floor(Math.min((segW * 0.82) / LOGO_ROWS[0].length, 50 / LOGO_ROWS.length)));
+        const cell = Math.max(1, Math.floor(Math.min((segW * 0.6) / LOGO_ROWS[0].length, 44 / LOGO_ROWS.length)));
         const lw = LOGO_ROWS[0].length * cell;
         const lh = LOGO_ROWS.length * cell;
-        drawRows(g, LOGO_ROWS, Math.round(i * segW + (segW - lw) / 2), Math.round((56 - lh) / 2) + 1, cell, cssHex(CALYNX_BLUE));
+        drawRows(g, LOGO_ROWS, Math.round(x0 + (segW - lw) / 2), Math.round((H - 2 - lh) / 2), cell, cssHex(CALYNX_BLUE));
         return;
       }
-      // The studio board: its blue on white, the lynx head to the right of the wordmark.
-      const brand = w === 'CALYNX';
       const light = ((bg >> 16) & 255) * 0.3 + ((bg >> 8) & 255) * 0.59 + (bg & 255) * 0.11 > 170;
-      g.fillStyle = fgs ? fgs[i % fgs.length] : brand ? cssHex(CALYNX_BLUE) : light ? '#26262e' : '#fbfbf4';
-      let size = 42;
+      const fg = fgs ? fgs[i % fgs.length] : light ? '#26262e' : '#fbfbf4';
+      const icon = BOARD_MARKS[w];
+      const px = 4;
+      const iw = icon ? icon[0].length * px : 0;
+      const gap = icon ? 14 : 0;
+      let size = 30;
       g.font = `700 ${size}px "Silkscreen", "Lilita One", sans-serif`;
-      const glyph = brand ? 48 + 12 : 0;
-      const wMax = segW * 0.86 - glyph;
       let tw = g.measureText(w).width;
-      if (tw > wMax) {
-        size = Math.floor(size * (wMax / tw));
+      const room = segW * 0.84 - iw - gap;
+      if (tw > room) {
+        size = Math.max(14, Math.floor(size * (room / tw)));
         g.font = `700 ${size}px "Silkscreen", "Lilita One", sans-serif`;
         tw = g.measureText(w).width;
       }
-      g.textAlign = 'center';
+      const left = Math.round(x0 + (segW - (iw + gap + tw)) / 2);
+      if (icon) {
+        const top = Math.round((H - 2 - icon.length * px) / 2);
+        icon.forEach((row, ry) => {
+          for (let rx = 0; rx < row.length; rx++) {
+            const ch = row[rx];
+            if (ch === '.') continue;
+            g.fillStyle = ch === 'a' ? fg : ch === 'w' ? '#fbfbf4' : 'rgba(0,0,0,0.3)';
+            g.fillRect(left + rx * px, top + ry * px, px, px);
+          }
+        });
+      }
+      g.fillStyle = fg;
+      g.textAlign = 'left';
       g.textBaseline = 'middle';
-      g.fillText(w, i * segW + segW / 2 - glyph / 2, 32);
-      if (brand) drawLynx(g, i * segW + segW / 2 + tw / 2 - glyph / 2 + 12, 8, 4, cssHex(CALYNX_BLUE));
+      g.fillText(w, left + iw + gap, H / 2 - 1);
     });
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
-    // A long strip seen edge-on from the gantry: squeezed far more along than up, so plain mipmaps blur the
-    // words. The GPU's best anisotropic filter (three clamps 16 to what it has) keeps them sharp, on phones too.
+    // A long strip seen edge-on from the gantry: the GPU's best anisotropic filter keeps the words sharp.
     tex.anisotropy = 16;
     this.boardTex.push(tex);
     return tex;
@@ -606,7 +699,7 @@ export class Stadium {
     const h = 0.95;
     const add = (cx: number, cz: number, len: number, rot: number) => {
       frame.box(cx, h / 2, cz, len, h, 0.22, 0x2a2a30, { rotY: rot });
-      const tex = this.makeBoardTexture(words, bgs);
+      const tex = this.makeBoardTexture(words, bgs, undefined, BOARD_WORD_M, h * 0.86);
       tex.repeat.x = len / (BOARD_WORD_M * words.length);
       const mat = new THREE.MeshBasicMaterial({ map: tex });
       const face = new THREE.Mesh(new THREE.PlaneGeometry(len, h * 0.86), mat);
@@ -669,12 +762,12 @@ export class Stadium {
       while (t < to) {
         // A group of 2-7, then a gap.
         const n = 2 + rng.int(6);
-        // (At least 0.84 m apart: two fans with their arms up never touch hands.)
-        for (let k = 0; k < n && t < to; k++, t += 0.84 + rng.next() * 0.25) {
+        for (let k = 0; k < n && t < to; k++, t += FAN_SEAT_PITCH + rng.next() * 0.25) {
           for (let r = 0; r < rows; r++) {
             if (r > 0 && !rng.chance(0.55)) continue;
-            const d = at + depth * (0.9 + r * 0.85 + rng.next() * 0.3);
-            out.push(along === 'x' ? { x: t, z: d, rot } : { x: d, z: t, rot });
+            const d = at + depth * (1.02 + r * 0.98 + rng.next() * 0.18);
+            const staggered = t + (r % 2 ? FAN_SEAT_PITCH * 0.42 : 0);
+            out.push(along === 'x' ? { x: staggered, z: d, rot } : { x: d, z: staggered, rot });
           }
         }
         t += 1.5 + rng.next() * 4;
@@ -783,8 +876,9 @@ export class Stadium {
           ['BLOCKY LEAGUE', 'CUBE COLA', 'HOP HOP', 'VOXEL BANK', 'CHUNKY BOOTS', 'PIXEL AIR'],
           [0x14161d, 0x161a26, 0x14161d, 0x1a1620, 0x14161d, 0x14201a],
           ['#ffd23a', '#5cc9f2', '#ff8a2b', '#7ddc5a', '#fbfbf4', '#ff79b0'],
+          BOARD_WORD_M, 1.05,
         );
-        led.repeat.x = (span * 2) / 60;
+        led.repeat.x = (span * 2) / (BOARD_WORD_M * 6);
         const face = new THREE.Mesh(new THREE.PlaneGeometry(span * 2, 1.05), new THREE.MeshBasicMaterial({ map: led }));
         face.position.set(0, last.h + 0.8 - 0.62, STAND_Z + backD + 0.62);
         this.group.add(face);
@@ -846,38 +940,43 @@ export class Stadium {
     const farRows = this.profile('far');
     const farSpan = this.span('far');
     const roofY = farRows[farRows.length - 1].h + 4;
+    // The club's name and the league's, at the type's own width (64 px to the sign's 0.95 m), repeated along it.
+    const name = this.opt.homeName.toUpperCase();
+    const meas = document.createElement('canvas').getContext('2d')!;
+    const font = '700 38px "Silkscreen", "Lilita One", sans-serif';
+    meas.font = font;
+    const gap = 72;
+    const nameW = Math.ceil(meas.measureText(name).width);
+    const leagueW = Math.ceil(meas.measureText('BLOCKY LEAGUE').width);
+    const periodPx = Math.min(4096, nameW + leagueW + gap * 2);
     const c = document.createElement('canvas');
-    c.width = 2048;
+    c.width = periodPx;
     c.height = 64;
     const g = c.getContext('2d')!;
     g.fillStyle = cssHex(shade(home, 0.8));
-    g.fillRect(0, 0, 2048, 64);
+    g.fillRect(0, 0, periodPx, 64);
+    g.fillStyle = 'rgba(0,0,0,0.16)';
+    g.fillRect(0, 0, periodPx, 5);
+    g.fillRect(0, 57, periodPx, 7);
     g.fillStyle = '#fbfbf4';
-    g.font = '700 40px "Silkscreen", "Lilita One", sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    const name = this.opt.homeName.toUpperCase();
-    // A thin bar between the words, drawn (Silkscreen has no middle dot: the canvas fell back to a fat bullet).
-    const parts = [name, 'BLOCKY LEAGUE', name, 'BLOCKY LEAGUE'];
-    const gap = 96;
-    const widths = parts.map((t) => g.measureText(t).width);
-    let x = 1024 - (widths.reduce((sum, w) => sum + w, 0) + gap * (parts.length - 1)) / 2;
+    g.font = font;
     g.textAlign = 'left';
-    parts.forEach((t, i) => {
-      g.fillText(t, x, 34);
-      x += widths[i];
-      if (i < parts.length - 1) {
-        g.fillRect(Math.round(x + gap / 2 - 2), 18, 4, 30);
-        x += gap;
-      }
-    });
+    g.textBaseline = 'middle';
+    g.fillText(name, gap / 2, 31);
+    g.fillText('BLOCKY LEAGUE', gap / 2 + nameW + gap, 31);
+    // A thin bar between the words (Silkscreen has no middle dot).
+    g.fillRect(Math.round(gap / 2 + nameW + gap / 2 - 2), 18, 4, 28);
+    g.fillRect(periodPx - 2, 18, 2, 28);
+    g.fillRect(0, 18, 2, 28);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    // (A 2048 x 64 ribbon squeezed along its length: see the boards.)
     tex.anisotropy = 16;
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(farSpan * 2 + 1, 0.95), new THREE.MeshBasicMaterial({ map: tex }));
-    tex.repeat.x = (farSpan * 2 + 1) / (HALF_L * 2 + 11);
+    const signLen = farSpan * 2 + 1;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(signLen, 0.95), new THREE.MeshBasicMaterial({ map: tex }));
     tex.wrapS = THREE.RepeatWrapping;
+    tex.repeat.x = signLen / ((periodPx / 64) * 0.95);
+    // (A name centred over the halfway line.)
+    tex.offset.x = (gap / 2 + nameW / 2) / periodPx - tex.repeat.x / 2;
     // (The Mega Dome's deep fascia carries it higher, clear of the gantry.)
     const domeFront = roofY + 0.175 + (DOME_STEPS - 1) * DOME_RISE;
     sign.position.set(0, dome ? roofY + 1.2 : roofY - 0.5, -(STAND_Z - 0.9) + 0.27);
@@ -886,8 +985,8 @@ export class Stadium {
     // Small main stand: no upper tier, no roof gantry (the floodlights come with the big stand).
     if (!t2) return;
     const words = ['BLOCKY LEAGUE', 'CUBE COLA', 'CALYNX', 'HOP HOP', 'VOXEL BANK', 'CHUNKY BOOTS', 'PIXEL AIR'];
-    const ribbon = this.makeBoardTexture(words, [0x26262e, 0x2f6fe0, 0xfbfbf4, 0x26262e, 0xe8443a, 0x26262e, 0x2fae5a]);
-    ribbon.repeat.x = (HALF_L * 2 + 10) / (BOARD_WORD_M * words.length);
+    const ribbon = this.makeBoardTexture(words, [0x26262e, 0x2f6fe0, 0xfbfbf4, 0x26262e, 0xe8443a, 0x26262e, 0x2fae5a], undefined, BOARD_WORD_M * 0.8, 0.7);
+    ribbon.repeat.x = (HALF_L * 2 + 10) / (BOARD_WORD_M * 0.8 * words.length);
     const rib = new THREE.Mesh(new THREE.PlaneGeometry(HALF_L * 2 + 10, 0.7), new THREE.MeshBasicMaterial({ map: ribbon }));
     const cd = farRows.filter((r) => r.tier === 1).length * STEP_D;
     rib.position.set(0, t2.h - 0.9, -(STAND_Z + cd + 1.55) + 0.17);
@@ -1053,42 +1152,71 @@ export class Stadium {
     // Fans come in groups: runs of friends along a row share a team and a shirt (3-4 in a busy ground, 1-4 in a
     // quiet one), so the stands read as blocks of colour rather than per-seat noise. A ground that isn't full fills
     // its front rows and the middle of each stand first.
-    type Seat = { x: number; y: number; z: number; rot: number; team: number; run: number; edge: boolean };
+    type Seat = {
+      x: number; y: number; z: number; rot: number; team: number; run: number; edge: boolean;
+      /** A stand seat (sitters need one), the seat colour, and the card the fan holds in a big match (-1 none). */
+      stand: boolean; seatCol: number; card: number;
+      /** Side-stand tifos: a row holding scarves up, and the colour block the fan's shirt belongs to (-1 none). */
+      scarf?: boolean; block?: number;
+    };
     const seats: Seat[] = [];
     let run = 0;
     const busy = fill >= 0.7;
     const meanRun = busy ? 3.5 : 2.5;
+    const { home, away } = this.opt;
+    // The card display: the middle of the main stand's lower tier, every seat taken, the home club's crest.
+    const cardTier = this.opt.bigMatch && this.layout.far ? this.profile('far').filter((r) => r.tier === 1).length : 0;
+    const cardCols = Math.floor((2 * CARD_HALF_W) / FAN_SEAT_PITCH) + 1;
+    const firstCardX = -(cardCols - 1) * FAN_SEAT_PITCH * 0.5;
     for (const side of this.sides()) {
       const rows = this.profile(side);
       const span = this.span(side) - 0.5;
       // Every fan faces the pitch (place() turns the end stands the other way round).
       const rot0 = this.place(side, 0, 0).rot;
       const face = side === 'left' || side === 'right' ? -rot0 : rot0;
+      const seatCol = shade(side === 'right' ? away : home, 0.85);
       rows.forEach((r, i) => {
         const back = rows.length > 1 ? i / (rows.length - 1) : 0;
         const rowFill = clamp(fill + (1 - fill) * 0.6 * (0.5 - back), 0, 1);
         let runLeft = 0;
         let runTeam = 0;
-        for (let t = -span; t <= span; t += 0.86) {
+        const cardRow = side === 'far' && i < cardTier;
+        // Stagger ordinary rows so heads read separately. The crest needs its cards in a straight grid.
+        const rowAnchor = firstCardX + (!cardRow && i % 2 ? FAN_SEAT_PITCH * 0.5 : 0);
+        const firstSeatX = rowAnchor - Math.floor((rowAnchor + span) / FAN_SEAT_PITCH) * FAN_SEAT_PITCH;
+        for (let seat = 0; firstSeatX + seat * FAN_SEAT_PITCH <= span + 0.001; seat++) {
+          const t = firstSeatX + seat * FAN_SEAT_PITCH;
           // Leave the rows under the fan banners empty.
           if (side === 'far' && i <= 3 && this.bannerX.some((bx) => Math.abs(t - bx) < 5.3)) {
             runLeft = 0;
             continue;
           }
+          const cardCol = Math.round((t - firstCardX) / FAN_SEAT_PITCH);
+          const inCards = cardRow && cardCol >= 0 && cardCol < cardCols;
           if (runLeft <= 0) {
             // This seat's chance (busier mid-stand when the ground isn't full), as the chance a group sits down here.
             const f = clamp(rowFill * (1 + (1 - fill) * 0.45 * (1 - (2 * Math.abs(t)) / span)), 0, 1);
-            if (!rng.chance(f >= 1 ? 1 : f / (meanRun * (1 - f) + f))) continue;
+            if (!inCards && !rng.chance(f >= 1 ? 1 : f / (meanRun * (1 - f) + f))) continue;
             run++;
             runLeft = busy ? (rng.chance(0.5) ? 3 : 4) : 1 + rng.int(4);
             // Away fans are packed into one end, in blocks; a few neutrals among the home support.
-            runTeam = side === 'right' ? (rng.chance(0.88) ? 1 : 0) : rng.chance(0.05) ? 2 : 0;
+            runTeam = side === 'right' ? (rng.chance(0.88) ? 1 : 0) : rng.chance(0.05) && !inCards ? 2 : 0;
           }
           runLeft--;
           const depth = r.tier === 2 ? STEP_D * 1.05 : STEP_D;
-          // (Within 2 cm of the seat: with arms up, neighbours' hands still never meet.)
-          const p = this.place(side, t + (rng.next() - 0.5) * 0.04, r.d + depth * 0.45);
-          seats.push({ x: p.x, y: r.h, z: p.z, rot: face, team: runTeam, run, edge: Math.abs(t) > span - 1.6 });
+          // Keep card holders aligned so the crest has straight edges.
+          const p = this.place(side, t + (inCards ? 0 : (rng.next() - 0.5) * 0.04), r.d + depth * 0.45);
+          const card = inCards
+            ? cardColor(this.opt.crests?.[0] ?? null, home, cardCol, i, cardCols, cardTier)
+            : -1;
+          // The side stands' tifos (the home club's): a row of scarves held up every fourth row, and the lower tier
+          // in blocks of the club's two colours, 7 m wide.
+          const long = side === 'far' || side === 'near';
+          seats.push({
+            x: p.x, y: r.h, z: p.z, rot: face, team: inCards ? 0 : runTeam, run, edge: Math.abs(t) > span - 1.6,
+            stand: true, seatCol, card,
+            scarf: long && i % 4 === 2, block: long && r.tier === 1 ? Math.floor((t + 700) / 7) % 2 : -1,
+          });
           if (rng.chance(0.08)) this.seatSpots.push(new THREE.Vector3(p.x, r.h + 1.2, p.z));
         }
       });
@@ -1098,89 +1226,156 @@ export class Stadium {
       if (!rng.chance(Math.min(1, fill * 1.1))) continue;
       const away = sp.x > HALF_L + 2 ? rng.chance(0.8) : false;
       const rot = Math.abs(Math.abs(sp.rot) - Math.PI / 2) < 0.01 ? -sp.rot : sp.rot;
-      seats.push({ x: sp.x, y: 0, z: sp.z, rot, team: away ? 1 : rng.chance(0.06) ? 2 : 0, run: ++run, edge: false });
+      seats.push({
+        x: sp.x, y: 0, z: sp.z, rot, team: away ? 1 : rng.chance(0.06) ? 2 : 0, run: ++run, edge: false,
+        stand: false, seatCol: 0, card: -1,
+      });
     }
     if (seats.length === 0) return;
-    // Every fan a little blocky person (render/crowdFans.ts): one instanced mesh, coloured per part in the shader.
+
+    // A cap per graphics setting (the crowd is the biggest vertex cost): thin evenly, never a card holder.
+    const cap = CROWD_MAX[quality];
+    if (seats.length > cap) {
+      const keep = cap / seats.length;
+      for (let i = seats.length - 1; i >= 0; i--) if (seats[i].card < 0 && !rng.chance(keep)) seats.splice(i, 1);
+    }
+
+    // Every fan one of the game's footballers (render/crowdFans.ts). Far from the camera: one merged mesh, a painted
+    // head (fanFarGeometry). Close to it (crowdLod): the full body and a modelled head per variant.
     const full = quality !== 'low';
-    const fanGeo = fanGeometry(full);
     const n = seats.length;
-    const mat = fanMaterial(this.crowdUniforms);
-    this.crowdMats.push(mat);
-    const fans = new THREE.InstancedMesh(fanGeo, mat, n);
+    const mats = this.matrixFor(seats, rng);
     const phase = new Float32Array(n);
     const team = new Float32Array(n);
-    const style = new Float32Array(n);
-    const skin = new Float32Array(n * 3);
-    const hairC = new Float32Array(n * 3);
-    const m4 = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
+    // (Packed: a fan's colours as 0xRRGGBB numbers, his ways in one vec4. See crowdFans.ts FAN_ATTRS.)
+    const fan = new Float32Array(n * 4);
+    const cols = new Float32Array(n * 4);
+    const seatC = new Float32Array(n);
+    const shirtC = new Float32Array(n * 3);
+    const headOf = new Int32Array(n);
     const col = new THREE.Color();
-    const { home, away } = this.opt;
-    // (No pure blue among the neutrals: a blue group beside a red one is no stripe, but keep well clear of it.)
+    const put = (arr: Float32Array, i: number, hex: number) => {
+      col.setHex(hex);
+      arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b;
+    };
+    // Every colour is the match's clubs' own (their kit's first and second colours), so any club, made by anyone, fills
+    // its ground in its colours. (No pure blue among the neutrals: keep well clear of a blue and red stripe.)
+    const kit2 = [this.opt.home2 ?? 0xf6f4ec, this.opt.away2 ?? 0xf6f4ec];
     const neutral = [0xe8443a, 0xffd23a, 0x2fae5a, 0xf6f4ec, 0x2a2a30, 0xff79b0, 0x8a55d8];
+    const jackets = [0x2b3245, 0x24252b, 0x6b6f78, 0x4f5a3a, 0x5a3a2a];
+    // (The blocks' second colour never makes a blue and red stripe with the first: core/noStripeClash.ts.)
+    const homeBlock2 = stripeSafeSecond(home, kit2[0]);
+    const headW = FAN_HEADS.map((h) => h.weight);
+    const headSum = headW.reduce((a, b) => a + b, 0);
     let lastRun = -1;
     let kitCol = home;
     let shirt = home;
     seats.forEach((s, i) => {
-      q.setFromAxisAngle(up, s.rot + (rng.next() - 0.5) * 0.3);
-      const sc = 0.94 + rng.next() * 0.12;
-      m4.compose(new THREE.Vector3(s.x, s.y, s.z), q, new THREE.Vector3(sc, sc, sc));
-      fans.setMatrixAt(i, m4);
       if (s.run !== lastRun) {
-        // One shirt per run, mostly the team's colours (even the neutrals lean to the home side).
+        // One shirt per run of friends: mostly the club's first colour, some its second, a few white or neutral.
         lastRun = s.run;
+        const k = s.team === 1 ? 1 : 0;
         kitCol = s.team === 0 ? home : s.team === 1 ? away : rng.chance(0.5) ? home : rng.pick(neutral);
-        shirt = rng.chance(0.85) ? kitCol : rng.chance(0.65) ? 0xf6f4ec : rng.pick(neutral);
+        const r = rng.next();
+        shirt = s.team === 2 ? kitCol : r < 0.72 ? kitCol : r < 0.88 ? kit2[k] : r < 0.95 ? 0xf6f4ec : rng.pick(neutral);
       }
-      // Half the old per-seat spread (0.94..1.02, was 0.9..1.06): the blocks stay blocks.
-      fans.setColorAt(i, col.setHex(shade(shirt, 0.94 + rng.next() * 0.08)));
-      col.setHex(rng.pick(SKIN));
-      skin[i * 3] = col.r; skin[i * 3 + 1] = col.g; skin[i * 3 + 2] = col.b;
-      // Short hair, long, a beanie in the club's colours (or white), or bald.
-      const h = rng.next();
-      const st = h < 0.45 ? FAN_HAIR.short : h < 0.66 ? FAN_HAIR.long : h < 0.88 ? FAN_HAIR.beanie : FAN_HAIR.bald;
-      style[i] = st;
-      col.setHex(st === FAN_HAIR.beanie ? (rng.chance(0.7) ? kitCol : 0xf6f4ec) : rng.pick(HAIR));
-      hairC[i * 3] = col.r; hairC[i * 3 + 1] = col.g; hairC[i * 3 + 2] = col.b;
-      phase[i] = rng.next();
+      const blockShirt = s.team === 0 && s.block !== undefined && s.block >= 0 && s.card < 0 ? (s.block ? homeBlock2 : home) : -1;
+      put(shirtC, i, shade(blockShirt >= 0 ? blockShirt : shirt, 0.94 + rng.next() * 0.08));
+      cols.set([rng.pick(SKIN), rng.pick(HAIR), kitCol === 0xf6f4ec ? kit2[s.team === 1 ? 1 : 0] : kitCol, rng.pick(jackets)], i * 4);
+      seatC[i] = s.seatCol;
+      let h = rng.next() * headSum;
+      let v = 0;
+      while (v < FAN_HEADS.length - 1 && h >= headW[v]) h -= headW[v++];
+      headOf[i] = v;
+      // How he supports: arms up at the big moments, clapping, pointing, or a scarf held out; some sit till it matters.
+      const pr = rng.next();
+      const pose = s.card >= 0 ? FAN_POSE.cheer : s.scarf && full && s.team === 0 ? FAN_POSE.scarf : pr < 0.42 ? FAN_POSE.cheer : pr < 0.68 ? FAN_POSE.clap : pr < 0.8 ? FAN_POSE.point : full ? FAN_POSE.scarf : FAN_POSE.clap;
+      const sits = full && s.stand && s.card < 0 && !s.scarf && rng.chance(busy ? 0.2 : 0.35);
+      const cloth = (rng.chance(0.22) ? 1 : 0) + (full && rng.chance(0.25) ? 2 : 0);
+      fan.set([rng.next(), pose + 4 * cloth, (sits ? 1 : 0) + (s.card >= 0 ? 2 : 0), v], i * 4);
+      phase[i] = fan[i * 4];
       team[i] = s.team;
     });
-    fanGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1));
-    fanGeo.setAttribute('aTeam', new THREE.InstancedBufferAttribute(team, 1));
-    fanGeo.setAttribute('aStyle', new THREE.InstancedBufferAttribute(style, 1));
-    fanGeo.setAttribute('aSkin', new THREE.InstancedBufferAttribute(skin, 3));
-    fanGeo.setAttribute('aHairC', new THREE.InstancedBufferAttribute(hairC, 3));
-    fans.instanceMatrix.needsUpdate = true;
-    if (fans.instanceColor) fans.instanceColor.needsUpdate = true;
-    fans.frustumCulled = false;
-    fans.receiveShadow = true;
-    this.group.add(fans);
+    const inst = (a: Float32Array, w: number) => new THREE.InstancedBufferAttribute(a, w);
+    const mk = (geo: THREE.BufferGeometry, head: boolean | 'far', count: number, src: { team: Float32Array; fan: Float32Array; cols: Float32Array; seat: Float32Array; shirt: Float32Array }) => {
+      geo.setAttribute('aTeam', inst(src.team, 1));
+      geo.setAttribute('aFan', inst(src.fan, 4));
+      geo.setAttribute('aCols', inst(src.cols, 4));
+      geo.setAttribute('aSeat', inst(src.seat, 1));
+      const mat = fanMaterial(this.crowdUniforms, head);
+      this.crowdMats.push(mat);
+      const im = new THREE.InstancedMesh(geo, mat, count);
+      im.instanceColor = inst(src.shirt, 3);
+      im.frustumCulled = false;
+      im.receiveShadow = true;
+      this.group.add(im);
+      this.crowdMeshes.push(im);
+      return im;
+    };
+    const farMesh = mk(fanFarGeometry(), 'far', n, { team, fan, cols, seat: seatC, shirt: shirtC });
+    const nearFlag = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
+    nearFlag.setUsage(THREE.DynamicDrawUsage);
+    farMesh.geometry.setAttribute('aNear', nearFlag);
+    for (let i = 0; i < n; i++) farMesh.setMatrixAt(i, mats[i]);
+    farMesh.instanceMatrix.needsUpdate = true;
+    const nearCap = Math.min(n, CROWD_NEAR[quality]);
+    if (nearCap > 0) {
+      const room = () => ({
+        team: new Float32Array(nearCap), fan: new Float32Array(nearCap * 4), cols: new Float32Array(nearCap * 4),
+        seat: new Float32Array(nearCap), shirt: new Float32Array(nearCap * 3),
+      });
+      const parts = [mk(fanBodyGeometry(true), false, nearCap, room()), ...FAN_HEADS.map((_, v) => mk(fanHeadGeometry(v), true, nearCap, room()))];
+      for (const im of parts) {
+        im.count = 0;
+        im.visible = false;
+        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      }
+      this.lod = { far: farMesh, near: parts, headOf, team, fan, cols, seat: seatC, shirt: shirtC, cap: nearCap, picked: [], at: new THREE.Vector3(1e9, 0, 0), dir: new THREE.Vector3(), fov: 0 };
+    }
 
-    // Some fans wave flags on sticks, held beside them (clear of their own head and their neighbours' hands), never
-    // at the very end of a row where the flag would poke past the stand.
-    const flagSeats = seats.map((s, i) => ({ s, i })).filter(({ s }) => !s.edge && rng.chance(0.035));
+    // The card display: each card holder's card in its crest colour, up at a big match's kick-off.
+    const holders = seats.map((s, i) => ({ s, i })).filter(({ s }) => s.card >= 0);
+    if (holders.length) {
+      const cm = fanCardMaterial(this.crowdUniforms);
+      this.crowdMats.push(cm);
+      const cards = new THREE.InstancedMesh(fanCardGeometry(), cm, holders.length);
+      holders.forEach(({ s, i }, k) => {
+        cards.setMatrixAt(k, mats[i]);
+        cards.setColorAt(k, col.setHex(s.card));
+      });
+      cards.frustumCulled = false;
+      this.group.add(cards);
+    }
+
+    // Some fans wave the club's flag (its crest on its colours; the away end the visitors'), held beside them (clear of
+    // their own head and their neighbours' hands), never at the very end of a row where it would poke past the stand.
+    // (And along the side stands, a flag every 7 m in the rows a couple up from the front.)
+    const interval = (s: { x: number; z: number; y: number; stand: boolean }) =>
+      s.stand && Math.abs(s.z) > HALF_W + 3 && s.y > 1.4 && s.y < 2.7 && Math.abs((((s.x + 3.5) % 7) + 7) % 7 - 3.5) < 0.59;
+    const flagSeats = seats.map((s, i) => ({ s, i })).filter(({ s, i }) => !s.edge && s.card < 0 && fan[i * 4 + 2] < 0.5 && (interval(s) || rng.chance(0.03)));
     const fg = new THREE.BoxGeometry(0.95, 0.6, 0.04);
-    fg.translate(FLAG_POLE_X + 0.5, 2.0, 0);
-    const pole = new THREE.BoxGeometry(0.05, 2.0, 0.05);
-    pole.translate(FLAG_POLE_X, 1.32, 0);
-    const flagMat = this.crowdMaterial();
-    const flags = new THREE.InstancedMesh(fg, flagMat, flagSeats.length);
-    const poles = new THREE.InstancedMesh(pole, flagMat, flagSeats.length);
+    fg.translate(FLAG_POLE_X + 0.5, 2.26, 0);
+    const pole = new THREE.BoxGeometry(0.05, 1.78, 0.05);
+    pole.translate(FLAG_POLE_X, 1.56, 0);
+    const flags = new THREE.InstancedMesh(fg, this.flagMaterial(), flagSeats.length);
+    const poles = new THREE.InstancedMesh(pole, this.crowdMaterial(), flagSeats.length);
     const fPhase = new Float32Array(flagSeats.length);
     const fTeam = new Float32Array(flagSeats.length);
+    const fWhich = new Float32Array(flagSeats.length);
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const m4 = new THREE.Matrix4();
     flagSeats.forEach(({ s, i }, k) => {
       q.setFromAxisAngle(up, s.rot);
       m4.compose(new THREE.Vector3(s.x, s.y, s.z), q, new THREE.Vector3(1, 1, 1));
       flags.setMatrixAt(k, m4);
       poles.setMatrixAt(k, m4);
-      const kitCol = s.team === 1 ? away : home;
-      flags.setColorAt(k, col.setHex(rng.chance(0.3) ? 0xfbfbf4 : kitCol));
       poles.setColorAt(k, col.setHex(0x8a5a36));
       fPhase[k] = phase[i];
       fTeam[k] = team[i];
+      fWhich[k] = s.team === 1 ? 1 : 0;
     });
+    flags.geometry.setAttribute('aFlag', new THREE.InstancedBufferAttribute(fWhich, 1));
     for (const im of [flags, poles]) {
       im.geometry.setAttribute('aPhase', new THREE.InstancedBufferAttribute(fPhase, 1));
       im.geometry.setAttribute('aTeam', new THREE.InstancedBufferAttribute(fTeam, 1));
@@ -1189,6 +1384,82 @@ export class Stadium {
       im.frustumCulled = false;
       this.group.add(im);
     }
+  }
+
+  /** Each fan's place, turn (a little off square, but a card holder dead square) and size. */
+  private matrixFor(seats: readonly { x: number; y: number; z: number; rot: number; card: number }[], rng: Rng): THREE.Matrix4[] {
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    return seats.map((s) => {
+      q.setFromAxisAngle(up, s.rot + (s.card >= 0 ? 0 : (rng.next() - 0.5) * 0.3));
+      const sc = s.card >= 0 ? 1 : 0.95 + rng.next() * 0.10;
+      return new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), q, new THREE.Vector3(sc, sc, sc));
+    });
+  }
+
+  /**
+   * The fans' flags: the home club's crest on its colours, the away club's in the away end (both from the match's own
+   * clubs: core/crest.ts, whoever made them), on one texture; the cloth waves like the plain crowd flags.
+   */
+  private flagMaterial(): THREE.Material {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 80;
+    const g = c.getContext('2d')!;
+    const sides: [number, Int32Array | null, string][] = [
+      [this.opt.home, this.opt.crests?.[0] ?? null, (this.opt.homeShort || this.opt.homeName.split(' ')[0]).toUpperCase()],
+      [this.opt.away, this.opt.crests?.[1] ?? null, (this.opt.awayShort || this.opt.awayName.split(' ')[0]).toUpperCase()],
+    ];
+    sides.forEach(([bg, crest, short], k) => {
+      const x0 = k * 128;
+      g.fillStyle = '#fbfbf4';
+      g.fillRect(x0, 0, 128, 80);
+      g.fillStyle = cssHex(bg);
+      g.fillRect(x0 + 4, 4, 120, 72);
+      if (crest) {
+        // The crest, two canvas pixels per crest pixel, centred.
+        for (let y = 0; y < 30; y++) {
+          for (let x = 0; x < 26; x++) {
+            const v = crest[y * 26 + x];
+            if (v < 0) continue;
+            g.fillStyle = cssHex(v);
+            g.fillRect(x0 + 38 + x * 2, 10 + y * 2, 2, 2);
+          }
+        }
+      } else {
+        g.fillStyle = '#fbfbf4';
+        g.font = '700 30px "Silkscreen", "Lilita One", sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(short.slice(0, 4), x0 + 64, 42, 110);
+      }
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const mat = new THREE.MeshLambertMaterial({ map: tex });
+    this.crowdMats.push(mat);
+    const u = this.crowdUniforms;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = u.uTime;
+      sh.uniforms.uHypeHome = u.uHypeHome;
+      sh.uniforms.uHypeAway = u.uHypeAway;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aPhase;\nattribute float aTeam;\nattribute float aFlag;\nuniform float uTime;\nuniform float uHypeHome;\nuniform float uHypeAway;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = vMapUv.x * 0.5 + aFlag * 0.5;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float hype = aTeam < 0.5 ? uHypeHome : aTeam < 1.5 ? uHypeAway : (uHypeHome + uHypeAway) * 0.5;
+          float rate = 5.0 + fract(aPhase * 7.31) * 3.0;
+          float hop = max(0.0, sin(uTime * rate + aPhase * 6.2831));
+          float joins = step(fract(aPhase * 3.77), 0.25 + hype * 0.75);
+          transformed.y += hop * hop * mix(0.02, 0.42, hype) * joins + sin(uTime * (0.7 + fract(aPhase * 17.3) * 0.9) + aPhase * 40.0) * 0.012;
+          transformed.z += sin(uTime * (3.0 + hype * 4.0) + aPhase * 6.2831) * max(0.0, position.x - ${(FLAG_POLE_X + 0.03).toFixed(2)}) * (0.18 + hype * 0.25);`,
+        );
+    };
+    mat.customProgramCacheKey = () => 'crowd-crest-flag';
+    return mat;
   }
 
   /** The fans' flags and poles: they hop with their bearer, and the cloth (past the pole) waves to and fro. */
@@ -1217,7 +1488,7 @@ export class Stadium {
           float rate = 5.0 + fract(aPhase * 7.31) * 3.0;
           float hop = max(0.0, sin(uTime * rate + aPhase * 6.2831));
           float joins = step(fract(aPhase * 3.77), 0.25 + hype * 0.75);
-          float idle = sin(uTime * 1.3 + aPhase * 20.0) * 0.015;
+          float idle = sin(uTime * (0.7 + fract(aPhase * 17.3) * 0.9) + aPhase * 40.0) * 0.012;
           transformed.y += hop * hop * mix(0.02, 0.42, hype) * joins + idle;
           // (Only the cloth past the pole waves, at most ~0.4 m: never into the rows in front or behind.)
           transformed.z += sin(uTime * (3.0 + hype * 4.0) + aPhase * 6.2831) * max(0.0, position.x - ${(FLAG_POLE_X + 0.03).toFixed(2)}) * (0.18 + hype * 0.25);`,
@@ -1633,40 +1904,20 @@ export class Stadium {
   }
 
   private buildPhotographers(): void {
-    const b = new BoxBuilder();
-    const rng = this.rng;
-    for (const sx of [-1, 1]) {
-      const x = sx * (HALF_L + 2.4);
-      for (const zs of [-1, 1]) {
-        for (let i = 0; i < 4; i++) {
-          const z = zs * (GOAL_W / 2 + 2.2 + i * 1.5 + rng.next() * 0.4);
-          const face = -sx;
-          const bib = i % 2 ? 0xff8a2b : 0x39a0ff;
-          // Crouched: short body, head, camera with a lens pointing at the pitch.
-          b.box(x, 0.3, z, 0.5, 0.6, 0.5, 0x2a2a30);
-          b.box(x, 0.8, z, 0.52, 0.5, 0.42, bib);
-          b.box(x, 1.25, z, 0.38, 0.38, 0.38, rng.pick(SKIN), { top: rng.pick(HAIR) });
-          b.box(x + face * 0.32, 1.2, z, 0.2, 0.26, 0.3, 0x1c1c22);
-          b.box(x + face * 0.5, 1.2, z, 0.2, 0.14, 0.14, 0x3a3a46);
-        }
-        this.flashSpots.push(new THREE.Vector3(x - sx * 0.62, 1.2, zs * (GOAL_W / 2 + 3)));
-        this.flashSpots.push(new THREE.Vector3(x - sx * 0.62, 1.2, zs * (GOAL_W / 2 + 6)));
-      }
-    }
-    const m = new THREE.Mesh(b.build(), voxelMaterial);
-    m.castShadow = true;
-    this.group.add(m);
+    const crew = buildPitchsideCrew(this.opt.seed ?? 42);
+    this.flashSpots.push(...crew.flashSpots);
+    this.group.add(crew.mesh);
   }
 
   private buildBanners(): void {
     const { home, homeName, away, awayName } = this.opt;
-    const short = homeName.split(' ')[0].toUpperCase();
+    const [t0, t1, t2, t3] = bannerTexts(homeName, this.opt.homeShort, awayName, this.opt.awayShort);
     const texts: [string, number, number][] = [
-      [`${short} ${short} ${short}!`, home, 0xfbfbf4],
-      ['BLOCK PARTY', 0xfbfbf4, home],
+      [t0, home, 0xfbfbf4],
+      [t1, 0xfbfbf4, home],
       // The named stand (the studio's founder), in the studio's blue with its lynx.
-      ['SHARAF STAND', CALYNX_BLUE, 0xfbfbf4],
-      [`${awayName.split(' ')[0].toUpperCase()} AWAY DAY`, away, 0xfbfbf4],
+      [t2, CALYNX_BLUE, 0xfbfbf4],
+      [t3, away, 0xfbfbf4],
     ];
     const places: [number, number][] = BANNER_X.map((x, i) => [x, i] as [number, number]).filter(([x]) => this.bannerX.includes(x));
     for (const [x, ti] of places) {
@@ -1705,6 +1956,77 @@ export class Stadium {
       mesh.rotation.x = -0.52;
       this.group.add(mesh);
     }
+  }
+
+  /**
+   * The side stand's rail banner: the home club's colours along the front of the main stand's lower tier, its crest
+   * and a cheer from the approved list (bannerTexts) in turn, at the type's own width, repeated. Hung on the rail, in
+   * front of the front row's legs and above the ad boards. Any club: its kit, short name and crest (core/crest.ts).
+   */
+  private buildRailBanner(): void {
+    if (!this.layout.far) return;
+    const { home, homeName, awayName } = this.opt;
+    const [t0, t1] = bannerTexts(homeName, this.opt.homeShort, awayName, this.opt.awayShort);
+    const c2 = stripeSafeSecond(home, this.opt.home2 ?? 0xf6f4ec);
+    const light = ((home >> 16) & 255) * 0.3 + ((home >> 8) & 255) * 0.59 + (home & 255) * 0.11 > 170;
+    const ink = c2 === home || Math.abs(c2 - home) < 0x101010 ? (light ? 0x26262e : 0xfbfbf4) : c2;
+    const H = 96;
+    const font = '700 42px "Silkscreen", "Lilita One", sans-serif';
+    const meas = document.createElement('canvas').getContext('2d')!;
+    meas.font = font;
+    const crestW = 26 * 2 + 16;
+    const gap = 40;
+    const w0 = Math.ceil(meas.measureText(t0).width);
+    const w1 = Math.ceil(meas.measureText(t1).width);
+    const period = Math.min(4096, crestW * 2 + w0 + w1 + gap * 4);
+    const c = document.createElement('canvas');
+    c.width = period;
+    c.height = H;
+    const g = c.getContext('2d')!;
+    g.fillStyle = cssHex(home);
+    g.fillRect(0, 0, period, H);
+    g.fillStyle = cssHex(ink);
+    g.fillRect(0, 0, period, 8);
+    g.fillRect(0, H - 8, period, 8);
+    const crest = this.opt.crests?.[0] ?? null;
+    let x = gap / 2;
+    const drawCrestAt = (x0: number) => {
+      g.fillStyle = '#fbfbf4';
+      g.fillRect(x0, 10, crestW, H - 20);
+      if (crest) {
+        for (let y = 0; y < 30; y++) for (let cx = 0; cx < 26; cx++) {
+          const v = crest[y * 26 + cx];
+          if (v < 0) continue;
+          g.fillStyle = cssHex(v);
+          g.fillRect(x0 + 8 + cx * 2, 18 + y * 2, 2, 2);
+        }
+      }
+    };
+    g.font = font;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    for (const [text, w] of [[t0, w0], [t1, w1]] as const) {
+      drawCrestAt(x);
+      x += crestW + gap;
+      g.fillStyle = cssHex(ink);
+      g.fillText(text, x, H / 2 + 1);
+      x += w + gap;
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 16;
+    tex.wrapS = THREE.RepeatWrapping;
+    const r0 = this.profile('far')[0];
+    const len = (this.span('far') - 1) * 2;
+    // (The stand's front wall, between the boards' top and the front row's feet.)
+    const tall = Math.max(0.5, r0.h - 0.2);
+    tex.repeat.x = len / ((period / H) * tall);
+    const mat = new THREE.MeshLambertMaterial({ map: tex });
+    this.bannerMats.push(mat);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(len, tall), mat);
+    // (On the front wall, 6 cm proud of it: no shared plane.)
+    mesh.position.set(0, r0.h - 0.05 - tall / 2, -STAND_Z + 0.06);
+    this.group.add(mesh);
   }
 
   private buildFlashes(): void {
@@ -1933,6 +2255,7 @@ export class Stadium {
    * glow hanging under each lamp), fading as the lens swings away. Lamps actually in shot use their halo.
    */
   updateGlare(cam: THREE.PerspectiveCamera): void {
+    this.crowdLod(cam);
     if (!this.night) return;
     if (this.flares.length === 0) this.buildFlares();
     cam.updateMatrixWorld();
@@ -2068,7 +2391,89 @@ export class Stadium {
     });
   }
 
+  /**
+   * The crowd's level of detail: the fans nearest the camera and in its view (up to the quality's cap, within
+   * CROWD_NEAR_R) get the full body and modelled head; the far crowd folds those away (aNear). Picked again only when
+   * the camera moves 2.5 m or turns about 7 degrees: no loop over the fans on an ordinary frame.
+   */
+  private crowdLod(cam: THREE.PerspectiveCamera): void {
+    const L = this.lod;
+    if (!L) return;
+    const P = this.group.worldToLocal(cam.getWorldPosition(this.lodP));
+    const D = cam.getWorldDirection(this.lodD);
+    if (L.at.distanceToSquared(P) < 6.25 && L.dir.dot(D) > 0.9925 && L.fov === cam.fov) return;
+    L.at.copy(P);
+    L.dir.copy(D);
+    L.fov = cam.fov;
+    const half = Math.min(1.5, Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * Math.hypot(1, cam.aspect)) + 0.2);
+    const cosH = Math.cos(half);
+    const R2 = CROWD_NEAR_R * CROWD_NEAR_R;
+    const m = L.far.instanceMatrix.array;
+    const n = L.far.count;
+    const cand: { i: number; d2: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      const o = i * 16;
+      // (An emptied seat, scale 0: the seats mosaic's.)
+      if (m[o + 5] === 0) continue;
+      const dx = m[o + 12] - P.x;
+      const dy = m[o + 13] + 1 - P.y;
+      const dz = m[o + 14] - P.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > R2 || dx * D.x + dy * D.y + dz * D.z < cosH * Math.sqrt(d2)) continue;
+      cand.push({ i, d2 });
+    }
+    cand.sort((a, b) => a.d2 - b.d2);
+    const picked = cand.slice(0, L.cap).map((c) => c.i);
+    const flag = L.far.geometry.getAttribute('aNear') as THREE.InstancedBufferAttribute;
+    for (const i of L.picked) flag.array[i] = 0;
+    for (const i of picked) flag.array[i] = 1;
+    flag.needsUpdate = true;
+    L.picked = picked;
+    const fill = (im: THREE.InstancedMesh, idx: readonly number[]) => {
+      const g = im.geometry;
+      const copy = (name: string, src: Float32Array, w: number) => {
+        const a = g.getAttribute(name) as THREE.InstancedBufferAttribute;
+        idx.forEach((j, k) => (a.array as Float32Array).set(src.subarray(j * w, j * w + w), k * w));
+        a.needsUpdate = true;
+      };
+      idx.forEach((j, k) => (im.instanceMatrix.array as Float32Array).set((m as Float32Array).subarray(j * 16, j * 16 + 16), k * 16));
+      im.instanceMatrix.needsUpdate = true;
+      copy('aTeam', L.team, 1);
+      copy('aFan', L.fan, 4);
+      copy('aCols', L.cols, 4);
+      copy('aSeat', L.seat, 1);
+      if (im.instanceColor) {
+        idx.forEach((j, k) => (im.instanceColor!.array as Float32Array).set(L.shirt.subarray(j * 3, j * 3 + 3), k * 3));
+        im.instanceColor.needsUpdate = true;
+      }
+      im.count = idx.length;
+      im.visible = idx.length > 0;
+    };
+    fill(L.near[0], picked);
+    for (let v = 0; v < FAN_HEADS.length; v++) fill(L.near[1 + v], picked.filter((i) => L.headOf[i] === v));
+  }
+
+  /**
+   * The crowd's moments: a big match's card display up (kick-off) or down; the ball for the fans' heads to follow; and a
+   * chance that went begging for `side` (its fans' hands go to their heads, then drop). Looks only.
+   */
+  setCards(on: boolean, dt: number): void {
+    this.cardsUp += ((on ? 1 : 0) - this.cardsUp) * Math.min(1, dt * 3);
+    this.crowdUniforms.uCards.value = this.cardsUp < 0.01 ? 0 : this.cardsUp;
+  }
+
+  setBall(x: number, y: number, z: number): void {
+    this.crowdUniforms.uBall.value.set(x, y, z);
+  }
+
+  crowdMiss(side: 0 | 1): void {
+    (side === 0 ? this.crowdUniforms.uMissHome : this.crowdUniforms.uMissAway).value = 1;
+  }
+
   setHype(home: number, away: number, dt: number): void {
+    const um = this.crowdUniforms;
+    um.uMissHome.value = Math.max(0, um.uMissHome.value - dt / 2.6);
+    um.uMissAway.value = Math.max(0, um.uMissAway.value - dt / 2.6);
     const u = this.crowdUniforms;
     u.uHypeHome.value += (home - u.uHypeHome.value) * Math.min(1, dt * 2.5);
     u.uHypeAway.value += (away - u.uHypeAway.value) * Math.min(1, dt * 2.5);
@@ -2086,7 +2491,6 @@ export class Stadium {
     const left = this.layout.left;
     const right = this.layout.right;
     const near = this.layout.near;
-    const crowd = this.group.children.find((o) => (o as THREE.InstancedMesh).isInstancedMesh && !!(o as THREE.InstancedMesh).geometry.getAttribute('aSkin'));
     return {
       group: this.group,
       pitch: this.pitch,
@@ -2107,7 +2511,7 @@ export class Stadium {
         !!p && p !== this.group && p.parent === this.pitch && Math.abs(Math.abs(p.position.x) - HALF_L) < 0.5 && Math.abs(Math.abs(p.position.z) - HALF_W) < 0.5),
       nets: this.nets.map((n) => n.mesh),
       lamps: this.lampHeads.map((v) => ({ x: v.x, z: v.z, h: v.y })),
-      crowd: (crowd as THREE.InstancedMesh | undefined) ?? null,
+      crowd: this.crowdMeshes,
       bannerX: this.bannerX,
     };
   }

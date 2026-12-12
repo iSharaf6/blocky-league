@@ -65,7 +65,7 @@ export interface DecorAnchors {
   /** Floodlight heads (empty: the ground has none by day). */
   lamps: readonly { x: number; z: number; h: number }[];
   /** The crowd (the seats mosaic and flag wave read and recolour its fans), if any. */
-  crowd: THREE.InstancedMesh | null;
+  crowd: readonly THREE.InstancedMesh[];
   /** Far-stand fan banners hung (x of each): the giant tifo keeps clear of them. */
   bannerX: readonly number[];
   /** The big screen's face (its centre, width and height; it looks down the pitch towards -x), if the ground has one. */
@@ -1066,20 +1066,21 @@ export class StadiumDecor {
     const mesh = new THREE.Mesh(b.build(), voxelMaterial);
     this.geos.push(mesh.geometry);
     this.add(this.a.group, mesh);
-    const crowd = this.a.crowd;
-    if (!crowd || !crowd.instanceColor) return;
-    for (let i = 0; i < crowd.count; i++) {
-      crowd.getMatrixAt(i, this.m4);
-      this.v.setFromMatrixPosition(this.m4);
-      if (side === 'far' ? this.v.z > -front + 0.2 : this.v.x > -front + 0.2 || Math.abs(this.v.z) > 40) continue;
-      const ri = rows.findIndex((r) => Math.abs(r.h - this.v.y) < 0.2);
-      if (ri < 0) continue;
-      const on = pixel(side === 'far' ? this.v.x : -this.v.z, ri);
-      if (on === null) continue;
-      // (The fans who sat here stand elsewhere: their seat goes empty.)
-      crowd.setMatrixAt(i, this.m4.makeScale(0, 0, 0));
+    // (Every crowd mesh: a fan's body and his head go together.)
+    for (const crowd of this.a.crowd) {
+      for (let i = 0; i < crowd.count; i++) {
+        crowd.getMatrixAt(i, this.m4);
+        this.v.setFromMatrixPosition(this.m4);
+        if (side === 'far' ? this.v.z > -front + 0.2 : this.v.x > -front + 0.2 || Math.abs(this.v.z) > 40) continue;
+        const ri = rows.findIndex((r) => Math.abs(r.h - this.v.y) < 0.2);
+        if (ri < 0) continue;
+        const on = pixel(side === 'far' ? this.v.x : -this.v.z, ri);
+        if (on === null) continue;
+        // (The fans who sat here stand elsewhere: their seat goes empty.)
+        crowd.setMatrixAt(i, this.m4.makeScale(0, 0, 0));
+      }
+      crowd.instanceMatrix.needsUpdate = true;
     }
-    crowd.instanceMatrix.needsUpdate = true;
   }
 
   // ------------------------------------------------------------------ tifo
@@ -1189,7 +1190,7 @@ export class StadiumDecor {
 
   /** Home fans wave flags in club colours (a pole and a flag at every few home seats). */
   private buildFlagWave(): void {
-    const crowd = this.a.crowd;
+    const crowd = this.a.crowd[0];
     const spots: number[] = [];
     if (crowd) {
       const team = crowd.geometry.getAttribute('aTeam') as THREE.InstancedBufferAttribute | undefined;
