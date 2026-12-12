@@ -694,9 +694,10 @@ export class MatchSession {
       away: opt.kits[1].shirt,
       homeName: teams[0].name,
       awayName: teams[1].name,
-      // A small ground rarely sells out; and fewer fans on lower graphics settings (the crowd is the biggest
-      // vertex cost).
-      attendance: opt.attendance * stadiumFill(level) * (world.quality === 'low' ? 0.45 : world.quality === 'medium' ? 0.75 : 1),
+      // A small ground rarely sells out; and fewer fans on lower graphics settings, simpler ones on LOW (the crowd
+      // is the biggest vertex cost: render/crowdFans.ts).
+      attendance: opt.attendance * stadiumFill(level),
+      crowdQuality: world.quality,
       level,
       parts: opt.ground,
       // The clubs' crests on the big screen (core/crest.ts: yours as you designed it), the same as the score bug's.

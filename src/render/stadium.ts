@@ -11,17 +11,22 @@ import {
   CONCRETE, CONCRETE_DARK, GRASS_A, GRASS_B, GRASS_OUT_A, GRASS_OUT_B, HAIR, LEAF_A, LEAF_B, LEAF_C, LINE,
   ROAD, SAND, SKIN, STEEL, TRUNK, WATER, cssHex, mix, shade,
 } from './palette';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BoxBuilder, voxelMaterial } from './voxel';
+import { CROWD_DENSITY, FAN_HAIR, crowdFill, fanGeometry, fanMaterial, type CrowdQuality } from './crowdFans';
 import type { DecorAnchors } from './stadiumStyle';
+
+/** A fan's flag pole stands this far (m) to his side, by his hand: clear of his head and his neighbours'. */
+const FLAG_POLE_X = 0.4;
 
 export interface StadiumOptions {
   home: number;
   away: number;
   homeName: string;
   awayName: string;
-  /** 0..1 — how full the stands are. */
+  /** 0..1 — the match's attendance times the ground's fill (stadiumFill); crowdFill turns it into seats taken. */
   attendance: number;
+  /** Graphics quality: fewer fans on MEDIUM, fewer and simpler on LOW (render/crowdFans.ts). Default high. */
+  crowdQuality?: CrowdQuality;
   /** Stadium size 0 (park pitch) .. 5 (full bowl). Default 5. */
   level?: number;
   seed?: number;
@@ -664,7 +669,8 @@ export class Stadium {
       while (t < to) {
         // A group of 2-7, then a gap.
         const n = 2 + rng.int(6);
-        for (let k = 0; k < n && t < to; k++, t += 0.8 + rng.next() * 0.25) {
+        // (At least 0.84 m apart: two fans with their arms up never touch hands.)
+        for (let k = 0; k < n && t < to; k++, t += 0.84 + rng.next() * 0.25) {
           for (let r = 0; r < rows; r++) {
             if (r > 0 && !rng.chance(0.55)) continue;
             const d = at + depth * (0.9 + r * 0.85 + rng.next() * 0.3);
@@ -1038,72 +1044,73 @@ export class Stadium {
   }
 
   private buildCrowd(): void {
-    const rng = this.rng;
-    const att = this.opt.attendance;
-    // Fans come in groups: runs of 3-4 neighbours along a row share a team and a shirt (a gap or the end of
-    // the row starts a new run), so the stands read as blocks of colour rather than per-seat noise.
-    type Seat = { x: number; y: number; z: number; rot: number; team: number; run: number };
+    // (Its own random stream: how many fans come never moves the trees, cars or lamps drawn after it.)
+    const rng = new Rng(((this.opt.seed ?? 42) ^ 0x5eed) >>> 0);
+    // How full the stands look (render/crowdFans.ts crowdFill: a park about 4 in 10, the top flight all but sold
+    // out), and fewer fans on lower graphics settings (the crowd is the biggest vertex cost).
+    const quality = this.opt.crowdQuality ?? 'high';
+    const fill = crowdFill(this.opt.attendance) * CROWD_DENSITY[quality];
+    // Fans come in groups: runs of friends along a row share a team and a shirt (3-4 in a busy ground, 1-4 in a
+    // quiet one), so the stands read as blocks of colour rather than per-seat noise. A ground that isn't full fills
+    // its front rows and the middle of each stand first.
+    type Seat = { x: number; y: number; z: number; rot: number; team: number; run: number; edge: boolean };
     const seats: Seat[] = [];
     let run = 0;
+    const busy = fill >= 0.7;
+    const meanRun = busy ? 3.5 : 2.5;
     for (const side of this.sides()) {
       const rows = this.profile(side);
       const span = this.span(side) - 0.5;
+      // Every fan faces the pitch (place() turns the end stands the other way round).
+      const rot0 = this.place(side, 0, 0).rot;
+      const face = side === 'left' || side === 'right' ? -rot0 : rot0;
       rows.forEach((r, i) => {
-        const fill = att * (0.95 - (i / rows.length) * 0.2);
+        const back = rows.length > 1 ? i / (rows.length - 1) : 0;
+        const rowFill = clamp(fill + (1 - fill) * 0.6 * (0.5 - back), 0, 1);
         let runLeft = 0;
         let runTeam = 0;
         for (let t = -span; t <= span; t += 0.86) {
           // Leave the rows under the fan banners empty.
-          if (!rng.chance(fill) || (side === 'far' && i <= 3 && this.bannerX.some((bx) => Math.abs(t - bx) < 5.3))) {
+          if (side === 'far' && i <= 3 && this.bannerX.some((bx) => Math.abs(t - bx) < 5.3)) {
             runLeft = 0;
             continue;
           }
           if (runLeft <= 0) {
+            // This seat's chance (busier mid-stand when the ground isn't full), as the chance a group sits down here.
+            const f = clamp(rowFill * (1 + (1 - fill) * 0.45 * (1 - (2 * Math.abs(t)) / span)), 0, 1);
+            if (!rng.chance(f >= 1 ? 1 : f / (meanRun * (1 - f) + f))) continue;
             run++;
-            runLeft = rng.chance(0.5) ? 3 : 4;
+            runLeft = busy ? (rng.chance(0.5) ? 3 : 4) : 1 + rng.int(4);
             // Away fans are packed into one end, in blocks; a few neutrals among the home support.
             runTeam = side === 'right' ? (rng.chance(0.88) ? 1 : 0) : rng.chance(0.05) ? 2 : 0;
           }
           runLeft--;
           const depth = r.tier === 2 ? STEP_D * 1.05 : STEP_D;
-          const p = this.place(side, t + (rng.next() - 0.5) * 0.1, r.d + depth * 0.45);
-          seats.push({ x: p.x, y: r.h, z: p.z, rot: p.rot, team: runTeam, run });
+          // (Within 2 cm of the seat: with arms up, neighbours' hands still never meet.)
+          const p = this.place(side, t + (rng.next() - 0.5) * 0.04, r.d + depth * 0.45);
+          seats.push({ x: p.x, y: r.h, z: p.z, rot: face, team: runTeam, run, edge: Math.abs(t) > span - 1.6 });
           if (rng.chance(0.08)) this.seatSpots.push(new THREE.Vector3(p.x, r.h + 1.2, p.z));
         }
       });
     }
-    // No stand on a side: a few fans stand along the fence / on the grass bank.
+    // No stand on a side: fans stand along the fence / on the grass bank, facing the pitch.
     for (const sp of this.standSpots) {
-      if (!rng.chance(Math.min(1, att * 1.1))) continue;
+      if (!rng.chance(Math.min(1, fill * 1.1))) continue;
       const away = sp.x > HALF_L + 2 ? rng.chance(0.8) : false;
-      seats.push({ x: sp.x, y: 0, z: sp.z, rot: sp.rot, team: away ? 1 : rng.chance(0.06) ? 2 : 0, run: ++run });
+      const rot = Math.abs(Math.abs(sp.rot) - Math.PI / 2) < 0.01 ? -sp.rot : sp.rot;
+      seats.push({ x: sp.x, y: 0, z: sp.z, rot, team: away ? 1 : rng.chance(0.06) ? 2 : 0, run: ++run, edge: false });
     }
     if (seats.length === 0) return;
-    // One mesh per fan: body + head + hair top, coloured per part in the shader.
-    const body = new THREE.BoxGeometry(0.52, 0.56, 0.34).translate(0, 0.28, 0);
-    const head = new THREE.BoxGeometry(0.42, 0.42, 0.42).translate(0, 0.56 + 0.21, 0);
-    const hairTop = new THREE.BoxGeometry(0.44, 0.1, 0.44).translate(0, 0.56 + 0.42 + 0.03, 0);
-    const parts = [body, head, hairTop].map((gq, k) => {
-      const ng = gq.toNonIndexed();
-      const n = ng.getAttribute('position').count;
-      ng.setAttribute('aPart', new THREE.Float32BufferAttribute(new Float32Array(n).fill(k), 1));
-      // Bake face shading into vertex colour so blocks read even when fully lit.
-      const nor = ng.getAttribute('normal');
-      const colArr = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        const ny = nor.getY(i);
-        const k2 = ny > 0.5 ? 1 : ny < -0.5 ? 0.6 : 0.88;
-        colArr[i * 3] = colArr[i * 3 + 1] = colArr[i * 3 + 2] = k2;
-      }
-      ng.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
-      return ng;
-    });
-    const fanGeo = mergeGeometries(parts);
+    // Every fan a little blocky person (render/crowdFans.ts): one instanced mesh, coloured per part in the shader.
+    const full = quality !== 'low';
+    const fanGeo = fanGeometry(full);
     const n = seats.length;
-    const mat = this.crowdMaterial(false, true);
+    const mat = fanMaterial(this.crowdUniforms);
+    this.crowdMats.push(mat);
     const fans = new THREE.InstancedMesh(fanGeo, mat, n);
     const phase = new Float32Array(n);
     const team = new Float32Array(n);
+    const style = new Float32Array(n);
     const skin = new Float32Array(n * 3);
     const hairC = new Float32Array(n * 3);
     const m4 = new THREE.Matrix4();
@@ -1111,13 +1118,14 @@ export class Stadium {
     const up = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();
     const { home, away } = this.opt;
-    const neutral = [0xe8443a, 0x2f6fe0, 0xffd23a, 0x2fae5a, 0xf6f4ec, 0x2a2a30, 0xff79b0, 0x8a55d8];
+    // (No pure blue among the neutrals: a blue group beside a red one is no stripe, but keep well clear of it.)
+    const neutral = [0xe8443a, 0xffd23a, 0x2fae5a, 0xf6f4ec, 0x2a2a30, 0xff79b0, 0x8a55d8];
     let lastRun = -1;
     let kitCol = home;
     let shirt = home;
     seats.forEach((s, i) => {
       q.setFromAxisAngle(up, s.rot + (rng.next() - 0.5) * 0.3);
-      const sc = 0.92 + rng.next() * 0.18;
+      const sc = 0.94 + rng.next() * 0.12;
       m4.compose(new THREE.Vector3(s.x, s.y, s.z), q, new THREE.Vector3(sc, sc, sc));
       fans.setMatrixAt(i, m4);
       if (s.run !== lastRun) {
@@ -1130,13 +1138,18 @@ export class Stadium {
       fans.setColorAt(i, col.setHex(shade(shirt, 0.94 + rng.next() * 0.08)));
       col.setHex(rng.pick(SKIN));
       skin[i * 3] = col.r; skin[i * 3 + 1] = col.g; skin[i * 3 + 2] = col.b;
-      col.setHex(rng.chance(0.18) ? kitCol : rng.pick(HAIR));
+      // Short hair, long, a beanie in the club's colours (or white), or bald.
+      const h = rng.next();
+      const st = h < 0.45 ? FAN_HAIR.short : h < 0.66 ? FAN_HAIR.long : h < 0.88 ? FAN_HAIR.beanie : FAN_HAIR.bald;
+      style[i] = st;
+      col.setHex(st === FAN_HAIR.beanie ? (rng.chance(0.7) ? kitCol : 0xf6f4ec) : rng.pick(HAIR));
       hairC[i * 3] = col.r; hairC[i * 3 + 1] = col.g; hairC[i * 3 + 2] = col.b;
       phase[i] = rng.next();
       team[i] = s.team;
     });
     fanGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1));
     fanGeo.setAttribute('aTeam', new THREE.InstancedBufferAttribute(team, 1));
+    fanGeo.setAttribute('aStyle', new THREE.InstancedBufferAttribute(style, 1));
     fanGeo.setAttribute('aSkin', new THREE.InstancedBufferAttribute(skin, 3));
     fanGeo.setAttribute('aHairC', new THREE.InstancedBufferAttribute(hairC, 3));
     fans.instanceMatrix.needsUpdate = true;
@@ -1145,13 +1158,14 @@ export class Stadium {
     fans.receiveShadow = true;
     this.group.add(fans);
 
-    // Some fans wave flags on sticks.
-    const flagSeats = seats.map((s, i) => ({ s, i })).filter(() => rng.chance(0.035));
+    // Some fans wave flags on sticks, held beside them (clear of their own head and their neighbours' hands), never
+    // at the very end of a row where the flag would poke past the stand.
+    const flagSeats = seats.map((s, i) => ({ s, i })).filter(({ s }) => !s.edge && rng.chance(0.035));
     const fg = new THREE.BoxGeometry(0.95, 0.6, 0.04);
-    fg.translate(0.5, 1.6, 0);
-    const pole = new THREE.BoxGeometry(0.05, 1.35, 0.05);
-    pole.translate(0, 1.25, 0);
-    const flagMat = this.crowdMaterial(true);
+    fg.translate(FLAG_POLE_X + 0.5, 2.0, 0);
+    const pole = new THREE.BoxGeometry(0.05, 2.0, 0.05);
+    pole.translate(FLAG_POLE_X, 1.32, 0);
+    const flagMat = this.crowdMaterial();
     const flags = new THREE.InstancedMesh(fg, flagMat, flagSeats.length);
     const poles = new THREE.InstancedMesh(pole, flagMat, flagSeats.length);
     const fPhase = new Float32Array(flagSeats.length);
@@ -1177,8 +1191,9 @@ export class Stadium {
     }
   }
 
-  private crowdMaterial(sway = false, parts = false): THREE.Material {
-    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: parts });
+  /** The fans' flags and poles: they hop with their bearer, and the cloth (past the pole) waves to and fro. */
+  private crowdMaterial(): THREE.Material {
+    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     this.crowdMats.push(mat);
     const u = this.crowdUniforms;
     mat.onBeforeCompile = (sh) => {
@@ -1191,7 +1206,6 @@ export class Stadium {
           `#include <common>
           attribute float aPhase;
           attribute float aTeam;
-          ${parts ? 'attribute float aPart; attribute vec3 aSkin; attribute vec3 aHairC;' : ''}
           uniform float uTime;
           uniform float uHypeHome;
           uniform float uHypeAway;`,
@@ -1205,25 +1219,11 @@ export class Stadium {
           float joins = step(fract(aPhase * 3.77), 0.25 + hype * 0.75);
           float idle = sin(uTime * 1.3 + aPhase * 20.0) * 0.015;
           transformed.y += hop * hop * mix(0.02, 0.42, hype) * joins + idle;
-          ${sway ? 'transformed.z += sin(uTime * (3.0 + hype * 4.0) + aPhase * 6.2831) * max(0.0, position.x) * (0.25 + hype * 0.5);' : ''}`,
+          // (Only the cloth past the pole waves, at most ~0.4 m: never into the rows in front or behind.)
+          transformed.z += sin(uTime * (3.0 + hype * 4.0) + aPhase * 6.2831) * max(0.0, position.x - ${(FLAG_POLE_X + 0.03).toFixed(2)}) * (0.18 + hype * 0.25);`,
         );
-      if (parts) {
-        sh.vertexShader = sh.vertexShader.replace(
-          '#include <color_vertex>',
-          `vColor = vec4(1.0);
-          #ifdef USE_COLOR
-            vColor.rgb *= color.rgb;
-          #endif
-          #ifdef USE_INSTANCING_COLOR
-            vec3 shirtC = instanceColor.rgb;
-          #else
-            vec3 shirtC = vec3(1.0);
-          #endif
-          vColor.rgb *= aPart < 0.5 ? shirtC : (aPart < 1.5 ? aSkin : aHairC);`,
-        );
-      }
     };
-    mat.customProgramCacheKey = () => (sway ? 'crowd-sway' : parts ? 'crowd-parts' : 'crowd');
+    mat.customProgramCacheKey = () => 'crowd-sway';
     return mat;
   }
 
