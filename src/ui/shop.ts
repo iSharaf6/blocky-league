@@ -58,6 +58,7 @@ import { shirtArt } from './menus';
 import { NO_AD_TEXT, adIcon, pixelIcon } from './pixelIcons';
 import { devPortal } from '../platform/native';
 import { faceHtml, hydrateFaces } from './preview';
+import { unveilSignings, unveilWhere } from './signingUnveil';
 import { ShopStage, type StageClub, type StageShow, type StageWear } from './shopStage';
 import { sep } from './text';
 import { gemPackBadge } from './storeOffers';
@@ -1100,6 +1101,8 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       draw();
       const lifted = r.ovrTo > r.ovrFrom ? `: CLUB OVR ${r.ovrFrom} TO ${r.ovrTo}` : '';
       say(r.starter ? `${plainName(p.name).toUpperCase()} STARTS${lifted}${let_go}` : `${plainName(p.name).toUpperCase()} JOINS THE BENCH${let_go}`, 'good');
+      // (The new man is shown off in front of your stand: game/signingUnveil.ts. Presentation only.)
+      unveilSignings(c, [{ player: r.player, cost: { kind: 'card', rarity: card.rarity } }], unveilWhere(save, c, st.ground));
     };
     sheet.addEventListener('click', (e) => {
       const el = (e.target as Element).closest<HTMLElement>('[data-a]');

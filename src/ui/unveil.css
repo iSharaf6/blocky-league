@@ -1,0 +1,151 @@
+/* The signing unveil (ui/signingUnveil.ts): the plate over the 3D scene. The game's canvas is lifted to z-index 3
+   (over the menus) while it plays; this layer sits over it. The plate is solid: nothing shows through it. */
+
+.su-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  font-family: var(--px);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.su-plate {
+  position: absolute;
+  left: max(calc(3 * var(--vw)), calc(var(--sa-left) + 10px));
+  top: 50%;
+  width: min(calc(44 * var(--vw)), 520px);
+  box-sizing: border-box;
+  padding: clamp(10px, calc(2.6 * var(--vh)), 22px) clamp(12px, calc(2 * var(--vw)), 26px);
+  background: var(--cream);
+  color: var(--ink);
+  /* (Every word on the plate in the game's blocky face, as the HUD.) */
+  font-family: var(--px);
+  font-weight: 700;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 6px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(4px, calc(1.4 * var(--vh)), 12px);
+  transform: translate(calc(-100% - 40px), -50%);
+  transition: transform 0.34s cubic-bezier(0.2, 0.9, 0.25, 1.15);
+}
+
+/* (ui/signingUnveil.ts adds it on the scene's own clock, PLATE_AT_S in.) */
+.su-layer.plate-in .su-plate {
+  transform: translate(0, -50%);
+}
+
+.su-welcome {
+  font-family: var(--px);
+  font-weight: 700;
+  font-size: clamp(11px, calc(3.4 * var(--vh)), 18px);
+  letter-spacing: 0.06em;
+  line-height: 1;
+  padding: 0.35em 0.6em 0.3em;
+  background: var(--ink);
+  color: var(--yellow);
+  border-radius: 6px;
+}
+
+.su-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.28em;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  /* (The game's blocky face, as the HUD's banners and the score bug: render time shrinks a long name to fit.) */
+  font-family: var(--px);
+  font-weight: 700;
+  font-size: clamp(20px, min(calc(8.6 * var(--vh)), calc(4.4 * var(--vw))), 54px);
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.su-num {
+  color: var(--blue-d);
+}
+
+.su-sur {
+  min-width: 0;
+}
+
+.su-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(4px, calc(1.2 * var(--vh)), 8px);
+}
+
+.su-chip {
+  font-family: var(--px);
+  font-weight: 700;
+  font-size: clamp(11px, calc(3.2 * var(--vh)), 17px);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  padding: 0.42em 0.6em 0.36em;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.su-chip.su-c0 {
+  background: var(--go-d);
+}
+
+.su-chip.su-c2 {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.su-club {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  max-width: 100%;
+  font-family: var(--px);
+  font-weight: 700;
+  font-size: clamp(12px, calc(3.9 * var(--vh)), 21px);
+  line-height: 1;
+}
+
+.su-club svg {
+  flex: none;
+  width: auto;
+  height: 1.7em;
+}
+
+.su-club b {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.su-skip {
+  position: absolute;
+  right: max(calc(2.4 * var(--vw)), calc(var(--sa-right) + 10px));
+  bottom: max(calc(3 * var(--vh)), calc(var(--sa-bottom) + 8px));
+  font-family: var(--px);
+  font-weight: 700;
+  font-size: clamp(10px, calc(3 * var(--vh)), 14px);
+  line-height: 1;
+  letter-spacing: 0.06em;
+  padding: 0.5em 0.7em 0.44em;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--cream);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .su-plate {
+    transition: none;
+  }
+}

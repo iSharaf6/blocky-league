@@ -39,6 +39,7 @@ import { confirmGems, gemPrice } from './gemUi';
 import { pixelIcon } from './pixelIcons';
 import { keyStatsLine, playerCardHtml } from './playerCard';
 import { faceHtml, hydrateFaces } from './preview';
+import { unveilSignings, unveilWhere } from './signingUnveil';
 import { sep } from './text';
 import './glory.css';
 
@@ -654,6 +655,8 @@ export function staffHandlers(
       buzz('success');
       saved();
       toast(`${plainName(r.player.name).toUpperCase()} JOINS THE SQUAD`, 'good');
+      // (The new man is shown off in front of your stand: game/signingUnveil.ts. Presentation only.)
+      if (st.club) unveilSignings(st.club, [{ player: r.player, cost: { kind: 'fee', coins: r.fee } }], unveilWhere(app.save, st.club, st.ground));
     },
     network: () => {
       const up = SCOUT_NETWORKS[st.staff.network];

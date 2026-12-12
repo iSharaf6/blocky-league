@@ -26,6 +26,7 @@ import { pixelIcon } from './pixelIcons';
 import { faceHtml, hydrateFaces } from './preview';
 import { sep } from './text';
 import { transfersTiming } from './hubInfo';
+import { unveilSignings, unveilWhere } from './signingUnveil';
 import './market.css';
 
 export type MarketTab = 'buy' | 'sell' | 'shortlist';
@@ -428,8 +429,11 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
       return;
     }
     sfx.coin();
-    if (r.instant && r.player) done(`SIGNED ${plainName(r.player.name).toUpperCase()} #${r.player.number}`);
-    else done(`OFFER SENT ${fmt(amount)}`, 'info');
+    if (r.instant && r.player) {
+      done(`SIGNED ${plainName(r.player.name).toUpperCase()} #${r.player.number}`);
+      // (The new man is shown off in front of your stand: game/signingUnveil.ts. Presentation only.)
+      unveilSignings(club, [{ player: r.player, cost: { kind: 'fee', coins: r.player.fee ?? amount } }], unveilWhere(app.save, club, st.ground));
+    } else done(`OFFER SENT ${fmt(amount)}`, 'info');
   };
 
   const handlers: Handlers = {
@@ -493,6 +497,7 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
       }
       sfx.coin();
       done(`SIGNED ${plainName(r.player.name).toUpperCase()} #${r.player.number}`);
+      unveilSignings(club, [{ player: r.player, cost: { kind: 'fee', coins: r.player.fee ?? r.player.paid ?? 0 } }], unveilWhere(app.save, club, st.ground));
     },
     scout: (el) => {
       const r = scoutListing(st, app.save, el.dataset.id ?? '');

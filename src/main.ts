@@ -71,6 +71,7 @@ import { rebuildRecoveryRequest, recoveryContext } from './game/matchRecoveryReq
 import { standardCoinReward, skillGoalCoins, MAX_REWARDED_SKILL_GOALS, matchCoinPayout } from './meta/matchEconomy';
 import { maybeAskForReview } from './platform/review';
 import { comebackDev, comebackUi } from './ui/comeback';
+import { setUnveilWorld } from './ui/signingUnveil';
 import {
   CONTEXT_RESTORE_WAIT_MS, ErrorBudget, ErrorLog, FRAME_ERROR_WINDOW_MS, SaveWatch, installGlobalErrorHandlers, saveBeforeAds, stabilityNotice,
   stabilityPanel,
@@ -89,6 +90,8 @@ const bootAt = performance.now();
 const SPLASH_MS = 1100;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const world = new World(canvas);
+// A new signing's unveil (ui/signingUnveil.ts) is drawn by this renderer over the whole frame.
+setUnveilWorld(world);
 const input = new Input();
 // The trainer's first-match teaching steps watch the stick and PASS through the live input (see ui/trainer.ts).
 Trainer.input = input;
