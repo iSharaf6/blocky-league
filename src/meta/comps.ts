@@ -11,6 +11,7 @@
  * Runtime import cycle with career.ts: bindings from it are only used inside functions, never at module top level.
  */
 import { Rng, hashString } from '../core/rng';
+import { stripeSafeKit } from '../core/noStripeClash';
 import { YOU, computeTable, divisionLevel, rivalRating, simulateScore, type Fixture, type LeagueClub, type TableRow } from './career';
 import { simulateShootout } from './cup';
 import { KIT_COLORS } from './data';
@@ -102,7 +103,8 @@ function randomKit(rng: Rng): Kit {
   let shirt2 = rng.pick(cols);
   if (shirt2 === shirt) shirt2 = shirt === KIT_COLORS.white ? KIT_COLORS.black : KIT_COLORS.white;
   const patterns: KitPattern[] = ['plain', 'stripes', 'hoops', 'halves', 'sash', 'sleeves'];
-  return { shirt, shirt2, pattern: rng.pick(patterns), shorts: rng.chance(0.5) ? KIT_COLORS.white : shirt2, socks: shirt, gk: rng.pick([KIT_COLORS.lime, KIT_COLORS.orange, KIT_COLORS.pink]) };
+  // (Blue and red never in stripes: core/noStripeClash.ts makes those a sash, with no extra draw.)
+  return stripeSafeKit({ shirt, shirt2, pattern: rng.pick(patterns), shorts: rng.chance(0.5) ? KIT_COLORS.white : shirt2, socks: shirt, gk: rng.pick([KIT_COLORS.lime, KIT_COLORS.orange, KIT_COLORS.pink]) });
 }
 
 /** `n` clubs from abroad around `level` (names and short codes kept apart from `taken`). */

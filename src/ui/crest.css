@@ -99,6 +99,8 @@
 
 .crx-pick .crest-svg { width: auto; height: 44px; filter: none; }
 .crx-pick:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--cream-2); }
+/* A field that would stripe blue and red (core/noStripeClash.ts): greyed, a tap says why. */
+.crx-pick.off { opacity: 0.4; box-shadow: none; }
 
 .crx-pick.on {
   background: var(--yellow);

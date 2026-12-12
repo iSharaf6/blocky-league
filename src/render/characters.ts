@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, wrapAngle } from '../core/math';
+import { stripeSafeKit } from '../core/noStripeClash';
 import { SCENE_STYLE } from '../game/scenePoses';
 import { grassLike } from '../meta/data';
 import type { Kit, Look, PlayerDef } from '../sim/types';
@@ -270,7 +271,8 @@ function outfitFor(kit: Kit, keeper: boolean): Outfit {
     const gk = grassSafeKeeper(kit);
     return { shirt: gk, shirt2: shade(gk, 0.8), pattern: 'plain', shorts: shade(gk, 0.55), socks: gk, gloves: 0xf6f4ec, design: null, bootLook, gloveLook: looks?.gloves };
   }
-  return { shirt: kit.shirt, shirt2: kit.shirt2, pattern: kit.pattern, shorts: kit.shorts, socks: kit.socks, gloves: null, design: designOf(kit), bootLook };
+  // (Never blue and red stripes, whatever made the kit: a sash in the same colours, core/noStripeClash.ts.)
+  return { shirt: kit.shirt, shirt2: kit.shirt2, pattern: stripeSafeKit(kit).pattern, shorts: kit.shorts, socks: kit.socks, gloves: null, design: designOf(kit), bootLook };
 }
 
 function buildTorso(o: Outfit, number: number): THREE.BufferGeometry {

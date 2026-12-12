@@ -15,6 +15,7 @@
 import type { AppContext } from '../app';
 import { sfx } from '../audio/sfx';
 import { comebackOf } from '../core/comebackState';
+import { stripeSafeKit } from '../core/noStripeClash';
 import { localDay } from '../core/day';
 import {
   accrueIncome, collectIncome, fullInText, incomeCap, incomeRate, incomeSource, incomeView, type IncomeView,
@@ -142,7 +143,8 @@ function kitArt(id: string): string {
   rows.forEach((row, y) => [...row].forEach((c, x) => {
     if (c !== 'X') return;
     const sleeve = y >= 1 && y <= 2 && (x < 1 || x > 6);
-    const p = d?.pattern;
+    // (Never blue and red stripes: a sash in the same colours, core/noStripeClash.ts.)
+    const p = d ? stripeSafeKit(d).pattern : undefined;
     const two = p === 'stripes' ? x % 2 === 1 && !sleeve : p === 'hoops' ? y % 2 === 0 && !sleeve : p === 'halves' ? x < 4 : p === 'sash' ? Math.abs(x - y - 1) <= 1 && !sleeve : p === 'sleeves' ? sleeve : false;
     r += `<rect x="${x}" y="${y}" width="1" height="1" fill="${cssHex(two ? b : a)}"/>`;
   }));

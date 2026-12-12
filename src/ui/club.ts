@@ -21,7 +21,8 @@ import './forever.css';
 import { NAME_DISALLOWED, cleanName, fallbackShort, isNameAllowed, nameIssue, nameProblem, nameWhy, suggestName } from '../core/names';
 import { defaultCrest, randomCrest, setMyCrest, type CrestDesign } from '../core/crest';
 import { crestDesignSvg } from './crest';
-import { crestEditorHandlers, crestEditorHtml, crestFollowKit, type CrestEditState } from './crestEditor';
+import { STRIPE_NOTE, crestEditorHandlers, crestEditorHtml, crestFollowKit, type CrestEditState } from './crestEditor';
+import { isBannedStripe, stripeSafeCrest, stripeSafeKit } from '../core/noStripeClash';
 import { KIT_COLORS } from '../meta/data';
 import { SHORTLIST_MAX, WAGE_DIP, marketSummary, wageOf } from '../meta/market';
 import { BENCH_SIZE, autoLineupFit, trainBest } from '../meta/squad';
@@ -264,18 +265,29 @@ const PARTS: [KitPart, string][] = [['shirt', 'SHIRT'], ['shirt2', 'TRIM'], ['sh
 const COLORS = Object.entries(KIT_COLORS) as [string, number][];
 
 /** Part tabs (with SHUFFLE beside them), the colours, the patterns: compact enough to sit beside the preview. */
-function kitEditorHtml(kit: Kit, part: KitPart): string {
+export function kitEditorHtml(kit: Kit, part: KitPart): string {
   return `<div class="mc-kited">
     <div class="ck-partrow">
       <div class="seg mc-parts">${PARTS.map(([k, l]) => `<button class="${k === part ? 'on' : ''}" data-a="kpart" data-v="${k}">${l}</button>`).join('')}</div>
       <button class="btn btn-white mc-rand" data-a="randkit" aria-label="Shuffle the kit">SHUFFLE</button>
     </div>
     <div class="mc-swatches">${COLORS.map(([n, c]) => `<button class="mc-sw ${kit[part] === c ? 'on' : ''}" data-a="color" data-v="${c}" style="--sw:${cssHex(c)}" aria-label="${n}" title="${n.toUpperCase()}"></button>`).join('')}</div>
-    <div class="mc-pats">${PATTERNS.map((p) => `<button class="mc-pat ${kit.pattern === p ? 'on' : ''}" data-a="pattern" data-v="${p}">${shirtArt({ ...kit, pattern: p }, 3)}<span>${p.toUpperCase()}</span></button>`).join('')}</div>
+    <div class="mc-pats">${PATTERNS.map((p) => patternButton(kit, p)).join('')}</div>
   </div>`;
 }
 
-function kitHandlers(kit: Kit, part: { v: KitPart }, changed: () => void): Handlers {
+/**
+ * A pattern pick. Stripes, hoops or halves that would put blue next to red (core/noStripeClash.ts) show greyed, their
+ * shape drawn in the shirt and white, and a tap says why (kitHandlers).
+ */
+function patternButton(kit: Kit, p: KitPattern): string {
+  const off = isBannedStripe([kit.shirt, kit.shirt2], p);
+  const art = shirtArt(off ? { ...kit, shirt2: KIT_COLORS.white, pattern: p } : { ...kit, pattern: p }, 3);
+  return `<button class="mc-pat ${kit.pattern === p ? 'on' : ''}${off ? ' off' : ''}" data-a="pattern" data-v="${p}"${off ? ` aria-disabled="true" aria-label="${p.toUpperCase()}, ${STRIPE_NOTE}" title="${STRIPE_NOTE}"` : ''}>${art}<span>${p.toUpperCase()}</span></button>`;
+}
+
+/** The kit designer's handlers; `note` shows a short line (a toast) when a pick can't be stripes. */
+export function kitHandlers(kit: Kit, part: { v: KitPart }, changed: () => void, note: (msg: string) => void = () => {}): Handlers {
   return {
     // ('kpart', not 'part': MY CLUB's STADIUM tab has a 'part' action of its own.)
     kpart: (el) => {
@@ -284,11 +296,22 @@ function kitHandlers(kit: Kit, part: { v: KitPart }, changed: () => void): Handl
     },
     color: (el) => {
       kit[part.v] = Number(el.dataset.v);
+      // Blue and red never in stripes: a striped kit switches to a sash in the same colours, and says so.
+      const safe = stripeSafeKit(kit).pattern;
+      if (safe !== kit.pattern) {
+        kit.pattern = safe;
+        note(STRIPE_NOTE);
+      }
       kit.gk = keeperColor(kit);
       changed();
     },
     pattern: (el) => {
-      kit.pattern = el.dataset.v as KitPattern;
+      const p = el.dataset.v as KitPattern;
+      if (isBannedStripe([kit.shirt, kit.shirt2], p)) {
+        note(STRIPE_NOTE);
+        return;
+      }
+      kit.pattern = p;
       changed();
     },
     randkit: () => {
@@ -397,11 +420,17 @@ export function clubCreate(app: AppContext, onDone: () => void, onBack: () => vo
         ...kitHandlers(d.kit, part, () => {
           if (!ownColors) crestFollowKit(ced.crest, d.kit);
           redraw();
-        }),
-        ...crestEditorHandlers(ced, () => d.kit, redraw),
+        }, (m) => scr.toast(m, 'info')),
+        ...crestEditorHandlers(ced, () => d.kit, redraw, (m) => scr.toast(m, 'info')),
         ccolor: (el) => {
           ownColors = true;
           ced.crest[ced.col] = Number(el.dataset.v);
+          // Blue and red never in stripes: a striped crest switches to a sash in the same colours, and says so.
+          const safe = stripeSafeCrest(ced.crest).pattern;
+          if (safe !== ced.crest.pattern) {
+            ced.crest.pattern = safe;
+            scr.toast(STRIPE_NOTE, 'info');
+          }
           redraw();
         },
         kmode: (el) => {
@@ -973,13 +1002,13 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
           setMyCrest(club);
           app.persist();
           draw();
-        }),
+        }, (m) => scr.toast(m, 'info')),
         ...crestEditorHandlers(ced, () => club.kit, () => {
           club.crest = ced.crest;
           setMyCrest(club);
           app.persist();
           draw();
-        }),
+        }, (m) => scr.toast(m, 'info')),
         kmode: (el) => {
           kitMode = el.dataset.v as KitMode;
           lastKitMode = kitMode;

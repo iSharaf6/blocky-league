@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CREST_H, CREST_W, FONT_3X5, ROLE, crestFor, crestPixels, crestRoles, type CrestDesign } from '../core/crest';
+import { stripeSafeSecond } from '../core/noStripeClash';
 import type { DecorStyle } from '../meta/style';
 import { CENTER_R, HALF_L, HALF_W } from '../sim/constants';
 import { charMaterialFor, tickKitFx } from './characters';
@@ -198,14 +199,17 @@ export function mowColor(id: string, x: number, z: number, k = 1): number {
 /** A net's strand colour at (x, y, z) (local to the goal: z across the mouth, y up) for nets style `id`. */
 export function netColor(id: string, shirt: number, shirt2: number, x: number, y: number, z: number, w = 7.32): number {
   if (id.startsWith('netpass')) return signatureNetColour(id, x, y, z);
-  if (id === 'netclub') return Math.floor((z + w) / (w / 8)) % 2 ? shirt : shirt2;
+  // (Club stripes, never in blue and red: core/noStripeClash.ts.)
+  if (id === 'netclub') return Math.floor((z + w) / (w / 8)) % 2 ? shirt : stripeSafeSecond(shirt, shirt2);
   if (id === 'netrainbow') return RAINBOW[Math.max(0, Math.min(5, Math.floor(((z + w / 2) / w) * 6)))];
   if (id === 'netglow') return y > w * 0.18 ? 0xff3cf0 : 0x3cf7ff;
   return WHITE;
 }
 
 /** A corner flag (12 x 8 cells of 0.1 m, hoisted at x 0) for flags style `id`: club colours, chequered or a flame. */
-export function cornerFlagGeometry(id: string, shirt: number, shirt2: number): THREE.BufferGeometry {
+export function cornerFlagGeometry(id: string, shirt: number, shirt2In: number): THREE.BufferGeometry {
+  // (The club band, never blue on red: core/noStripeClash.ts.)
+  const shirt2 = stripeSafeSecond(shirt, shirt2In);
   const g = new VoxelGrid(12, 8, 1);
   for (let x = 0; x < 12; x++) for (let y = 0; y < 8; y++) {
     if (id === 'flagfire') {
@@ -232,7 +236,9 @@ function drawCrest(g: CanvasRenderingContext2D, d: CrestDesign, short: string, n
 }
 
 /** The giant tifo's cloth: diagonal club stripes, the club's crest in the middle, the short name either side. */
-export function tifoTexture(shirt: number, shirt2: number, short: string, crest?: CrestDesign, name = ''): THREE.CanvasTexture {
+export function tifoTexture(shirt: number, shirt2In: number, short: string, crest?: CrestDesign, name = ''): THREE.CanvasTexture {
+  // (Diagonal club stripes, never in blue and red: core/noStripeClash.ts. The crest still goes by the club's colours.)
+  const shirt2 = stripeSafeSecond(shirt, shirt2In);
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 160;
@@ -248,7 +254,7 @@ export function tifoTexture(shirt: number, shirt2: number, short: string, crest?
   }
   g.fillStyle = cssHex(shirt);
   g.fillRect(0, 44, 512, 72);
-  const d = crest ?? crestFor(name, short.slice(0, 3), { shirt, shirt2 });
+  const d = crest ?? crestFor(name, short.slice(0, 3), { shirt, shirt2: shirt2In });
   // (A cream plate behind the crest: whatever its colours, it stands off the cloth.)
   g.fillStyle = '#fbfbf4';
   g.fillRect(256 - 76, 0, 152, 160);
@@ -266,7 +272,9 @@ export function tifoTexture(shirt: number, shirt2: number, short: string, crest?
 }
 
 /** The surfer flag's cloth: the club's two colours in halves, the crest on a cream disc in the middle. */
-export function flagTexture(shirt: number, shirt2: number, short: string, crest?: CrestDesign, name = ''): THREE.CanvasTexture {
+export function flagTexture(shirt: number, shirt2In: number, short: string, crest?: CrestDesign, name = ''): THREE.CanvasTexture {
+  // (Its club bands, never blue and red: core/noStripeClash.ts. The crest still goes by the club's colours.)
+  const shirt2 = stripeSafeSecond(shirt, shirt2In);
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 160;
@@ -280,7 +288,7 @@ export function flagTexture(shirt: number, shirt2: number, short: string, crest?
   g.fillRect(242, 0, 14, 160);
   g.fillStyle = '#fbfbf4';
   g.fillRect(128 - 44, 22, 88, 116);
-  drawCrest(g, crest ?? crestFor(name, short.slice(0, 3), { shirt, shirt2 }), short.slice(0, 3), name, 128 - (CREST_W * 3) / 2, 35, 3);
+  drawCrest(g, crest ?? crestFor(name, short.slice(0, 3), { shirt, shirt2: shirt2In }), short.slice(0, 3), name, 128 - (CREST_W * 3) / 2, 35, 3);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
@@ -854,6 +862,10 @@ export class StadiumDecor {
   constructor(readonly a: DecorAnchors, readonly style: DecorStyle, private readonly fx: FxKit | null, private readonly camera: THREE.PerspectiveCamera | null = null) {
     const sl = style.slots;
     this.crest = crestOfStyle(style);
+    // The seats, stripes, flags and tifo are in the club's two colours: never blue and red in bands, so a blue and red
+    // club's second colour is cream here (core/noStripeClash.ts). The crest above keeps the club's own colours.
+    const second = stripeSafeSecond(style.shirt, style.shirt2);
+    if (second !== style.shirt2) this.style = style = { ...style, shirt2: second };
     this.pal = [style.shirt, style.shirt2, 0xffd23a, WHITE];
     const far = a.far;
     this.roofY = far ? this.standTop(far) + 4 + (a.level >= 5 ? 2.9 : 0) : 0;

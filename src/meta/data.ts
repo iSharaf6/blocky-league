@@ -1,4 +1,5 @@
 import { Rng, hashString } from '../core/rng';
+import { stripeSafeKit } from '../core/noStripeClash';
 import { FORMATIONS } from '../sim/formations';
 import { preferredFoot, weakFootRating } from '../sim/player';
 import type { FormationId, Kit, KitPattern, PlayerDef, PlayerStats, Role, TeamDef, TeamStyle } from '../sim/types';
@@ -107,7 +108,8 @@ export const PRESET_CLUBS: ClubSeed[] = [
   { name: 'Duckworth Albion', short: 'DUC', kit: kit(C.yellow, C.black, 'plain', C.black, C.yellow, C.purple), formation: '4-3-3', level: 54, style: 'high-press' },
   { name: 'Crumbleton City', short: 'CRU', kit: kit(C.maroon, C.gold, 'sash', C.white, C.maroon, C.lime), formation: '4-2-3-1', level: 60, style: 'balanced' },
   { name: 'Foxhollow Athletic', short: 'FOX', kit: kit(C.orange, C.white, 'halves', C.black, C.orange, C.teal), formation: '3-5-2', level: 65, style: 'counter' },
-  { name: 'Stonehaven United', short: 'STO', kit: kit(C.navy, C.red, 'stripes', C.navy, C.red, C.lime), formation: '4-4-2', level: 70, style: 'balanced' },
+  // (Navy with a gold sash: no blue and red stripes anywhere, core/noStripeClash.ts.)
+  { name: 'Stonehaven United', short: 'STO', kit: kit(C.navy, C.gold, 'sash', C.navy, C.gold, C.lime), formation: '4-4-2', level: 70, style: 'balanced' },
   { name: 'Lakemoor Sporting', short: 'LAK', kit: kit(C.teal, C.white, 'plain', C.white, C.teal, C.pink), formation: '4-3-3', level: 75, style: 'possession' },
   { name: 'Redcliff Rangers', short: 'RED', kit: kit(C.red, C.white, 'stripes', C.white, C.red, C.green), formation: '4-2-3-1', level: 80, style: 'high-press' },
   { name: 'Harbourne FC', short: 'HAR', kit: kit(C.purple, C.gold, 'sleeves', C.purple, C.gold, C.lime), formation: '5-3-2', level: 84, style: 'park-bus' },
@@ -284,7 +286,8 @@ export function randomClubSeed(rng: Rng, level: number): ClubSeed {
   return {
     name,
     short: town.slice(0, 3).toUpperCase(),
-    kit: kit(shirt, shirt2, rng.pick(patterns), rng.chance(0.5) ? C.white : shirt2, shirt, rng.pick([C.lime, C.orange, C.pink, C.yellow, C.teal])),
+    // (Blue and red never in stripes: those wear a sash, with no extra draw, so every other pick stays the same.)
+    kit: stripeSafeKit(kit(shirt, shirt2, rng.pick(patterns), rng.chance(0.5) ? C.white : shirt2, shirt, rng.pick([C.lime, C.orange, C.pink, C.yellow, C.teal]))),
     formation: rng.pick(formations),
     level,
   };

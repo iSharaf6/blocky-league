@@ -1,4 +1,5 @@
 import { myCrestForKit } from '../core/crest';
+import { isBlueRedPair } from '../core/noStripeClash';
 import { grassLike } from '../meta/data';
 import type { Kit, KitPattern } from '../sim/types';
 import type { VoxelGrid } from './voxel';
@@ -307,6 +308,7 @@ function crestDesign(club: Kit): KitDesign {
     // The designed crest's field: its first colour unless that is the shirt's own (then its second), and its mark.
     const field = mine ? (mine.c1 !== base.shirt ? mine.c1 : mine.c2 !== base.shirt ? mine.c2 : two) : two;
     const mark: Cell = mine && mine.c3 !== field ? mine.c3 : [WHITE, FX.metal];
+    const trim = isBlueRedPair(base.shirt, two) || isBlueRedPair(base.shorts, two) || isBlueRedPair(base.socks, two) ? GOLD : two;
     const chest = !mine ? CHEST_SHIELD
       : mine.shape === 'roundel' || mine.shape === 'oval' || mine.shape === 'cog' || mine.shape === 'hex' ? CHEST_ROUND
         : mine.shape === 'diamond' || mine.shape === 'pennant' ? CHEST_DIAMOND : CHEST_SHIELD;
@@ -315,7 +317,8 @@ function crestDesign(club: Kit): KitDesign {
       body: art(chest, { '.': base.shirt, G: [GOLD, FX.metal], '2': field, S: mark }, [
         '........', '........', '........', '........', '........',
       ]),
-      collar: { style: 'polo', c: two }, cuff: two, stripe: two, sock: [base.socks, two],
+      // (Trim bands on a blue and red club are gold, never red on blue: core/noStripeClash.ts.)
+      collar: { style: 'polo', c: trim }, cuff: trim, stripe: trim, sock: [base.socks, trim],
     };
     crestCache.set(key, d);
   }

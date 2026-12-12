@@ -1,3 +1,4 @@
+import { stripeSafeCrest } from './noStripeClash';
 import { hashString } from './rng';
 
 /**
@@ -262,8 +263,12 @@ function field(p: CrestPattern, x: number, y: number): number {
 
 const roleCache = new Map<string, Uint8Array>();
 
-/** The design as a CREST_W x CREST_H grid of ROLE values (row by row from the top), cached. Do not write to it. */
-export function crestRoles(d: CrestDesign, short = '', name = ''): Uint8Array {
+/**
+ * The design as a CREST_W x CREST_H grid of ROLE values (row by row from the top), cached. Do not write to it. A field
+ * pattern that would stripe blue and red is drawn as a sash, whatever made the design (core/noStripeClash.ts).
+ */
+export function crestRoles(design: CrestDesign, short = '', name = ''): Uint8Array {
+  const d = stripeSafeCrest(design);
   const code = short.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
   const ini = d.emblem === 'initials' ? crestInitials(name, code) : '';
   const key = `${d.shape}|${d.pattern}|${d.emblem}|${d.banner ? code : ''}|${ini}`;
@@ -350,7 +355,9 @@ const pixelCache = new Map<string, Int32Array>();
  * The crest in its colours: CREST_W x CREST_H hex colours, -1 where it is clear. A bevel is painted in (the row under
  * the top edge a touch lighter, the cells against the right and bottom edges a touch darker), so it reads as a badge.
  */
-export function crestPixels(d: CrestDesign, short = '', name = ''): Int32Array {
+export function crestPixels(design: CrestDesign, short = '', name = ''): Int32Array {
+  // (Never blue and red stripes: core/noStripeClash.ts.)
+  const d = stripeSafeCrest(design);
   const key = `${d.shape}|${d.pattern}|${d.emblem}|${d.banner ? short.toUpperCase() : ''}|${d.emblem === 'initials' ? crestInitials(name, short) : ''}|${d.c1}|${d.c2}|${d.c3}`;
   const hit = pixelCache.get(key);
   if (hit) return hit;
@@ -408,13 +415,14 @@ export function defaultCrest(name: string, _short: string, kit: { shirt: number;
   const h = hashString((name || 'club').trim().toLowerCase());
   const c1 = kit.shirt;
   const c2 = dist(kit.shirt2, kit.shirt) < 40 ? (lum(kit.shirt) > 0.6 ? INK : CREAM) : kit.shirt2;
-  return {
+  // (A field that would stripe blue and red is a sash: core/noStripeClash.ts.)
+  return stripeSafeCrest({
     shape: DEFAULT_SHAPES[h % DEFAULT_SHAPES.length],
     pattern: DEFAULT_PATTERNS[(h >>> 5) % DEFAULT_PATTERNS.length],
     emblem: DEFAULT_EMBLEMS[(h >>> 11) % DEFAULT_EMBLEMS.length],
     c1, c2, c3: emblemColorFor(c1, c2),
     banner: ((h >>> 17) & 3) === 0,
-  };
+  });
 }
 
 /** A random design (`rand` in 0..1) from `colors`, the emblem always readable on the field. */
@@ -424,23 +432,27 @@ export function randomCrest(rand: () => number, colors: readonly number[], keep?
   let c2 = keep?.c2 ?? pick(colors);
   for (let i = 0; i < 8 && dist(c1, c2) < 90; i++) c2 = pick(colors);
   if (dist(c1, c2) < 90) c2 = lum(c1) > 0.6 ? INK : CREAM;
-  return {
+  // (A field that would stripe blue and red is a sash, after every draw: core/noStripeClash.ts.)
+  return stripeSafeCrest({
     shape: pick(CREST_SHAPES),
     pattern: pick(CREST_PATTERNS),
     emblem: pick(CREST_EMBLEMS.filter((e) => e !== 'none')),
     c1, c2, c3: emblemColorFor(c1, c2),
     banner: rand() < 0.4,
-  };
+  });
 }
 
 const isColor = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 0xffffff;
 
-/** A crest as stored by any build made whole: unknown picks and bad colours fall back to `fallback`'s. */
+/**
+ * A crest as stored by any build made whole: unknown picks and bad colours fall back to `fallback`'s. A saved field in
+ * blue and red stripes (hoops, halves, quarters, rays) becomes a sash in the same colours (core/noStripeClash.ts).
+ */
 export function normalizeCrest(raw: unknown, fallback: CrestDesign): CrestDesign {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...fallback };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return stripeSafeCrest({ ...fallback });
   const v = raw as { [k: string]: unknown };
   const one = <T extends string>(list: readonly T[], x: unknown, fb: T): T => (typeof x === 'string' && (list as readonly string[]).includes(x) ? (x as T) : fb);
-  return {
+  return stripeSafeCrest({
     shape: one(CREST_SHAPES, v.shape, fallback.shape),
     pattern: one(CREST_PATTERNS, v.pattern, fallback.pattern),
     emblem: one(CREST_EMBLEMS, v.emblem, fallback.emblem),
@@ -448,7 +460,7 @@ export function normalizeCrest(raw: unknown, fallback: CrestDesign): CrestDesign
     c2: isColor(v.c2) ? Math.round(v.c2) : fallback.c2,
     c3: isColor(v.c3) ? Math.round(v.c3) : fallback.c3,
     banner: typeof v.banner === 'boolean' ? v.banner : fallback.banner,
-  };
+  });
 }
 
 export function sameCrest(a: CrestDesign, b: CrestDesign): boolean {

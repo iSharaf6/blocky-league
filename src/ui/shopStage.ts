@@ -11,6 +11,7 @@ import { BOOT_STEP_M, bootStep, emitTrail, trailDef } from '../render/fx/trails'
 import { designKit, type LookSet, type StyledKit } from '../render/kitDesigns';
 import { Mascot, cornerFlagGeometry, crestLawnGeometry, flagTexture, mascotKind, mowColor, nameBitmap, netAlpha, netColor, sheet, tifoTexture } from '../render/stadiumStyle';
 import { crestFor, type CrestDesign } from '../core/crest';
+import { stripeSafeSecond } from '../core/noStripeClash';
 import { BoxBuilder, voxelMaterial } from '../render/voxel';
 import type { Kit, PlayerDef } from '../sim/types';
 import { signatureMonth } from '../render/signatureStyle';
@@ -591,7 +592,8 @@ export class ShopStage {
     this.props = P;
     this.scene.add(P.group);
     const { shirt } = this.club.kit;
-    const shirt2 = this.club.kit.shirt2 === shirt ? (shirt === WHITE ? 0x26262e : WHITE) : this.club.kit.shirt2;
+    // (Club colours in bands are never blue and red: a blue and red club's second colour is cream, core/noStripeClash.ts.)
+    const shirt2 = stripeSafeSecond(shirt, this.club.kit.shirt2 === shirt ? (shirt === WHITE ? 0x26262e : WHITE) : this.club.kit.shirt2);
     const edge = big ? BIG : SMALL;
     // Nets: the goal's net panels in the style (the match's own colours and strand tile).
     {
@@ -1004,7 +1006,7 @@ export class ShopStage {
     }
     if (P.leds.length) {
       const show = this.cur.decor.lights === 'lightshow';
-      const two = this.club.kit.shirt2 === this.club.kit.shirt ? WHITE : this.club.kit.shirt2;
+      const two = stripeSafeSecond(this.club.kit.shirt, this.club.kit.shirt2 === this.club.kit.shirt ? WHITE : this.club.kit.shirt2);
       const c = this.propColor;
       const tint = (i: number) => (show ? c.setHSL((t * 0.12 + i * 0.17) % 1, 0.95, 0.58) : c.setHex(i % 2 ? two : this.club.kit.shirt));
       // The LED strip chases; the searchlights sway about a line up and out from the block.

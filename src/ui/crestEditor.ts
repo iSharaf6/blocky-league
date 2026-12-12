@@ -2,6 +2,7 @@ import {
   CREST_EMBLEMS, CREST_EMBLEM_NAMES, CREST_PATTERNS, CREST_PATTERN_NAMES, CREST_SHAPES, CREST_SHAPE_NAMES, emblemColorFor, randomCrest,
   type CrestDesign, type CrestEmblem, type CrestPattern, type CrestShape,
 } from '../core/crest';
+import { isBannedStripe, stripeSafeCrest } from '../core/noStripeClash';
 import { KIT_COLORS } from '../meta/data';
 import { cssHex } from '../render/palette';
 import type { Handlers } from './club';
@@ -16,6 +17,9 @@ import './crest.css';
  */
 
 export type CrestTab = 'shape' | 'pattern' | 'emblem' | 'color';
+
+/** Why a stripe pick is greyed: blue and red never go in stripes (core/noStripeClash.ts), on kits or crests. */
+export const STRIPE_NOTE = 'STRIPES NEED ANOTHER COLOUR';
 export type CrestColorKey = 'c1' | 'c2' | 'c3';
 
 export interface CrestEditState {
@@ -38,7 +42,12 @@ export function crestEditorHtml(s: CrestEditState, name: string, short: string):
   if (s.tab === 'shape') {
     body = `<div class="crx-grid pane-scroll" data-scroll-key="cr-shape">${CREST_SHAPES.map((k) => cell(d.shape === k, 'cshape', k, CREST_SHAPE_NAMES[k], { ...d, shape: k })).join('')}</div>`;
   } else if (s.tab === 'pattern') {
-    body = `<div class="crx-grid pane-scroll" data-scroll-key="cr-pattern">${CREST_PATTERNS.map((k) => cell(d.pattern === k, 'cpattern', k, CREST_PATTERN_NAMES[k], { ...d, pattern: k })).join('')}</div>`;
+    // A field that would stripe blue and red shows greyed (its shape in the main colour and cream); a tap says why.
+    body = `<div class="crx-grid pane-scroll" data-scroll-key="cr-pattern">${CREST_PATTERNS.map((k) => {
+      if (!isBannedStripe([d.c1, d.c2], k)) return cell(d.pattern === k, 'cpattern', k, CREST_PATTERN_NAMES[k], { ...d, pattern: k });
+      const label = `${CREST_PATTERN_NAMES[k].toUpperCase()}, ${STRIPE_NOTE}`;
+      return `<button class="crx-pick off" data-a="cpattern" data-v="${k}" aria-disabled="true" aria-label="${label}" title="${STRIPE_NOTE}">${thumb({ ...d, c2: KIT_COLORS.white, pattern: k })}</button>`;
+    }).join('')}</div>`;
   } else if (s.tab === 'emblem') {
     body = `<div class="crx-grid pane-scroll" data-scroll-key="cr-emblem">${CREST_EMBLEMS.map((k) => cell(d.emblem === k, 'cemblem', k, CREST_EMBLEM_NAMES[k], { ...d, emblem: k })).join('')}</div>`;
   } else {
@@ -59,9 +68,11 @@ export function crestEditorHtml(s: CrestEditState, name: string, short: string):
 
 /**
  * The designer's click handlers. `kit` is the club's kit now (RANDOM mostly keeps the club's colours); `changed` runs
- * after every edit (save and redraw).
+ * after every edit (save and redraw); `note` shows a short line (a toast) when a pick can't be stripes.
  */
-export function crestEditorHandlers(s: CrestEditState, kit: () => { shirt: number; shirt2: number }, changed: () => void): Handlers {
+export function crestEditorHandlers(
+  s: CrestEditState, kit: () => { shirt: number; shirt2: number }, changed: () => void, note: (msg: string) => void = () => {},
+): Handlers {
   const colors = PALETTE.map(([, c]) => c);
   return {
     ctab: (el) => {
@@ -73,7 +84,12 @@ export function crestEditorHandlers(s: CrestEditState, kit: () => { shirt: numbe
       changed();
     },
     cpattern: (el) => {
-      s.crest.pattern = el.dataset.v as CrestPattern;
+      const p = el.dataset.v as CrestPattern;
+      if (isBannedStripe([s.crest.c1, s.crest.c2], p)) {
+        note(STRIPE_NOTE);
+        return;
+      }
+      s.crest.pattern = p;
       changed();
     },
     cemblem: (el) => {
@@ -86,6 +102,12 @@ export function crestEditorHandlers(s: CrestEditState, kit: () => { shirt: numbe
     },
     ccolor: (el) => {
       s.crest[s.col] = Number(el.dataset.v);
+      // Blue and red never in stripes: a striped field switches to a sash in the same colours, and says so.
+      const safe = stripeSafeCrest(s.crest).pattern;
+      if (safe !== s.crest.pattern) {
+        s.crest.pattern = safe;
+        note(STRIPE_NOTE);
+      }
       changed();
     },
     cbanner: () => {
@@ -108,4 +130,6 @@ export function crestFollowKit(d: CrestDesign, kit: { shirt: number; shirt2: num
   d.c1 = kit.shirt;
   d.c2 = kit.shirt2 === kit.shirt ? (kit.shirt === KIT_COLORS.white ? KIT_COLORS.black : KIT_COLORS.white) : kit.shirt2;
   d.c3 = emblemColorFor(d.c1, d.c2);
+  // (Kit colours in blue and red: a striped field becomes a sash, core/noStripeClash.ts.)
+  d.pattern = stripeSafeCrest(d).pattern;
 }
