@@ -87,7 +87,7 @@ function rig(m = newMatch()) {
     foulPresentation: new FoulPresentation(), ownerBefore: -1, activeBefore: m.activeOf(0),
     world: { quality: 'high', camera: {}, focusShadows: vi.fn() },
     stadium: { setArchVisible: vi.fn(), updateGlare: vi.fn(), update: vi.fn(), setScore: vi.fn(),
-      punchNet: vi.fn(), flashBurst: vi.fn() },
+      punchNet: vi.fn(), flashBurst: vi.fn(), crowdMiss: vi.fn() },
     effects: { dust: vi.fn(), grass: vi.fn(), update: vi.fn(), clear: vi.fn(), burst: vi.fn(), confetti: vi.fn(), chunks: vi.fn() },
     fxKit: { update: vi.fn(), clear: vi.fn() },
     weather: { kind: 'clear', update: vi.fn() }, flash: { update: vi.fn(), play: vi.fn() },

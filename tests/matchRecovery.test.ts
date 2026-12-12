@@ -750,7 +750,7 @@ describe('recovered competition settlement callbacks', () => {
     // (Outside the WINTER CUP's dates, meta/winterCup.ts: while it is on its tie comes before the league matchdays.)
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 10, 1, 12));
-    onTestFinished(() => vi.useRealTimers());
+    onTestFinished(() => { vi.useRealTimers(); });
     const source = careerApp();
     const st = careerState(source.app);
     for (let md = 0; md < 4; md++) {
