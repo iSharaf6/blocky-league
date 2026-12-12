@@ -9,16 +9,16 @@
  * The designs (one per match, picked from the match's seed and the club: pickTifo):
  * - mosaic: every row of the end holds up cards; together they make the crest on a burst of the club's colours, the
  *   short name either side, and the front row holds the slogan banner along the rail.
- * - unroll: a giant painted cloth unrolled from the back rows down over the fans, rippling: a blocky fan in the
- *   club's shirt holding the crest up to a sunburst, the slogan along its foot.
+ * - unroll: a giant painted cloth unrolled from the back rows down over the fans, rippling: the club's captain, painted
+ *   from his own player model in the club's kit, holding the crest up on two poles to a sunburst, the slogan along its foot.
  * - twotier: the top of the end in sunburst rays or diagonal sweeps of the club's colours round the crest, the bottom
  *   rows spelling the short name in cards.
  * - shirt: the whole end one giant club shirt in its real kit (stripeSafeKit: never blue and red stripes), the crest
  *   on its chest and the 12 for the fans on its front.
  * - scarves: a scarf wall, every fan holding the club's scarf up over his head, swaying.
  * - ticker: a ticker-tape and confetti storm in the club's colours, big crest flags waving across the end.
- * - figure: a giant blocky fan in the club's kit raised up out of the back of the end, the crest held over his head,
- *   the rows below in the club's colours spelling its name.
+ * - figure: a giant of the club's captain (his own player model, in the club's kit) raised up out of the back of the
+ *   end, the crest held over his head on two poles, the rows below in the club's colours spelling its name.
  *
  * Cheap by design: a design is two to four meshes (or one instanced set), rebuilt nowhere and updated on the CPU only
  * while it is up; once it is lowered at the kick-off the whole group is hidden. Everything sits clear of the seats,
@@ -28,7 +28,8 @@
 import * as THREE from 'three';
 import { CREST_H, CREST_W, FONT_5X7 } from '../core/crest';
 import { stripeSafeSecond } from '../core/noStripeClash';
-import type { Kit } from '../sim/types';
+import type { Kit, PlayerDef } from '../sim/types';
+import { Footballer, footballerTopVoxels, HAND_Y, paintFootballerFront, raisedGrips, VU } from './characters';
 import { cssHex, mix, shade, SKIN } from './palette';
 import { paintShirt, SHIRT_H, SHIRT_W } from './unveilStage';
 
@@ -48,7 +49,21 @@ export interface TifoClub {
   /** core/crest.ts crestPixels: CREST_W x CREST_H colours, -1 clear. Null: the short name stands in. */
   crest: Int32Array | null;
   slogan: string;
+  /** The giant on the cloth and the cut-out: the club's captain (his own look and number). None: FAN_HERO. */
+  hero?: PlayerDef;
 }
+
+/** The giant when the club names nobody: a fan in the club's shirt with the 12 (the fans' number). */
+const FAN_HERO: PlayerDef = {
+  id: 'tifo-fan', name: 'FAN', number: 12, role: 'MF',
+  stats: { pace: 50, shooting: 50, passing: 50, dribbling: 50, defending: 50, keeping: 10, stamina: 50 },
+  look: { skin: 1, hair: 1, hairColor: 0, beard: 0, boots: 0x26262e },
+};
+
+/** How far his raised arms lean out from straight up (radians): a V that keeps his hands clear of his head. */
+const HERO_LIFT = 0.46;
+/** The crest board he holds up (model voxels): its gap over his hair, height, width and the poles' thickness. */
+const BOARD = { gap: 1.2, h: 10, w: 19, pole: 0.7 } as const;
 
 /** The stand the tifo goes up in (render/stadium.ts tifoStand): its side, front edge, half-length and row profile. */
 export interface TifoStand {
@@ -263,34 +278,32 @@ function cardSeams(g: CanvasRenderingContext2D, cols: number, rows: number): voi
   for (let r = 0; r < rows; r++) g.fillRect(0, r * CELL, cols * CELL, 1);
 }
 
-/** A big blocky fan in the club's shirt, arms up, the crest held over his head (the cloth's and the cut-out's art). */
+/**
+ * The club's captain, painted face on from his own player model (render/characters.ts) in the club's kit, both arms
+ * up in a V, the crest held over his head on two poles: the cloth's art. His boots on `foot` at `cx`, `h` px from
+ * them to the board's top.
+ */
 function paintGiant(g: CanvasRenderingContext2D, club: TifoClub, cx: number, foot: number, h: number): void {
-  const { c1, c2 } = tifoColours(club.kit);
-  const u = h / 26;
-  const r = (x: number, y: number, w: number, hh: number, c: number) => {
-    g.fillStyle = cssHex(c);
-    g.fillRect(Math.round(cx + x * u), Math.round(foot - (y + hh) * u), Math.ceil(w * u), Math.ceil(hh * u));
-  };
-  // Body (the shirt, its second colour at the collar and cuffs), arms straight up, the head between them.
-  r(-4.5, 0, 9, 8.5, c1);
-  r(-1.5, 7.8, 3, 0.7, c2);
-  r(-7.5, 4.5, 3, 10, c1);
-  r(4.5, 4.5, 3, 10, c1);
-  r(-7.5, 13.5, 3, 1, c2);
-  r(4.5, 13.5, 3, 1, c2);
-  r(-7.5, 14.5, 3, 2.2, SKIN[1]);
-  r(4.5, 14.5, 3, 2.2, SKIN[1]);
-  r(-3, 8.5, 6, 6, SKIN[1]);
-  r(-3, 13.2, 6, 1.6, 0x4a2e1c);
-  r(-1.9, 11, 1, 1, INK);
-  r(0.9, 11, 1, 1, INK);
-  r(-1.2, 9.4, 2.4, 0.7, 0xc8473a);
-  // The crest board over his head, in both hands.
-  const cell = (9.5 * u) / CREST_H;
+  const hero = club.hero ?? FAN_HERO;
+  const top = footballerTopVoxels(hero, club.kit);
+  const cell = h / (top + BOARD.gap + BOARD.h);
+  const boardB = foot - (top + BOARD.gap) * cell;
+  // The poles first (his hands close round them), then him, then the board on them.
+  const hands = raisedGrips(cx, foot, cell, HERO_LIFT);
+  g.fillStyle = cssHex(POLE);
+  for (const p of [hands.l, hands.r]) g.fillRect(Math.round(p.x - (BOARD.pole * cell) / 2), Math.round(boardB), Math.max(2, Math.round(BOARD.pole * cell)), Math.round(p.y - boardB));
+  paintFootballerFront(g, hero, club.kit, cx, foot, cell, HERO_LIFT);
+  const bw = BOARD.w * cell;
+  const bh = BOARD.h * cell;
+  g.fillStyle = cssHex(INK);
+  g.fillRect(Math.round(cx - bw / 2 - cell * 0.4), Math.round(boardB - bh - cell * 0.4), Math.ceil(bw + cell * 0.8), Math.ceil(bh + cell * 0.8));
   g.fillStyle = cssHex(CREAM);
-  g.fillRect(Math.round(cx - 8 * u), Math.round(foot - 26 * u), Math.ceil(16 * u), Math.ceil(9.6 * u));
-  crestAt(g, club, cx, foot - 21.2 * u, cell * 0.92);
+  g.fillRect(Math.round(cx - bw / 2), Math.round(boardB - bh), Math.ceil(bw), Math.ceil(bh));
+  crestAt(g, club, cx, boardB - bh / 2, ((bh * 0.84) / CREST_H));
 }
+
+/** The poles' wood. */
+const POLE = 0x8a5a32;
 
 /** A canvas `w` x `h` px. */
 function canvas(w: number, h: number): { c: HTMLCanvasElement; g: CanvasRenderingContext2D } {
@@ -952,8 +965,9 @@ export class TifoDisplay {
   }
 
   /**
-   * A giant blocky fan in the club's kit hoisted up out of the upper rows (just behind the cards), the crest held up
-   * over his head, as tall as the stand allows under its roof.
+   * A giant of the club's captain hoisted up out of the upper rows (just behind the cards): the match's own player
+   * model (render/characters.ts Footballer, its shared geometry and material) in the club's kit, his arms turned up
+   * in a V holding the crest board over his head on two poles, as tall as the stand allows under its roof.
    */
   private figure(): void {
     const st = this.stand;
@@ -962,44 +976,64 @@ export class TifoDisplay {
     // (He stands on the row behind the cards' last: the mosaic takes the front 55%.)
     const row = spots[Math.min(spots.length - 2, Math.max(1, Math.ceil(spots.length * 0.55)))];
     const { a0, a1 } = this.range;
-    const { c1, c2 } = tifoColours(this.club.kit);
-    // (Built facing +z, its feet at y 0: from the fans' knees there to about 3.4 m over the back row, the roof's clear.)
+    // (From the fans' knees there to about 3.4 m over the back row, the roof's clear.)
     const H = Math.min(10, Math.max(4.5, back.h + 3.4 - (row.h + 0.5)));
-    const u = H / 26;
-    const g = new THREE.Group();
-    const geo = (w: number, h: number, d: number) => this.keep(new THREE.BoxGeometry(w * u, h * u, d * u));
+    const hero = this.club.hero ?? FAN_HERO;
+    const top = footballerTopVoxels(hero, this.club.kit);
+    // The player, his arms turned up about his shoulders as raisedGrips paints them on the cloth. No shadow (nothing
+    // more for the shadow pass), never posed: he is only rocked as a whole.
+    const fb = this.keep(new Footballer(hero, this.club.kit, false));
+    fb.group.traverse((o) => (o.castShadow = false));
+    fb.group.scale.setScalar(1);
+    const rig = fb.rig;
+    rig.armL.rotation.x = Math.PI - HERO_LIFT;
+    rig.armR.rotation.x = -(Math.PI - HERO_LIFT);
+    // Model space (forward +x, up +y, metres at one voxel = VU): the player, the poles and the board.
+    const model = new THREE.Group();
+    model.add(fb.group);
+    model.updateMatrixWorld(true);
     const mat = (c: number) => this.keep(new THREE.MeshLambertMaterial({ color: c }));
-    const box = (x: number, y: number, w: number, h: number, d: number, c: number, z = 0) => {
-      const b = new THREE.Mesh(geo(w, h, d), mat(c));
-      b.position.set(x * u, (y + h / 2) * u, z * u);
-      g.add(b);
-      return b;
+    const box = (x: number, y: number, z: number, d: number, h: number, w: number, m: THREE.Material) => {
+      const b = new THREE.Mesh(this.keep(new THREE.BoxGeometry(d * VU, h * VU, w * VU)), m);
+      b.position.set(x * VU, y * VU, z * VU);
+      model.add(b);
     };
-    box(0, 0, 9, 8.5, 4.6, c1);
-    box(0, 7.8, 3.1, 0.8, 4.7, c2);
-    box(-6, 4.5, 3, 10, 3, c1);
-    box(6, 4.5, 3, 10, 3, c1);
-    box(-6, 13.5, 3.1, 1, 3.1, c2);
-    box(6, 13.5, 3.1, 1, 3.1, c2);
-    box(-6, 14.5, 2.6, 2.2, 2.6, SKIN[1]);
-    box(6, 14.5, 2.6, 2.2, 2.6, SKIN[1]);
-    box(0, 8.5, 6, 6, 5.2, SKIN[1]);
-    box(0, 13.4, 6.3, 1.7, 5.5, 0x4a2e1c);
-    box(-1.4, 11, 1, 1, 0.3, INK, 2.71);
-    box(1.4, 11, 1, 1, 0.3, INK, 2.71);
-    box(0, 9.4, 2.4, 0.7, 0.3, 0xc8473a, 2.71);
-    // The crest board over his head, in both hands: a cream slab, the crest on its face.
-    box(0, 16.4, 16, 9.6, 0.8, CREAM, 0.3);
+    const boardB = top + BOARD.gap;
+    const boardY = boardB + BOARD.h / 2;
+    // The poles: from inside each hand (a voxel in from its end) up into the board.
+    const wood = mat(POLE);
+    for (const arm of [rig.armL, rig.armR]) {
+      const p = arm.localToWorld(new THREE.Vector3(0, HAND_Y + VU, 0)).divideScalar(VU);
+      const len = boardB + 2 - p.y;
+      box(p.x, p.y + len / 2, p.z, BOARD.pole, len, BOARD.pole, wood);
+    }
+    // The board: an ink frame behind a cream slab 1.4 voxels deep (no shared faces; the poles end well inside it),
+    // the crest on its face half a voxel proud (all of it still apart once he is squashed front to back below).
+    box(-0.4, boardY, 0, 1, BOARD.h + 0.8, BOARD.w + 0.8, mat(INK));
+    box(0, boardY, 0, 1.4, BOARD.h, BOARD.w, mat(CREAM));
     const crestC = canvas(CREST_W * 6, CREST_H * 6);
     crestAt(crestC.g, this.club, crestC.c.width / 2, crestC.c.height / 2, 6);
     const crestTex = this.keep(texture(crestC.c));
-    const face = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(8.6 * u, 9.6 * u * 0.92)), this.keep(new THREE.MeshLambertMaterial({ map: crestTex, transparent: true, alphaTest: 0.5 })));
-    // (0.07 m proud of the slab's face: no shared plane.)
-    face.position.set(0, (16.4 + 4.8) * u, 0.3 * u + 0.4 * u + 0.07);
-    g.add(face);
+    const ch = BOARD.h * 0.84;
+    const face = new THREE.Mesh(
+      this.keep(new THREE.PlaneGeometry(((ch * CREST_W) / CREST_H) * VU, ch * VU)),
+      this.keep(new THREE.MeshLambertMaterial({ map: crestTex, transparent: true, alphaTest: 0.5 })),
+    );
+    face.rotation.y = Math.PI / 2;
+    face.position.set(1.2 * VU, boardY * VU, 0);
+    model.add(face);
+    // Sized to H from his boots to the board's top, turned to face +z (the stand's front, as faceRot expects).
+    const sc = H / ((boardB + BOARD.h) * VU);
+    model.scale.setScalar(sc);
+    model.rotation.y = -Math.PI / 2;
+    const g = new THREE.Group();
+    g.add(model);
     // (A cut-out a metre deep: its front 0.5 m behind the last row of cards, its back among the fans it hides.)
+    // (Squashed front to back so his front, the hair's fringe or the board, stays 0.55 m from his middle, as the
+    // cut-out always stood: clear of the cards in front.)
     const turn = new THREE.Group();
-    g.scale.z = 0.55;
+    const front = new THREE.Box3().setFromObject(model).max.z;
+    g.scale.z = Math.min(0.55, 0.55 / Math.max(0.01, front));
     turn.add(g);
     turn.rotation.y = faceRot(st.side);
     const home = standPoint(st, (a0 + a1) / 2, row.d - 0.1, row.h + 0.5, new THREE.Vector3());

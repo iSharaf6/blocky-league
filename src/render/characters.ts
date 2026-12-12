@@ -6,7 +6,7 @@ import { grassLike } from '../meta/data';
 import type { Kit, Look, PlayerDef } from '../sim/types';
 import { designOf, paintArm, paintLeg, paintTorso, type KitDesign, type StyledKit } from './kitDesigns';
 import { armbandCell, bootCell, gloveCell, headgearGeometry, isHeadgear, paintHair, shadesGeometry, wristCell } from './looks';
-import { HAIR, SKIN, shade } from './palette';
+import { cssHex, HAIR, SKIN, shade } from './palette';
 import { meshVoxels, VoxelGrid } from './voxel';
 
 export const VU = 0.075; // metres per character voxel
@@ -276,12 +276,17 @@ function outfitFor(kit: Kit, keeper: boolean): Outfit {
 }
 
 function buildTorso(o: Outfit, number: number): THREE.BufferGeometry {
+  return meshVoxels(torsoGrid(o, number), { scale: VU, pivot: [TORSO_D / 2, 0, TORSO_W / 2] });
+}
+
+/** The torso's voxels (shirt, shorts, number, badge), as buildTorso meshes them. */
+function torsoGrid(o: Outfit, number: number): VoxelGrid {
   const g = new VoxelGrid(TORSO_D, TORSO_H, TORSO_W);
   if (o.design) {
     // A premium kit: its own painted pattern, collar, shorts and stripe; the number in its own ink.
     paintTorso(g, o.design, SHORTS);
     paintNumber(g, number, o.design.ink);
-    return meshVoxels(g, { scale: VU, pivot: [TORSO_D / 2, 0, TORSO_W / 2] });
+    return g;
   }
   for (let y = 0; y < TORSO_H; y++) {
     for (let z = 0; z < TORSO_W; z++) {
@@ -313,7 +318,7 @@ function buildTorso(o: Outfit, number: number): THREE.BufferGeometry {
   }
   // Number on the shorts.
   g.set(front, 0, 6, ink);
-  return meshVoxels(g, { scale: VU, pivot: [TORSO_D / 2, 0, TORSO_W / 2] });
+  return g;
 }
 
 /** The shirt number on the back (x = 0): two 3x5 digits fill the 5 shirt rows. */
@@ -342,6 +347,11 @@ function setCell(g: VoxelGrid, x: number, y: number, z: number, c: number | read
  * `wrist` (his sweatbands) paint over the sleeve and cuff.
  */
 function buildArm(o: Outfit, skin: number, band?: string, wrist?: string): THREE.BufferGeometry {
+  return meshVoxels(armGrid(o, skin, band, wrist), { scale: VU, pivot: [1.5, ARM_L, 1] });
+}
+
+/** An arm's voxels, as buildArm meshes them. */
+function armGrid(o: Outfit, skin: number, band?: string, wrist?: string): VoxelGrid {
   // 3 deep x 5 long x 2 wide: two-row sleeve + cuff, two-row hand.
   const g = new VoxelGrid(3, ARM_L, 2);
   const sleeve = o.pattern === 'sleeves' ? o.shirt2 : o.shirt;
@@ -368,10 +378,15 @@ function buildArm(o: Outfit, skin: number, band?: string, wrist?: string): THREE
       if (w !== null && o.gloves === null) setCell(g, x, 2, z, w);
     }
   }
-  return meshVoxels(g, { scale: VU, pivot: [1.5, ARM_L, 1] });
+  return g;
 }
 
 function buildLeg(o: Outfit, skin: number, boots: number): THREE.BufferGeometry {
+  return meshVoxels(legGrid(o, skin, boots), { scale: VU, pivot: [1, LEG_H, 1.5] });
+}
+
+/** A leg's voxels, as buildLeg meshes them. */
+function legGrid(o: Outfit, skin: number, boots: number): VoxelGrid {
   // 2 deep (+1 toe) x 5 tall x 3 wide: boot, sock (+ turn-over), knee, shorts.
   const g = new VoxelGrid(3, LEG_H, 3);
   for (let y = 0; y < LEG_H; y++) {
@@ -394,11 +409,90 @@ function buildLeg(o: Outfit, skin: number, boots: number): THREE.BufferGeometry 
       }
     }
   }
-  return meshVoxels(g, { scale: VU, pivot: [1, LEG_H, 1.5] });
+  return g;
 }
 
 function buildHead(look: Look, hairLook?: string): THREE.BufferGeometry {
   return meshVoxels(headGrid(look, hairLook), { scale: VU, pivot: [HEAD / 2 + 2, 0, HEAD / 2 + 2] });
+}
+
+/** Where a player's limbs hang in model voxels (as the Footballer places them): shoulder height and the arms' and legs' sides. */
+const SHOULDER_Y = LEG_H + TORSO_H - 0.5;
+const ARM_Z = TORSO_W / 2 + 1;
+const LEG_Z = 2;
+
+/** The hair he wears with this kit: the captain wears the side's hair look (meta/style.ts), as the Footballer does. */
+function hairLookFor(def: Pick<PlayerDef, 'id'>, kit: Kit): string | undefined {
+  const style = kit as StyledKit;
+  return style.looks && style.captain === def.id ? style.looks.hair : undefined;
+}
+
+/** The top of his hair, in model voxels from his boots (the Footballer stands this tall before CHAR_SCALE). */
+export function footballerTopVoxels(def: Pick<PlayerDef, 'id' | 'look'>, kit: Kit): number {
+  const g = headGrid(def.look, hairLookFor(def, kit));
+  for (let y = g.ny - 1; y >= 0; y--) for (let z = 0; z < g.nz; z++) for (let x = 0; x < g.nx; x++) if (g.filled(x, y, z)) return LEG_H + TORSO_H + y + 1;
+  return LEG_H + TORSO_H + HEAD;
+}
+
+/**
+ * A footballer painted flat and face on, cell by cell from the very voxels his 3D model is meshed from (the
+ * front-most cell of every column): the tifo cloth's giant (render/tifoDesigns.ts) is the real player in his real
+ * kit, never a lookalike. `cell` px per voxel, his boots on `foot` at `cx`, both arms raised `lift` radians out from
+ * straight up (the Footballer's rig turned the same way gives the same V; raisedGrips says where his hands are).
+ */
+export function paintFootballerFront(
+  g: CanvasRenderingContext2D, def: Pick<PlayerDef, 'id' | 'look' | 'number'>, kit: Kit, cx: number, foot: number, cell: number, lift: number,
+): void {
+  const o = outfitFor(kit, false);
+  const skin = SKIN[def.look.skin % SKIN.length];
+  const style = kit as StyledKit;
+  const captain = !!style.looks && style.captain === def.id;
+  const band = captain ? style.looks!.arm : undefined;
+  const wrist = captain ? style.looks!.head : undefined;
+  // Model space (z to his right, y up) onto the canvas: seen from the front his right is on the viewer's left.
+  g.save();
+  g.translate(cx, foot);
+  g.scale(-cell, -cell);
+  // (Each cell a hair over its size so no seam shows between neighbours.)
+  const part = (grid: VoxelGrid, y0: number, z0: number) => {
+    for (let y = 0; y < grid.ny; y++) {
+      for (let z = 0; z < grid.nz; z++) {
+        for (let x = grid.nx - 1; x >= 0; x--) {
+          const v = grid.get(x, y, z);
+          if (!v) continue;
+          g.fillStyle = cssHex(v & 0xffffff);
+          g.fillRect(z0 + z - 0.02, y0 + y - 0.02, 1.04, 1.04);
+          break;
+        }
+      }
+    }
+  };
+  // The arms first (the head and the shoulders are in front of them), each turned up about its shoulder.
+  const arms: [VoxelGrid, number, number][] = [[armGrid(o, skin, band, wrist), -ARM_Z, Math.PI - lift], [armGrid(o, skin, undefined, wrist), ARM_Z, -(Math.PI - lift)]];
+  for (const [grid, z, rot] of arms) {
+    g.save();
+    g.translate(z, SHOULDER_Y);
+    // (The rig turns the arm about his forward axis by `rot`; on this flipped canvas that is a turn of -rot.)
+    g.rotate(-rot);
+    part(grid, -ARM_L, -1);
+    g.restore();
+  }
+  const leg = legGrid(o, skin, def.look.boots);
+  part(leg, 0, -LEG_Z - 1.5);
+  part(leg, 0, LEG_Z - 1.5);
+  part(torsoGrid(o, def.number), LEG_H, -TORSO_W / 2);
+  part(headGrid(def.look, hairLookFor(def, kit)), LEG_H + TORSO_H, -(HEAD / 2 + 2));
+  g.restore();
+}
+
+/** Where paintFootballerFront's raised hands grip (px): a voxel in from the end of each hand, turned with the arm. */
+export function raisedGrips(cx: number, foot: number, cell: number, lift: number): { l: { x: number; y: number }; r: { x: number; y: number } } {
+  const grip = (z: number, rot: number) => {
+    const mz = z - (ARM_L - 1) * Math.sin(rot);
+    const my = SHOULDER_Y - (ARM_L - 1) * Math.cos(rot);
+    return { x: cx - mz * cell, y: foot - my * cell };
+  };
+  return { l: grip(-ARM_Z, Math.PI - lift), r: grip(ARM_Z, -(Math.PI - lift)) };
 }
 
 /** Head grid size: the skin cube is HEAD voxels, at (2, 0, 2) in a (HEAD + 4, HEAD + 5, HEAD + 4) grid, face on +x. */
