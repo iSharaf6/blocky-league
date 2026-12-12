@@ -53,6 +53,22 @@
         "/private/tmp/claude-501/-Users-IslamSharaf-1-iCloud-Drive--Archive----1-Desktop-stickmanFootball/514d7672-2d54-454e-b3e1-f5ab7c9b3009/scratchpad/builder/server.py"
       ],
       "port": 4210
+    },
+    {
+      "name": "blocky-preview",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "--config",
+        "vite.preview.config.ts",
+        "--outDir",
+        "dist-preview",
+        "--port",
+        "4190",
+        "--strictPort"
+      ],
+      "port": 4190
     }
   ]
 }
