@@ -1884,17 +1884,6 @@ export const BALL_LOOK: { readonly [k in BallSkin]: BallLook } = {
       return d < r + 1.8 ? 0xe8c890 : 0xc9a46a;
     },
   },
-};
-
-/** A known skin id (anything else, undefined included, is the classic ball). */
-export function ballSkinOf(id: string | undefined): BallSkin {
-  return (BALL_SKINS as readonly string[]).includes(id ?? '') ? (id as BallSkin) : 'classic';
-}
-const ballGeoCache = new Map<string, THREE.BufferGeometry>();
-
-/** Voxel ball (`radius` m: the ball itself, whatever sticks out of it) in a skin's look; cached per radius and skin. */
-export function buildBallGeometry(radius: number, skin: BallSkin = 'classic'): THREE.BufferGeometry {
-  const key = `${radius}:${skin}`;
   // Winter (the WINTER CUP prize, meta/winterCup.ts; never on the ladder or sold): snow white with icy blue patches, and
   // a deep ice snowflake front and back, six arms and a heart, read off the tangent plane of each face.
   winter: {
@@ -1918,6 +1907,17 @@ export function buildBallGeometry(radius: number, skin: BallSkin = 'classic'): T
       return cellHash(x, y, z) < 0.1 ? 0xe6f6ff : 0xfbfbf6;
     }),
   },
+};
+
+/** A known skin id (anything else, undefined included, is the classic ball). */
+export function ballSkinOf(id: string | undefined): BallSkin {
+  return (BALL_SKINS as readonly string[]).includes(id ?? '') ? (id as BallSkin) : 'classic';
+}
+const ballGeoCache = new Map<string, THREE.BufferGeometry>();
+
+/** Voxel ball (`radius` m: the ball itself, whatever sticks out of it) in a skin's look; cached per radius and skin. */
+export function buildBallGeometry(radius: number, skin: BallSkin = 'classic'): THREE.BufferGeometry {
+  const key = `${radius}:${skin}`;
   const cached = ballGeoCache.get(key);
   if (cached) return cached;
   const look = BALL_LOOK[skin] ?? BALL_LOOK.classic;

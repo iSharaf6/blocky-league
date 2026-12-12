@@ -396,6 +396,10 @@ const RESTART_LABEL: Record<RestartKind, string> = {
   kickoff: 'KICK OFF', throwin: 'THROW IN', corner: 'CORNER', goalkick: 'GOAL KICK', freekick: 'FREE KICK', penalty: 'PENALTY!',
 };
 
+/** A big match for the crowd's card display: a cup tie, or a sold-out top ground (the top division, PLAY NOW). */
+function isBigMatch(opt: { knockout?: boolean; attendance: number }, level: number): boolean {
+  return !!opt.knockout || (level >= 5 && opt.attendance >= 0.9);
+}
 
 export class MatchSession {
   readonly match: Match;
@@ -703,6 +707,13 @@ export class MatchSession {
       // is the biggest vertex cost: render/crowdFans.ts).
       attendance: opt.attendance * stadiumFill(level),
       crowdQuality: world.quality,
+      // The crowd is the match's own clubs' (any club, made by anyone): their kits, short names and crests (below).
+      homeShort: teams[0].short,
+      awayShort: teams[1].short,
+      home2: opt.kits[0].shirt2,
+      away2: opt.kits[1].shirt2,
+      // A big match (a cup tie, a sold-out top ground, PLAY NOW): the home end's card display at kick-off.
+      bigMatch: isBigMatch(opt, level),
       level,
       parts: opt.ground,
       // The clubs' crests on the big screen (core/crest.ts: yours as you designed it), the same as the score bug's.
@@ -3232,6 +3243,8 @@ export class MatchSession {
           break;
         case 'ooh':
           sfx.ooh();
+          // (The shooting side's fans: hands to their heads.)
+          this.stadium.crowdMiss(m.ball.lastTouchSide === 1 ? 1 : 0);
           break;
         case 'restart':
           // (Whistled back after an advantage that never came: the foul is named now, with its reason.)
@@ -3946,6 +3959,9 @@ export class MatchSession {
       h0 = h1 = 0.3;
     }
     this.stadium.setHype(h0, h1, dt);
+    // The fans' heads follow the ball; a big match's cards are up through the walkout and until the first kick.
+    this.stadium.setBall(m.ball.pos.x, m.ball.pos.y, m.ball.pos.z);
+    this.stadium.setCards(isBigMatch(this.opt, this.stadium.level) && (this.introLeft > 0 || this.lineupLeft > 0 || (m.phase === 'kickoff' && m.clock < 0.5)), dt);
     sfx.setExcitement(clamp(Math.max(t0, t1) * 0.8 + (this.goalHypeT > 0 ? 0.6 : 0), 0, 1));
     // The crowd behind each goal: murmuring, then restless, then roaring as the ball (a carrier bearing down
     // most of all) gets to their box; the whole end up after a goal there.
