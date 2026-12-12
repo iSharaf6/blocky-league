@@ -6670,7 +6670,7 @@ button.hub-lv:active, .hub-ico:active { transform: translateY(3px); box-shadow: 
 /* The title is held to its tile's width as well (18% of it fits TRANSFERS whole): the tiles stop growing before the
    type does, which cut it at 1920x1080 and on an iPad on its side. */
 .hub-tile { container-type: inline-size; }
-.hub-tile .ht-t { font-size: min(calc(clamp(15px, calc(1.9 * var(--vw)), 24px) * var(--ts)), 18cqi); }
+.hub-tile .ht-t { font-size: calc(clamp(15px, calc(1.9 * var(--vw)), 24px) * var(--ts)); font-size: min(calc(clamp(15px, calc(1.9 * var(--vw)), 24px) * var(--ts)), 18cqi); }
 .hub-tile .ht-s {
   max-width: 100%; font: 400 calc(11px * var(--ts)) / 1.15 var(--round); letter-spacing: 0.4px; opacity: 0.92;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;

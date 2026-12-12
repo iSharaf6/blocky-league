@@ -35,6 +35,7 @@ import { overall, type FormationId, type Kit, type MatchMode, type PlayerDef, ty
 import { suggestSubs, type SubPlan } from '../meta/squad';
 import { bindDragSwap } from './dragSwap';
 import { installFitBox, placeToast } from './fitBox';
+import { installCqFallback } from './cqFallback';
 import { installDragScroll } from './dragScroll';
 import { developerAboutHtml } from './developerAbout';
 // (Type only: ui/comeback.ts draws the come-back cards and main.ts hands it over, so nothing of it loads with this file.)
@@ -481,6 +482,8 @@ export class Menus {
     this.root = document.getElementById('ui')!;
     // Every menu screen fully visible on every frame: upright or small frames lay it out at a design box, scaled.
     installFitBox(this.root);
+    // Browsers without container query units (iOS 15): the pitch, kit and crest boxes get measured sizes instead.
+    installCqFallback(this.root);
     // Every strip or list that holds more than fits moves under a finger and a mouse drag.
     installDragScroll(this.root);
   }

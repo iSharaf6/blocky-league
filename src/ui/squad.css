@@ -126,6 +126,20 @@
   --sh: clamp(24px, calc(var(--ph) * 0.15 - 10px), 38px);
 }
 
+/* Browsers without container query units (iOS 15 Safari, older Chrome): --pw built from cqh was invalid there, the
+   pitch collapsed to nothing and only the bench showed. ui/cqFallback.ts writes one percent of the body's content
+   box as --qw / --qh, so the same sizes come out. (The 6px / 3px stand in until the first measure.) */
+@supports not (height: 1cqh) {
+  .sq-body,
+  .sd-body { --qw: 6px; --qh: 3px; }
+  .sq-pitchpane {
+    --pw: min(calc(100 * var(--qh) * 1.05), calc(52 * var(--qw) - 70px));
+    --ph: min(calc(100 * var(--qh)), calc(var(--pw) * 1.3));
+  }
+  .shell .sd-views .mc-stad3d,
+  .shell .sd-views .mc-stadiso { max-height: calc(100 * var(--qh) - 30px); }
+}
+
 .sq-body .tx-shirt { height: var(--sh); }
 .sq-body .tx-shirt b { font-size: clamp(14px, calc(var(--sh) * 0.5), 19px); margin-top: -4px; }
 /* The whole surname on its tag (BONDARENKO was cut to the shirt's width), a step smaller on short screens so

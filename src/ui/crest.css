@@ -46,6 +46,22 @@
 .shell .ck-id .mc-preview .ck-pvrow.crest .shirt {
   --px: min(7px, calc(100cqw / 12), calc((100cqh - 4px) / 11)) !important;
 }
+/* Browsers without container query units (iOS 15): the same sizes from the measured box (ui/cqFallback.ts). */
+@supports not (height: 1cqh) {
+  .ck-art { --qw: 1.2px; --qh: 1.2px; }
+  .shell .ck-id .mc-preview .ck-pvrow .crest-svg {
+    height: min(86px, calc(100 * var(--qh) - 4px), calc(100 * var(--qw) * 15 / 13));
+  }
+  .shell .ck-id .mc-preview .ck-pvrow.crest .crest-svg {
+    height: min(124px, calc(100 * var(--qh) - 4px), calc(100 * var(--qw) * 15 / 13));
+  }
+  .shell .ck-id .mc-preview .ck-pvrow .shirt {
+    --px: min(12px, calc(100 * var(--qw) / 12), calc((100 * var(--qh) - 4px) / 11)) !important;
+  }
+  .shell .ck-id .mc-preview .ck-pvrow.crest .shirt {
+    --px: min(7px, calc(100 * var(--qw) / 12), calc((100 * var(--qh) - 4px) / 11)) !important;
+  }
+}
 .shell .ck-id .mc-preview .ck-name { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 
 .crx-ed {

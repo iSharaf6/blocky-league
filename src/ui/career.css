@@ -63,7 +63,8 @@
 .cr-next .mc-play {
   min-height: 52px;
   padding: 12px 10px 10px;
-  /* One line in the pane: the label scales with the pane's width. */
+  /* One line in the pane: the label scales with the pane's width (18px where cqi isn't known: iOS 15). */
+  font-size: 18px;
   font-size: clamp(14px, 5cqi, 22px);
   white-space: normal;
   line-height: 1.1;
