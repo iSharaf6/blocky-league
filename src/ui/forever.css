@@ -486,7 +486,8 @@
 .hub-goal:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 .hub-goal .picon { flex: none; width: calc(18px * var(--ts, 1)); height: auto; }
 .hub-goal b { flex: none; font: 400 calc(11px * var(--ts, 1)) / 1 var(--round); letter-spacing: 1px; color: var(--yellow); }
-.hub-goal span { flex: 1 1 auto; min-width: 0; font: 400 calc(13px * var(--ts, 1)) / 1.1 var(--round); letter-spacing: 0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* (A long goal takes a second line in the strip's own height rather than being cut: A DECISION IS WAITING: PRESS CONFERENCE at 745x290.) */
+.hub-goal span { flex: 1 1 auto; min-width: 0; font: 400 calc(13px * var(--ts, 1)) / 1.05 var(--round); letter-spacing: 0.5px; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .hub-goal .hh-tri { flex: none; color: var(--yellow); font-size: calc(13px * var(--ts, 1)); }
 
 /* The Continental / World Club Cup on the hero: night blue. */
