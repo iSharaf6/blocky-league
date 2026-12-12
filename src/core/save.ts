@@ -28,6 +28,12 @@ export interface Settings {
    */
   qualityPicked?: boolean;
   difficulty: number;
+  /**
+   * ROAD TO GLORY's difficulty (meta/gloryDifficulty.ts): -1 or missing is AUTO, the division's own level (the default,
+   * as it always was); 0 (EASY) .. 3 a ceiling the player picked, the coins scaled as Quick Match's are. Read through
+   * gloryPick, which makes any stored value whole.
+   */
+  gloryDifficulty?: number;
   halfMinutes: number;
   autoSwitch: boolean;
   timeOfDay: TimeOfDay | 'random';
