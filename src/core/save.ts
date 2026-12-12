@@ -4,6 +4,7 @@ import { PRESET_CLUBS } from '../meta/data';
 import { normalizeGems, type GemState } from '../meta/gems';
 import { normalizeLoops, type LoopState } from '../meta/loops';
 import { normalizeRun, type RunState } from '../meta/run';
+import { normalizeWinter, type WinterCupState } from '../meta/winterCup';
 import { normalizeSeason, type SeasonState } from '../meta/season';
 import type { Quality, TimeOfDay } from '../render/world';
 import type { AssistLevel, MatchMode } from '../sim/types';
@@ -169,7 +170,7 @@ export function normalizeSettings(raw: unknown): Settings {
   if (typeof s.sideShows !== 'boolean') s.sideShows = true;
   if (typeof s.roadIntroSeen !== 'boolean') s.roadIntroSeen = false;
   if (!TEXT_SIZES.includes(s.textSize as TextSize)) s.textSize = 'medium';
-  if (s.ballSkin !== undefined && !(BALL_SKIN_IDS as readonly string[]).includes(s.ballSkin)) s.ballSkin = undefined;
+  if (s.ballSkin !== undefined && !(BALL_LOOK_IDS as readonly string[]).includes(s.ballSkin)) s.ballSkin = undefined;
   if (s.celebration !== undefined && !(CELEBRATION_IDS as readonly string[]).includes(s.celebration)) s.celebration = undefined;
   if (s.goalFx !== undefined && !(GOAL_FX_IDS as readonly string[]).includes(s.goalFx)) s.goalFx = undefined;
   if (s.trail !== undefined && !(TRAIL_IDS as readonly string[]).includes(s.trail)) s.trail = undefined;
@@ -223,6 +224,8 @@ export interface SaveData {
   dda?: DdaState;
   /** Club Run, mastery badges and the season track (src/meta/run.ts, mastery.ts, season.ts). */
   run?: RunState;
+  /** WINTER CUP, the December event (src/meta/winterCup.ts). Absent until the event is first opened; older saves have none. */
+  winter?: WinterCupState;
   mastery?: MasteryState;
   season?: SeasonState;
   /** The coin SHOP (src/meta/shop.ts): what has been bought, seen and the daily free pack. Always whole once loaded. */
@@ -494,6 +497,8 @@ function mergeSave(raw: unknown): SaveData {
     onboarding: normalizeOnboarding(d.onboarding, record),
     dda: normalizeDda(d.dda),
     run: normalizeRun(d.run),
+    // (The Winter Cup only once a save has one: a save from before it stays without.)
+    ...(d.winter !== undefined ? { winter: normalizeWinter(d.winter) } : {}),
     mastery: normalizeMastery(d.mastery),
     season: normalizeSeason(d.season),
     // Saves from before the shop own nothing bought (their level unlocks stay: those come from XP).
@@ -950,6 +955,14 @@ export function advanceDaily(d: DailyState, cs: readonly Challenge[], s: MatchSu
 // (Saved and owned: never rename or drop one. Listed in ladder order, so the next one to earn comes first.)
 export const BALL_SKIN_IDS = ['classic', 'retro', 'blaze', 'ice', 'neon', 'gold', 'beach', 'melon', 'hoops', 'eight', 'moon', 'disco', 'planet', 'diamond'] as const;
 export type BallSkinId = (typeof BALL_SKIN_IDS)[number];
+/**
+ * Event ball looks (meta/winterCup.ts): earned by playing an event, never on the level ladder and never sold. Saved and
+ * owned: never rename or drop one.
+ */
+export const EVENT_BALL_IDS = ['winter'] as const;
+export type EventBallId = (typeof EVENT_BALL_IDS)[number];
+/** Every ball look a save can wear: the ladder's and the events'. */
+export const BALL_LOOK_IDS = [...BALL_SKIN_IDS, ...EVENT_BALL_IDS] as const;
 export const BALL_SKIN_LEVEL: { readonly [k in BallSkinId]: number } = {
   classic: 1, retro: 2, blaze: 4, ice: 6, neon: 8, gold: 12, beach: 15, melon: 17, hoops: 19, eight: 21, moon: 23, disco: 25, planet: 27, diamond: 30,
 };
@@ -1049,7 +1062,7 @@ export type TrailId = (typeof TRAIL_IDS)[number];
  */
 export const KIT_IDS = [
   'club', 'zigzag', 'checker', 'camo', 'tiger', 'fade', 'retro', 'crest', 'inferno', 'bolt', 'iceking', 'holo', 'galaxy',
-  'pinstripe', 'neonglow', 'goldfoil', ...PASS_IDS,
+  'pinstripe', 'neonglow', 'goldfoil', 'winter', ...PASS_IDS,
 ] as const;
 export type KitId = (typeof KIT_IDS)[number];
 

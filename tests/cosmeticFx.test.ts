@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BALL_SKIN_IDS, GOAL_FX_IDS, TRAIL_IDS } from '../src/core/save';
+import { BALL_LOOK_IDS, GOAL_FX_IDS, TRAIL_IDS } from '../src/core/save';
 import { BALL_SKINS, buildBallGeometry } from '../src/render/characters';
 import { goalFxColors, trailColors } from '../src/render/cosmetics';
 import { GOAL_SHOWS, goalShow } from '../src/render/fx/goals';
@@ -148,7 +148,7 @@ describe('the props and the balls', () => {
   });
 
   it('every ball look is its own model (a shape or a pattern, not the same ball recoloured)', () => {
-    expect([...BALL_SKINS].sort()).toEqual([...BALL_SKIN_IDS].sort());
+    expect([...BALL_SKINS].sort()).toEqual([...BALL_LOOK_IDS].sort());
     const sig = (id: (typeof BALL_SKINS)[number]) => {
       const g = buildBallGeometry(0.5, id);
       const pos = g.getAttribute('position');

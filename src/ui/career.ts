@@ -38,6 +38,9 @@ import { goalsOf } from '../sim/shootout';
 import type { Kit, Side } from '../sim/types';
 import { careerState, closeMeta, clubCreate, esc, fmt, mountMeta, openClub, topBar, type ToastKind } from './club';
 import { cupFinishText, cupSeasonRow, cupTabHtml, cupTrophyScreen } from './cup';
+import { equipItem } from '../meta/shop';
+import { WINTER_ROUND_NAMES, WINTER_WEATHER, resolveWinterTie, winterDue, type WinterStep } from '../meta/winterCup';
+import { prizeLine, winterCardBits, winterRowsAfter, winterTabHtml, winterTrophyScreen } from './winterCup';
 import { openMarket } from './market';
 import { DIFFICULTIES, HALF_OPTIONS, shirtArt } from './menus';
 import { playEvents } from './glory';
@@ -121,6 +124,12 @@ export function openCareer(app: AppContext, flash?: Flash, tab?: HubTab): void {
   const cup = st.season?.cup;
   if (cup && cup.status === 'won' && !cup.celebrated) {
     cupTrophyScreen(app, st, () => openCareer(app, undefined, 'cup'));
+    return;
+  }
+  // Just won the WINTER CUP: its trophy lift (once), then the hub on the cup tab.
+  const winter = st.season?.winter;
+  if (winter && winter.status === 'won' && !winter.celebrated) {
+    winterTrophyScreen(app, st, () => openCareer(app, undefined, 'cup'));
     return;
   }
   if (st.summary) {
@@ -231,14 +240,14 @@ function fixturesHtml(st: CareerState, season: SeasonState, info: Map<string, Le
         res = my > their ? '<i class="mc-wdl w">W</i>' : my === their ? '<i class="mc-wdl d">D</i>' : '<i class="mc-wdl l">L</i>';
       }
       const isOpen = f.md === open;
-      const next = f.md === season.matchday && due < 0;
+      const next = f.md === season.matchday && due < 0 && winterDue(st) < 0;
       return `<button class="mc-ys cr-ys${next ? ' next' : ''}${isOpen ? ' open' : ''}" data-a="md" data-v="${f.md}" aria-expanded="${isOpen}" aria-label="Matchday ${f.md + 1}: other results">
           <span class="mc-ysmd">MD${f.md + 1}</span>
           <span class="mc-chip ${home ? 'home' : 'away'}">${home ? 'H' : 'A'}</span>
           <span class="mc-ysopp">${kitDot(opp)}${clubNames(opp)}</span>
           ${fixtureScore(f)}
           ${res}
-        </button>${isOpen ? `<div class="cr-others">${others(f)}</div>` : ''}${cupAfter(f.md)}`;
+        </button>${isOpen ? `<div class="cr-others">${others(f)}</div>` : ''}${cupAfter(f.md)}${winterRowsAfter(season, f.md)}`;
     })
     .join('');
   return `<div class="mc-fxlist cr-fx">${rows}</div>`;
@@ -323,6 +332,30 @@ function compCard(app: AppContext, st: CareerState, nm: NextMatch): string {
     </section>`;
 }
 
+/** The next-match card for a WINTER CUP tie: its badge and days left, the round, both clubs, the snow, what's at stake. */
+function winterCard(app: AppContext, st: CareerState, nm: NextMatch): string {
+  const club = st.club!;
+  const division = st.season!.division;
+  const youKit = nm.userHome ? nm.kits[0] : nm.kits[1];
+  const themKit = nm.userHome ? nm.kits[1] : nm.kits[0];
+  const you = sideHtml(youKit, club.short, club.name, `OVR ${clubRating(club)}`);
+  const them = sideHtml(themKit, nm.rival.short, nm.rival.name, `OVR ${nm.rival.rating}`);
+  const round = WINTER_ROUND_NAMES[nm.cupRound] ?? WINTER_ROUND_NAMES[0];
+  const venue = nm.neutral ? '<span class="mc-chip">NEUTRAL</span>' : `<span class="mc-chip ${nm.userHome ? 'home' : 'away'}">${nm.userHome ? 'HOME' : 'AWAY'}</span>`;
+  const bits = winterCardBits(nm.cupRound);
+  return `<section class="mc-next cr-next cup-next wc-next-card">
+      <div class="mc-nexttop">
+        ${bits.badge}
+        <span>${round}</span>
+        ${lenChip(app)}
+        ${venue}
+      </div>
+      <div class="mc-vs">${nm.userHome ? you : them}<div class="mc-vsx">VS</div>${nm.userHome ? them : you}</div>
+      <button class="btn btn-go btn-lg mc-play" data-a="play">PLAY THE ${round}</button>
+      <p class="mc-pay">${bits.days ? `<b class="wc-daysleft">${bits.days}</b>${sep()}` : ''}${bits.stake}${sep()}AI ${DIFFICULTIES[matchDifficulty(division)]}</p>
+    </section>`;
+}
+
 /** The next-match card for a BLOCKY CUP tie: the round, both clubs with their divisions, and what's at stake. */
 function cupCard(app: AppContext, st: CareerState, nm: NextMatch): string {
   const club = st.club!;
@@ -368,7 +401,9 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
     const next = nm
       ? nm.competition === 'cup'
         ? cupCard(app, st, nm)
-        : nm.competition === 'league'
+        : nm.competition === 'winter'
+          ? winterCard(app, st, nm)
+          : nm.competition === 'league'
           ? leagueCard(app, st, nm, table)
           : compCard(app, st, nm)
       : '<section class="mc-next cr-next cr-done"><b>SEASON DONE</b><button class="btn btn-go btn-lg mc-play" data-a="summary">SEE HOW YOU FINISHED</button></section>';
@@ -378,11 +413,11 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
         ? // The league, then the race for its season awards (ui/awards.ts): every club's scorers, assists, clean sheets.
           `${tableHtml(table, info, season.division)}${leadersHtml(st)}`
         : tab === 'cup'
-          ? `${cupTabHtml(st)}${compsHtml(st)}`
+          ? `${winterTabHtml(app, st)}${cupTabHtml(st)}${compsHtml(st)}`
           : tab === 'club'
             ? clubTabHtml(st, confirmLegend, storyAll)
             : fixturesHtml(st, season, info, open);
-    const tabs: [HubTab, string][] = [['table', 'TABLE'], ['fixtures', 'FIXTURES'], ['cup', comps ? 'CUPS' : 'CUP'], ['club', 'CLUB']];
+    const tabs: [HubTab, string][] = [['table', 'TABLE'], ['fixtures', 'FIXTURES'], ['cup', comps || season.winter ? 'CUPS' : 'CUP'], ['club', 'CLUB']];
     const cupNext = cupDue(st) >= 0 || (!!nm && nm.competition !== 'league' && nm.competition !== 'cup');
     // Academy prospects waiting for a decision light up the CLUB tab, as a cup tie due lights up CUP.
     const clubNext = st.academy.prospects.length > 0;
@@ -437,6 +472,16 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
           draw();
         },
         play: () => playMatchday(app, st),
+        // WINTER CUP: a prize earned goes on from the CUP tab (the ball or the kit, in every match you play).
+        wcequip: (el) => {
+          const k = el.dataset.k === 'kit' ? 'kit' : 'ball';
+          if (equipItem(app.save, k, 'winter')) {
+            app.persist();
+            sfx.click();
+            draw();
+            scr.toast(k === 'ball' ? 'WINTER BALL ON FOR EVERY MATCH' : 'WINTER KIT ON FOR EVERY MATCH', 'good');
+          }
+        },
         // SIM THIS MATCH: one tap, the result now, half the coins; then the hub as it stands (the table, any card).
         sim: () => {
           const r = simMatch(st, app.save);
@@ -561,6 +606,10 @@ export function playMatchday(app: AppContext, st: CareerState): void {
   if (!nm || !season) return;
   if (nm.competition === 'cup') {
     playCupTie(app, st, nm);
+    return;
+  }
+  if (nm.competition === 'winter') {
+    playWinterTie(app, st, nm);
     return;
   }
   if (nm.competition !== 'league') {
@@ -697,6 +746,86 @@ function playCupTie(app: AppContext, st: CareerState, nm: NextMatch): void {
       const cur = current();
       if (cur && resolveCupTie(cur, 0, 3, false, null, true)) {
         cur.notice = `You walked off against ${rival.name}: out of the Blocky Cup. The league goes on.`;
+      }
+      app.persist();
+      returnToCareer(app);
+    },
+  });
+}
+
+/**
+ * A WINTER CUP tie: a knockout in the snow (level after 90 goes to the shootout) with your squad, at the league's own
+ * difficulty; the LAST 16 and the SEMI FINAL at your ground, the QUARTER FINAL away, the final at the big bowl under the
+ * lights. It pays the usual match fee and the round's small prize (fixed: nothing multiplies it). No replay of a lost
+ * tie: its prizes are earned only. Settled at full time like the rest, so the result is saved with its coins.
+ */
+function playWinterTie(app: AppContext, st: CareerState, nm: NextMatch): void {
+  const season = st.season!;
+  const { userHome, rival, neutral } = nm;
+  const round = nm.cupRound;
+  const seasonNo = season.number;
+  const division = season.division;
+  const stadium = st.stadium;
+  const venue = neutral ? STADIUM_MAX : userHome ? stadium : rivalStadiumLevel(division, rival);
+  const hs: Side = userHome ? 0 : 1;
+  const them: Side = userHome ? 1 : 0;
+  const xi = kickOffXi(st);
+  let step: WinterStep | null = null;
+  // Only ever apply a result to the season and round it was played in.
+  const current = (): CareerState | null => {
+    const cur = careerState(app);
+    return cur.season?.number === seasonNo && winterDue(cur) === round ? cur : null;
+  };
+  st.notice = null;
+  closeMeta();
+  app.startMatch({
+    kind: 'career',
+    home: nm.home,
+    away: nm.away,
+    kits: nm.kits,
+    humanSide: hs,
+    difficulty: matchDifficulty(division),
+    halfMinutes: app.save.settings.halfMinutes,
+    attendance: neutral ? 1 : matchAttendance(venue),
+    stadiumLevel: venue,
+    ground: userHome && !neutral ? stadiumParts(st.ground) : undefined,
+    timeOfDay: neutral ? 'night' : undefined,
+    weather: WINTER_WEATHER,
+    knockout: true,
+    reward: (r) => {
+      const my = r.score[hs];
+      const their = r.score[them];
+      const won = r.winner !== undefined ? r.winner === hs : my > their;
+      const so = r.match?.shootout;
+      const pens: [number, number] | null = so && so.winner >= 0 ? [goalsOf(so.kicks[hs]), goalsOf(so.kicks[them])] : null;
+      const cur = current();
+      step = cur ? resolveWinterTie(cur, app.save, my, their, won, pens) : null;
+      if (!cur || !step) return { coins: 0, label: 'WINTER CUP' };
+      recordFacts(cur, r, hs, xi, rival.name);
+      const fee = matchReward(division, stadium, my, their).coins;
+      const label = step.champion ? 'WINTER CUP WINNERS!' : step.won ? `WINTER CUP ${WINTER_ROUND_NAMES[round]} WON` : 'OUT OF THE WINTER CUP';
+      return groundBonus(cur, { coins: fee + step.coins, ...(step.coins > 0 ? { fixedCoins: step.coins } : {}), label }, userHome && !neutral, division);
+    },
+    nextLabel: 'BACK TO THE ROAD',
+    onDone: () => {
+      app.persist();
+      const s = step as WinterStep | null;
+      // (Winning the final: the trophy lift says it all, then the prize.)
+      let flash: Flash | undefined;
+      const prize = s ? prizeLine(s) : '';
+      if (s && prize) flash = { msg: prize, kind: 'good' };
+      else if (s && !s.champion) {
+        flash = s.won
+          ? { msg: `THROUGH TO THE WINTER CUP ${WINTER_ROUND_NAMES[Math.min(3, round + 1)]}!`, kind: 'good' }
+          : { msg: `OUT OF THE WINTER CUP / THE LEAGUE GOES ON`, kind: 'bad' };
+      }
+      returnToCareer(app, flash, 'cup');
+    },
+    quitNote: "Walking off counts as a 3:0 defeat: you're out of the Winter Cup.",
+    onQuit: () => {
+      const cur = current();
+      if (cur && resolveWinterTie(cur, app.save, 0, 3, false, null, true)) {
+        cur.notice = `You walked off against ${rival.name}: out of the Winter Cup. The league goes on.`;
       }
       app.persist();
       returnToCareer(app);

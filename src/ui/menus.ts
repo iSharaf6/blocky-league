@@ -5,7 +5,7 @@ import { logoSvg } from './gameLogo';
 import {
   ASSIST_LEVELS, CAM_ZOOMS, controlsOf, levelOf, levelTitle, type AssistLevel, type Challenge, type ControlSettings, type SaveData, BALL_SKIN_IDS,
   BALL_SKIN_LEVEL, BALL_SKIN_NAMES, LEGEND_STARS, legendUnlocked, nextUnlock, skinUnlocked, type BallSkinId, CELEBRATION_IDS, CELEBRATION_LEVEL,
-  CELEBRATION_NAMES, celebrationUnlocked, type CelebrationId, exportSave, importSave, unlockLadder, xpAt } from '../core/save';
+  CELEBRATION_NAMES, celebrationUnlocked, type CelebrationId, exportSave, importSave, unlockLadder, xpAt, BALL_LOOK_IDS } from '../core/save';
 import { APP_VERSION, CONTACT_EMAIL, STUDIO, STUDIO_BLUE, creditHtml, lynxSvg } from './brand';
 import { SCORE_SEP_HTML, escHtml, scoreHtml, sep, seps, sepText } from './text';
 import { plainName } from '../core/displayName';
@@ -18,7 +18,7 @@ import { devPortal } from '../platform/native';
 import { coachText } from './coach';
 import { clubRating as presetRating } from '../meta/cup';
 import { PRESET_CLUBS, makeTeam, type ClubSeed } from '../meta/data';
-import { owns, shopOf } from '../meta/shop';
+import { owns, shopItem, shopOf } from '../meta/shop';
 import { KitPreview, faceHtml, hydrateFaces } from './preview';
 import { crestSvg } from './crest';
 import type { CaptainCard, RoadCard, SeasonCard } from './hubInfo';
@@ -2400,7 +2400,9 @@ export class Menus {
           const lvl = levelOf(save.progress.xp).level;
           const id = (s.ballSkin ?? 'classic') as BallSkinId;
           const locked = BALL_SKIN_IDS.find((x) => !skinUnlocked(x, lvl) && !owns(save, 'ball', x));
-          b.innerHTML = `<span>${labels[k]}</span><b>${BALL_SKIN_NAMES[id].toUpperCase()}${locked ? `<small class="lock">${sep()}${pixelIcon('lock', 'currentColor', 1.2, 'inl')}${BALL_SKIN_NAMES[locked].toUpperCase()} LV${BALL_SKIN_LEVEL[locked]}</small>` : ''}</b>`;
+          // (An event ball, the WINTER CUP's, is named by its shop item: it is on no ladder.)
+          const ballName = BALL_SKIN_NAMES[id] ?? shopItem('ball', id)?.name ?? 'Classic';
+          b.innerHTML = `<span>${labels[k]}</span><b>${ballName.toUpperCase()}${locked ? `<small class="lock">${sep()}${pixelIcon('lock', 'currentColor', 1.2, 'inl')}${BALL_SKIN_NAMES[locked].toUpperCase()} LV${BALL_SKIN_LEVEL[locked]}</small>` : ''}</b>`;
           return;
         }
         if (k === 'celebration') {
@@ -2442,8 +2444,8 @@ export class Menus {
         else if (k === 'camZoom') s.camZoom = CAM_ZOOMS[(CAM_ZOOMS.indexOf(s.camZoom ?? 'normal') + 1) % CAM_ZOOMS.length];
         else if (k === 'ballSkin') {
           // Cycle through the looks this level has earned or the SHOP sold.
-          const open = BALL_SKIN_IDS.filter((x) => owns(save, 'ball', x));
-          const cur = open.indexOf((s.ballSkin ?? 'classic') as BallSkinId);
+          const open: string[] = BALL_LOOK_IDS.filter((x) => owns(save, 'ball', x));
+          const cur = open.indexOf(s.ballSkin ?? 'classic');
           s.ballSkin = open[(cur + 1) % open.length];
         } else if (k === 'celebration') {
           // Cycle through the celebrations this level has earned or the SHOP sold.

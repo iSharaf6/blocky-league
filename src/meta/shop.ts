@@ -15,7 +15,7 @@
  */
 import { Rng, hashString } from '../core/rng';
 import {
-  BALL_SKIN_IDS, BALL_SKIN_LEVEL, BALL_SKIN_NAMES, CELEBRATION_IDS, CELEBRATION_LEVEL, CELEBRATION_NAMES, DECOR_IDS, DECOR_SLOT_OF, GOAL_FX_IDS, KIT_IDS,
+  BALL_SKIN_IDS, BALL_SKIN_LEVEL, BALL_SKIN_NAMES, CELEBRATION_IDS, EVENT_BALL_IDS, CELEBRATION_LEVEL, CELEBRATION_NAMES, DECOR_IDS, DECOR_SLOT_OF, GOAL_FX_IDS, KIT_IDS,
   LOOK_IDS, LOOK_SLOT_OF, PASS_IDS, TRAIL_IDS, levelOf, normalizeIap, normalizeShop,
   type DecorId, type DecorSlot, type IapState, type LookId, type LookSlot, type PassId, type PassDecorId, type SaveData, type ShopState,
 } from '../core/save';
@@ -52,6 +52,11 @@ export interface ShopItem {
   blurb: string;
   /** A signature item: earned through its Club Pass or bought in a permanent gem collection; never sold for coins. */
   pass?: true;
+  /**
+   * An event prize (meta/winterCup.ts): earned only by playing that event, never sold for coins or gems. It also
+   * carries `pass`, so every rule that keeps signature looks off sale (and out of the list until owned) holds for it.
+   */
+  event?: string;
 }
 
 /**
@@ -139,7 +144,7 @@ const TRAILS: { readonly [k in Exclude<(typeof TRAIL_IDS)[number], PassId>]: Loo
  * socks and shorts, and the dearest a material too (gold foil that catches the light, trim that glows at night, a
  * sheen that shifts colour). Your club plays in it; 'club' is the club's own kit.
  */
-const KITS: { readonly [k in Exclude<(typeof KIT_IDS)[number], PassId>]: Look } = {
+const KITS: { readonly [k in Exclude<(typeof KIT_IDS)[number], PassId | 'winter'>]: Look } = {
   club: { name: 'Club Kit', price: 0, blurb: 'Your club\'s own colours and pattern.' },
   zigzag: { name: 'Zigzag', price: 300, blurb: 'Tangerine with a navy zigzag across the chest.' },
   checker: { name: 'Checkerboard', price: 400, blurb: 'Bold red and white checks, top to socks.' },
@@ -211,6 +216,12 @@ const DECOR: { readonly [k in Exclude<DecorId, PassDecorId>]: Look } = {
   mascotdragon: { name: 'Dragon Mascot', price: 5000, blurb: 'A dragon by your dugout that breathes fire into the air.' },
 };
 
+/** Event prizes (meta/winterCup.ts): earned by playing the event, never sold. */
+const EVENT_LOOKS: { readonly [key: string]: { name: string; blurb: string } } = {
+  'ball:winter': { name: 'Winter', blurb: 'Winter Cup prize: snow white with icy blue patches and a snowflake.' },
+  'kit:winter': { name: 'Winter Kit', blurb: 'Winter Cup prize: snow white with ice blue snowflake trim.' },
+};
+
 /** Club Journey kits and looks by stable theme index, on top of the month's goal explosion and trail. */
 const PASS_KIT_BLURB = [
   'A white knit with snowflakes and frosty trim.', 'Mud splatted all over. Proper football.', 'Pink blossom over spring white.',
@@ -275,7 +286,9 @@ const ITEMS: readonly ShopItem[] = [
   }))),
   ...byPrice(GOAL_FX_IDS.map((id): ShopItem => (isPass(id) ? { cat: 'goalfx', id, ...passLook('goalfx', PASS_IDS.indexOf(id)), pass: true } : { cat: 'goalfx', id, ...GOAL_FX[id] }))),
   ...byPrice(TRAIL_IDS.map((id): ShopItem => (isPass(id) ? { cat: 'trail', id, ...passLook('trail', PASS_IDS.indexOf(id)), pass: true } : { cat: 'trail', id, ...TRAILS[id] }))),
-  ...byPrice(KIT_IDS.map((id): ShopItem => (isPass(id) ? { cat: 'kit', id, ...passLook('kit', PASS_IDS.indexOf(id)), pass: true } : { cat: 'kit', id, ...KITS[id] }))),
+  ...byPrice(EVENT_BALL_IDS.map((id): ShopItem => ({ cat: 'ball', id, ...EVENT_LOOKS[`ball:${id}`], price: 0, pass: true, event: 'WINTER CUP' }))),
+  ...byPrice(KIT_IDS.map((id): ShopItem => (isPass(id) ? { cat: 'kit', id, ...passLook('kit', PASS_IDS.indexOf(id)), pass: true }
+    : id === 'winter' ? { cat: 'kit', id, ...EVENT_LOOKS['kit:winter'], price: 0, pass: true, event: 'WINTER CUP' } : { cat: 'kit', id, ...KITS[id] }))),
   ...bySlot(LOOK_ORDER)(LOOK_IDS.map((id): ShopItem => ({
     cat: 'look', id, slot: LOOK_SLOT_OF[id], ...(isPass(id) ? { ...passLook('look', PASS_IDS.indexOf(id)), pass: true as const } : LOOKS[id]),
   }))),
@@ -303,13 +316,14 @@ export function seasonPassItems(id: string): { goalfx: ShopItem; trail: ShopItem
 
 // ------------------------------------------------------------------ rarity (status: shown on every tile)
 
-export type ItemTier = 'common' | 'rare' | 'epic' | 'legendary' | 'season';
+export type ItemTier = 'common' | 'rare' | 'epic' | 'legendary' | 'season' | 'event';
 export const ITEM_TIER_NAMES: { readonly [k in ItemTier]: string } = {
-  common: 'COMMON', rare: 'RARE', epic: 'EPIC', legendary: 'LEGENDARY', season: 'CLUB PASS',
+  common: 'COMMON', rare: 'RARE', epic: 'EPIC', legendary: 'LEGENDARY', season: 'CLUB PASS', event: 'WINTER CUP',
 };
 
 /** An item's rarity, by price (the free starters are common); Club Pass looks are their own tier. */
-export function itemTier(it: Pick<ShopItem, 'price' | 'pass'>): ItemTier {
+export function itemTier(it: Pick<ShopItem, 'price' | 'pass' | 'event'>): ItemTier {
+  if (it.event) return 'event';
   if (it.pass) return 'season';
   return it.price >= 3000 ? 'legendary' : it.price >= 1000 ? 'epic' : it.price >= 500 ? 'rare' : 'common';
 }

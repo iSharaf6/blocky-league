@@ -1,0 +1,54 @@
+/* WINTER CUP inside ROAD TO GLORY (ui/winterCup.ts, ui/career.ts): the match card's badge and days left, the cup's
+   panel on the CUP tab, its rows among the fixtures, the trophy lift, and the shop's WINTER CUP tier. Small labels take
+   max(their size, var(--fs-floor, 0px)) so a shrunk screen still reads (ui/fitBox.ts). */
+
+/* ---- the next-match card: a frosty card, the WINTER CUP badge and the days left */
+.mc-next.wc-next-card { background: linear-gradient(180deg, #ffffff 0%, #eaf7fe 100%); border-color: var(--ink); }
+.mc-chip.wc-chip { color: #fff; background: #2f8fd6; border-color: #1d5f96; }
+.wc-head .wc-days { color: #1d5f96; background: #dff3fc; border-color: #8fd8f7; }
+.mc-pay .wc-daysleft { font-weight: inherit; color: #fff; background: #2f8fd6; padding: 1px 5px 0; }
+
+/* ---- the CUP tab's panel */
+.wc-tab {
+  display: grid; gap: 8px; margin: 0 0 12px; padding: 10px; position: relative;
+  background: linear-gradient(180deg, #ffffff, #eaf7fe); border: 3px solid var(--ink); box-shadow: 0 5px 0 #b9d9ea;
+}
+.wc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.wc-head > b { font: 700 16px var(--px); letter-spacing: 0.5px; color: var(--ink); }
+.wc-head .wc-days { font: 700 max(11px, var(--fs-floor, 0px)) var(--px); font-style: normal; letter-spacing: 0.5px; padding: 2px 6px 1px; border: 2px solid #8fd8f7; }
+.wc-head small { margin-left: auto; font: 400 max(12px, var(--fs-floor, 0px)) var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
+.wc-road { display: grid; gap: 4px; }
+.mc-ys.wc-ys { background: #fff; border-color: #b9d9ea; }
+.mc-ys.wc-ys.next { border-color: #2f8fd6; box-shadow: 0 0 0 2px #8fd8f7; }
+.mc-ys .wc-md { color: #1d5f96; }
+/* (A Winter Cup row among the fixtures: an ice blue edge, as the Blocky Cup's rows wear gold.) */
+.mc-fxlist .mc-ys.cup.wc-ys { box-shadow: inset 6px 0 0 #2f8fd6; }
+.wc-pay { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font: 400 max(12px, var(--fs-floor, 0px)) var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
+.wc-pay b { font-weight: 400; color: #b58a0a; }
+.wc-prizes { display: grid; gap: 6px; }
+@container app (min-width: 900px) { .wc-prizes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- a prize: its picture, what earns it, progress or EQUIP */
+.wc-prize { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; padding: 3px 8px 3px 3px; background: #fff; border: 3px solid #b9d9ea; box-shadow: 0 3px 0 #dcecf4; }
+.wc-prize.got { border-color: #2f8fd6; background: linear-gradient(90deg, #ffffff, #eaf7fe); }
+.wc-img { display: block; width: 44px; height: 44px; object-fit: contain; background: radial-gradient(circle at 50% 60%, #e4f5fd, #ffffff 70%); }
+.wc-img.flat svg { width: 100%; height: 100%; }
+.wc-pt { display: grid; gap: 2px; justify-items: start; min-width: 0; }
+.wc-pt b { font: 700 13px var(--px); letter-spacing: 0.5px; color: var(--ink); }
+.wc-pt small { font: 400 max(12px, var(--fs-floor, 0px)) var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
+.wc-prog { position: relative; display: block; width: min(150px, 100%); min-height: 15px; background: #e6f2f8; border: 2px solid #9cc3d6; }
+.wc-prog i { position: absolute; left: 0; top: 0; bottom: 0; background: #4fb8ee; }
+.wc-prog b { position: relative; display: block; text-align: center; font: 700 max(10px, var(--fs-floor, 0px))/1.2 var(--px); color: var(--ink); }
+.wc-eq { min-height: 30px; padding: 3px 14px; font-size: 13px; }
+
+/* ---- the shop's tier badge for event prizes */
+.sh-tier.t-event { background: #2f8fd6; box-shadow: 0 3px 0 #1d5f96; }
+.sh-kind b.t-event { color: #2a6fb0; }
+
+/* ---- the trophy lift: the cup's ceremony (career.css), with the prize kit beside the money */
+.wc-trophy .cup-rays { filter: hue-rotate(160deg) saturate(0.7); }
+.wc-liftkit { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 8px 4px 4px; background: #fff; border: 3px solid #2f8fd6; }
+.wc-liftkit .wc-img { width: 46px; height: 46px; }
+.wc-liftkit span { display: grid; gap: 2px; }
+.wc-liftkit b { font: 700 14px var(--px); color: var(--ink); }
+.wc-liftkit small { font: 400 max(12px, var(--fs-floor, 0px)) var(--round); color: var(--ink-2); }

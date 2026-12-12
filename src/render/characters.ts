@@ -1677,7 +1677,7 @@ export class Footballer {
  * pentagons. Ids are saved and owned: add new ones at the end, never rename or remove one (core/save.ts
  * BALL_SKIN_IDS lists the same ids).
  */
-export const BALL_SKINS = ['classic', 'retro', 'blaze', 'ice', 'neon', 'gold', 'diamond', 'beach', 'melon', 'hoops', 'eight', 'moon', 'disco', 'planet'] as const;
+export const BALL_SKINS = ['classic', 'retro', 'blaze', 'ice', 'neon', 'gold', 'diamond', 'beach', 'melon', 'hoops', 'eight', 'moon', 'disco', 'planet', 'winter'] as const;
 export type BallSkin = (typeof BALL_SKINS)[number];
 
 /** The 12 pentagon centres of a football (icosahedron vertices, unit length). */
@@ -1884,6 +1884,29 @@ const ballGeoCache = new Map<string, THREE.BufferGeometry>();
 /** Voxel ball (`radius` m: the ball itself, whatever sticks out of it) in a skin's look; cached per radius and skin. */
 export function buildBallGeometry(radius: number, skin: BallSkin = 'classic'): THREE.BufferGeometry {
   const key = `${radius}:${skin}`;
+  // Winter (the WINTER CUP prize, meta/winterCup.ts; never on the ladder or sold): snow white with icy blue patches, and
+  // a deep ice snowflake front and back, six arms and a heart, read off the tangent plane of each face.
+  winter: {
+    n: 12, pad: 0, paint: sphere((ux, uy, uz, _d, _r, x, y, z) => {
+      const f = Math.abs(uz);
+      if (f > 0.7) {
+        const p = ux / f, q = uy / f;
+        const rr = Math.hypot(p, q);
+        if (rr < 0.14) return 0x2f8fd6;
+        if (rr < 0.98) {
+          const a = Math.atan2(q, p);
+          const da = a - Math.round(a / (Math.PI / 3)) * (Math.PI / 3);
+          const off = Math.abs(Math.sin(da)) * rr;
+          if (off < 0.09) return 0x2f8fd6;
+          // A twig either side of each arm, two thirds of the way out.
+          if (rr > 0.5 && rr < 0.78 && off < 0.25 && Math.abs(off - (rr - 0.5)) < 0.09) return 0x2f8fd6;
+        }
+        return 0xfbfbf6;
+      }
+      if (icoDots(ux, uy, uz)[0] > 0.9) return 0x8fd8f7;
+      return cellHash(x, y, z) < 0.1 ? 0xe6f6ff : 0xfbfbf6;
+    }),
+  },
   const cached = ballGeoCache.get(key);
   if (cached) return cached;
   const look = BALL_LOOK[skin] ?? BALL_LOOK.classic;

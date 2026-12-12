@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppContext, MatchRequest } from '../src/app';
 import { defaultSave } from '../src/core/save';
 import type { MatchResult } from '../src/game/matchSession';
@@ -12,6 +12,15 @@ import { playMatchday } from '../src/ui/career';
 import { careerState } from '../src/ui/club';
 
 const KIT: Kit = { shirt: KIT_COLORS.blue, shirt2: KIT_COLORS.white, pattern: 'stripes', shorts: KIT_COLORS.white, socks: KIT_COLORS.blue, gk: 0 };
+
+// (Outside the WINTER CUP's dates, meta/winterCup.ts: during them a season also gets its Winter Cup ties.)
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 10, 1, 12));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** A save with a founded club in its first season, and an app that records the match it is asked to start. */
 function rig() {

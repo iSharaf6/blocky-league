@@ -201,6 +201,19 @@ const D: KitDesign[] = [
     shortsCell: () => [0xe8a82a, FX.metal],
     collar: { style: 'vee', c: 0x26262e }, cuff: 0x26262e, stripe: 0x26262e, sock: [[GOLD, FX.metal], 0x26262e],
   },
+  // WINTER CUP prize (meta/winterCup.ts, earned only): snow white, a big ice blue snowflake on the chest and frosty
+  // trim with little flakes at the hem, cuffs and socks. Plain, never striped (core/noStripeClash.ts: no blue and red).
+  {
+    id: 'winter', shirt: 0xf6fbff, shirt2: 0x5cc8f5, shorts: 0xdff3fc, socks: 0xf6fbff, pattern: 'plain', ink: 0x2a6fb0,
+    body: art(
+      ['..S.S.S.', '...SSS..', '..SSSSS.', '...SSS..', 'IwIIwIIw'],
+      { '.': 0xf6fbff, S: [0x4fb8ee, FX.iri], I: [0x8fd8f7, FX.iri], w: 0xffffff },
+      ['IIIIIIII', '........', '........', '........', 'IwIIwIIw'],
+    ),
+    sleeve: (_x, v, z) => (v === 0 ? ((z & 1) === 0 ? [0x8fd8f7, FX.iri] : 0xffffff) : 0xf6fbff),
+    shortsCell: () => 0xdff3fc,
+    collar: { style: 'crew', c: [0x5cc8f5, FX.iri] }, cuff: [0x8fd8f7, FX.iri], stripe: [0x8fd8f7, FX.iri], sock: [0xf6fbff, [0x8fd8f7, FX.iri]],
+  },
   // ---- Club Pass kits, one a month (January first: core/save.ts PASS_IDS)
   {
     id: 'pass01', shirt: 0xf4f8ff, shirt2: 0x5cc8f5, shorts: NAVY, socks: 0xf4f8ff, pattern: 'plain', ink: NAVY,

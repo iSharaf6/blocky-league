@@ -53,6 +53,8 @@ import { autoLineupFit, bestStat, trainBest } from '../src/meta/squad';
 import { REGIONS, STAFF_ROLES, canHire, hiredLevel, signFind, staffDef, staffWages, type StaffRole } from '../src/meta/staff';
 import { LEVEL_TITLES } from '../src/core/save';
 import { tuneToOverall } from '../src/meta/career';
+// The Winter Cup (December 2026, inside ROAD TO GLORY): a few coins for each round won, and earned-only prizes.
+import { WINTER_PRIZE_TOTAL, WINTER_ROUND_COINS, winterMatchesPerSeason } from '../src/meta/winterCup';
 
 export interface Profile {
   id: string; name: string; weekdays: number[]; matches: number; winRate: number; drawRate: number;
@@ -970,6 +972,9 @@ export function buildCareerModel(shared: ReturnType<typeof modelProfile>[], come
   const ahead = overPar(free, 5, 3) - overPar(frugal, 5, 3);
   const odds = promotionOdds();
   // ("Before" is what the same check measured on the rules of 15 October 2026, economy v7: BEFORE_V8.)
+  // (The Winter Cup check: what a profile earns a match, over his whole run, and so over a season with a Winter Cup in it.)
+  const perMatch = (r: CareerRun): number => { const last = r.rows[r.rows.length - 1]; return last && last.matches > 0 ? last.earned / last.matches : 0; };
+  const winterSeason = perMatch(regular) * winterMatchesPerSeason();
   const C = (id: string, area: string, check: string, bar: string, op: '<=' | '>=', limit: number, value: number, unit: string, note: string, before: number | null = BEFORE_V8.checks[id] ?? null): BalanceCheck =>
     ({ id, area, check, bar, op, limit, value, unit, before, pass: op === '<=' ? value <= limit : value >= limit, note });
   const checks: BalanceCheck[] = [
@@ -1010,6 +1015,7 @@ export function buildCareerModel(shared: ReturnType<typeof modelProfile>[], come
     C('free-card', 'Arbitrage', 'A free pack card sold after its six league starts, at every rating from 50 to 99: coins over what it sold for before', 'Nothing', '<=', 0, freeCardOver, 'coins', `A 95 sells for ${curves.find(c => c.ovr === 95)!.freeCardSale} at once, as before; the market asks ${curves.find(c => c.ovr === 95)!.price.toLocaleString('en-US')} for a 95 and would have paid ${curves.find(c => c.ovr === 95)!.marketWouldPay.toLocaleString('en-US')}. Until six league starts the credit is 75 to 250 by rarity, as before.`),
     C('card-budget', 'Wages', 'A collector who signs every better card: the wage drain against what his league matchdays bring, worst season', 'Under 5% (a card obeys the wage budget)', '<=', 0.05, collectorDrain, 'share', `Before, a card signed past the wage budget and the drain reached ${Math.round(BEFORE_V8.checks['card-budget'] * 100)}% of his league matchday income. Now the card waits until a player is let go, or is sold.`),
     C('relegated-exit', 'Wages', 'Relegated with a full squad of the division above: the most players a club must sell to be back under its wage budget, any division, a park pitch', `${SQUAD_MAX - SQUAD_MIN} at most (the squad never goes under ${SQUAD_MIN})`, '<=', SQUAD_MAX - SQUAD_MIN, Math.max(...divisions.map(d => d.relegatedSales)), 'players', `By division: ${divisions.filter(d => d.stadium === 0 && d.division > 1).map(d => `${d.league} ${d.relegatedSales}`).join(', ')}. Every sale is a quick sale that pays 45% of his value at once; nothing is charged for selling. A player bought for a fee gives back 45% of the fee.`),
+    C('winter-cup', 'Events', 'A Winter Cup won in full (its prizes only, the match fees aside) against what a regular player earns over a season of league matchdays and the four Winter Cup ties', 'Under a tenth', '<=', 0.1, WINTER_PRIZE_TOTAL / Math.max(1, winterSeason), 'share', `Rounds pay ${WINTER_ROUND_COINS.join(', ')} (${WINTER_PRIZE_TOTAL} a cup, one cup a season) as a fixed prize: no streak, boost or ad doubles it. A regular player earns about ${Math.round(perMatch(regular)).toLocaleString('en-US')} coins a match, ${Math.round(winterSeason).toLocaleString('en-US')} over the ${winterMatchesPerSeason()} matches of such a season. Each tie also pays the usual match fee, as any match does. The ball and the kit are earned only, never sold.`),
   ];
   const slim = (r: CareerRun) => ({ profile: r.profile, seed: r.seed, horizon: r.horizon, seasons: r.seasons, promotions: r.promotions, builds: r.builds, goalDays: r.goalDays, ads: r.ads, cards: r.cards,
     coinsIn: r.coinsIn, coinsOut: r.coinsOut, gemsIn: r.gemsIn, gemsOut: r.gemsOut, ticketsIn: r.ticketsIn, ticketsOut: r.ticketsOut, end: r.end, exhausted: exhausted(r), winAverage: r.winAverage,

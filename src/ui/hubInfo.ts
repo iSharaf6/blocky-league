@@ -152,6 +152,8 @@ export function roadCard(career: CareerState | null): RoadCard {
     neutral: !!nm.neutral,
   };
   if (nm.competition === 'continental' || nm.competition === 'world') card.comp = COMP_NAMES[nm.competition];
+  // (A WINTER CUP tie, meta/winterCup.ts: the December event inside the season.)
+  if (nm.competition === 'winter') card.comp = 'WINTER CUP';
   if (board.length) card.board = board;
   // What is waiting inside: a card to answer, a scout's report (the count on the hero card).
   const waiting = (career.events?.queue.length ?? 0) + (career.staff?.reports.filter((x) => !x.seen && x.finds.length > 0).length ?? 0);

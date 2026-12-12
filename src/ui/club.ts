@@ -34,6 +34,7 @@ import { defaultStatsUi, statsHandlers, statsTab } from './squadStats';
 import { defaultStaffUi, growHandlers, growHtml, moodBadge, moodWord, seeReport, staffHandlers, staffTab } from './glory';
 import { buzz } from '../platform/haptics';
 import { localDay } from '../core/day';
+import { joinWinter, syncWinterPrizes } from '../meta/winterCup';
 import { gems } from '../meta/gems';
 import { adsLeft, useAd } from '../meta/loops';
 import { finishBuildCost, finishBuildNow, skipBuildMatchday } from '../meta/premium';
@@ -247,10 +248,24 @@ const migrated = new WeakSet<object>();
 /** The live CareerState inside app.save (migrated once per save object). */
 export function careerState(app: AppContext): CareerState {
   const raw = app.save.career;
-  if (typeof raw === 'object' && raw !== null && migrated.has(raw)) return raw as CareerState;
+  if (typeof raw === 'object' && raw !== null && migrated.has(raw)) return withWinter(app, raw as CareerState);
   const st = migrateCareer(raw, (Math.random() * 2 ** 32) >>> 0);
   migrated.add(st);
   app.save.career = st;
+  return withWinter(app, st);
+}
+
+/**
+ * WINTER CUP (meta/winterCup.ts): while the December event is on, the season gets its Winter Cup (once; nothing else in
+ * it changes), and a prize earned but not handed over yet (a save from the cloud) is handed over.
+ */
+function withWinter(app: AppContext, st: CareerState): CareerState {
+  try {
+    joinWinter(st);
+    syncWinterPrizes(app.save);
+  } catch {
+    // (An event never stands between the player and his club.)
+  }
   return st;
 }
 

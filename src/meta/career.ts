@@ -37,6 +37,9 @@ import {
   type AcademyState, type Farewell, type LifePlayer, type MatchFacts,
 } from './life';
 import { readLine, readSeasonLine } from './stats';
+// WINTER CUP (meta/winterCup.ts): a December knockout between league matchdays while the event is on. Runtime cycle:
+// its bindings are only used inside functions.
+import { WINTER_ROUND_NAMES, WINTER_ROUND_SHORT, readSeasonWinter, winterDue, type SeasonWinter } from './winterCup';
 import { LEGACY_POINTS, START_BONUS, addLegacy, archiveClub, defaultLegacy, hasPerk, readLegacy, type LegacyState } from './legacy';
 import {
   addForm, addMoment, beforeMatchBeats, cupHeadline, defaultStory, derbyResult, matchHeadline, isDerby, placeRival, readStory, seasonStartBeats, storyNews, storyTag,
@@ -160,6 +163,11 @@ export interface SeasonState {
   continental?: Competition | null;
   /** The WORLD CLUB CUP (the season after a league title in the Elite League or a Continental Cup). */
   world?: Competition | null;
+  /**
+   * The WINTER CUP (meta/winterCup.ts): given to a season while the December event is on; absent on every other season
+   * (and on older saves), null when a stored one could not be read. Its ties come between league matchdays.
+   */
+  winter?: SeasonWinter | null;
   /** League id of your recurring rival this season (meta/story.ts): the derby. */
   derby?: string;
   /** This season's goals per squad id (the recap's top scorer). */
@@ -287,15 +295,15 @@ export interface NextMatch {
   away: TeamDef;
   /** Worn kits: the home side keeps its kit, the away side changes on a clash. */
   kits: [Kit, Kit];
-  /** A league matchday, a BLOCKY CUP tie, or a CONTINENTAL / WORLD CLUB CUP fixture (meta/comps.ts). */
-  competition: 'league' | 'cup' | CompKind;
+  /** A league matchday, a BLOCKY CUP tie, a WINTER CUP tie (meta/winterCup.ts), or a CONTINENTAL / WORLD CLUB CUP fixture (meta/comps.ts). */
+  competition: 'league' | 'cup' | 'winter' | CompKind;
   /** Comps: the fixture's stage (a group game can end level; the semi and final go to penalties). */
   stage?: 'group' | 'sf' | 'final';
   /** What the match is, for cards and the menu tile: "MATCHDAY 3" or "BLOCKY CUP QUARTER FINAL". */
   label: string;
   /** The same, short, for tight spaces: "MD 3" or "CUP QF". */
   tag: string;
-  /** Cup ties: the round (0 QF, 1 SF, 2 final); -1 for a league match. */
+  /** Cup ties: the round (0 QF, 1 SF, 2 final; the Winter Cup 0 LAST 16 .. 3 final); -1 for a league match. */
   cupRound: number;
   /** The rival's division (a cup draw can bring a club from another division). */
   rivalDivision: number;
@@ -752,7 +760,7 @@ export function resolveMatchday(state: CareerState, wallet: Wallet, md: number, 
   const season = state.season;
   if (!season || !state.club || state.summary || season.matchday !== md || md >= MATCHDAYS) return false;
   // A cup tie (or a Continental / World Club Cup fixture) that is due comes first (nextMatch offers it first).
-  if (cupRoundDue(season.cup, season.matchday) >= 0 || compsDue(state)) return false;
+  if (cupRoundDue(season.cup, season.matchday) >= 0 || compsDue(state) || winterDue(state) >= 0) return false;
   const f = userFixture(season, md);
   if (!f || f.hg !== null) return false;
   f.hg = forfeit ? (f.home === YOU ? 0 : 3) : Math.max(0, Math.round(hg));
@@ -1137,6 +1145,8 @@ export function nextMatch(state: CareerState): NextMatch | null {
   if (due >= 0 && season.cup) return nextCupTie(state, club, season, season.cup, due);
   const comp = compsDue(state);
   if (comp) return nextCompTie(state, club, season, comp.comp, comp.idx);
+  const winter = winterDue(state);
+  if (winter >= 0 && season.winter) return nextWinterTie(state, club, season, season.winter, winter);
   const fixture = userFixture(season, season.matchday);
   if (!fixture) return null;
   const userHome = fixture.home === YOU;
@@ -1168,6 +1178,25 @@ function nextCupTie(state: CareerState, club: ClubState, season: SeasonState, cu
     md, fixture, userHome, rival, home, away, kits: [home.kit, resolveKitClash(home.kit, away.kit)],
     competition: 'cup', label: `BLOCKY CUP ${ROUND_NAMES[round]}`, tag: `CUP ${ROUND_SHORT[round]}`, cupRound: round,
     rivalDivision: rival.division, neutral,
+  };
+}
+
+/**
+ * A WINTER CUP tie: your squad, the LAST 16 and the SEMI FINAL at your ground, the QUARTER FINAL away, the final on
+ * neutral ground. (The match card adds the snow: ui/career.ts playWinterTie.)
+ */
+function nextWinterTie(state: CareerState, club: ClubState, season: SeasonState, w: SeasonWinter, round: number): NextMatch | null {
+  const rival = w.clubs[round];
+  if (!rival) return null;
+  const neutral = round === 3;
+  const userHome = neutral || round !== 1;
+  const [home, away] = matchSides(state, club, rival, userHome, round >= 2);
+  const md = season.matchday;
+  const fixture: Fixture = { md, home: userHome ? YOU : rival.id, away: userHome ? rival.id : YOU, hg: null, ag: null };
+  return {
+    md, fixture, userHome, rival, home, away, kits: [home.kit, resolveKitClash(home.kit, away.kit)],
+    competition: 'winter', label: `WINTER CUP ${WINTER_ROUND_NAMES[round]}`, tag: `WINTER ${WINTER_ROUND_SHORT[round]}`, cupRound: round,
+    rivalDivision: season.division, neutral,
   };
 }
 
@@ -1699,6 +1728,8 @@ function readSeason(v: unknown, club: ClubState | null): SeasonState | null {
   if (continental !== undefined) season.continental = continental;
   const world = v.world === undefined ? undefined : readComp(v.world, readLeagueClub);
   if (world !== undefined) season.world = world;
+  // The Winter Cup as saved (absent on older saves and on seasons outside the event).
+  if (v.winter !== undefined) season.winter = readSeasonWinter(v.winter);
   if (isStr(v.derby) && rivals.some((r) => r.id === v.derby)) season.derby = v.derby;
   if (isNum(v.legacyAtStart)) season.legacyAtStart = int(v.legacyAtStart, 0, 1e9, 0);
   if (isObj(v.scorers)) {
