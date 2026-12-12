@@ -7,7 +7,7 @@ import { BALL_R } from '../sim/constants';
 import type { Kit, PlayerDef, TeamDef } from '../sim/types';
 import { CelebrationRig } from './celebration';
 import {
-  CHAR_H, Footballer, PSTATE, VU, ballSkinOf, buildBallGeometry, charMaterial, charMaterialFor, screenCharK, setCharacterFill, setCharacterHemiFill, setKitGlow,
+  CHAR_H, Footballer, PSTATE, VU, ballSkinOf, buildBallGeometry, charMaterial, charMaterialFor, kitFxMaterial, screenCharK, setCharacterFill, setCharacterHemiFill, setKitGlow,
   type PoseInput,
 } from './characters';
 import type { StyledKit } from './kitDesigns';
@@ -1685,9 +1685,33 @@ export class MatchView {
     }
   }
 
+  /**
+   * The match is over: free what this view made for it (the rings, labels, markers, aim arrows, their textures), or
+   * every match left them behind on the GPU. The footballers' and the ball's voxel geometry and the shared character
+   * materials stay: they are cached for the next match and the menus.
+   */
   dispose(): void {
     this.marks?.dispose();
     this.marks = null;
+    const shared = (m: THREE.Material) => m === charMaterial || m === kitFxMaterial;
+    const keep = new Set<object>();
+    for (const f of [...this.players, this.referee]) f.group.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g) keep.add(g); });
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      const mats: THREE.Material[] = !m.material ? [] : Array.isArray(m.material) ? m.material : [m.material];
+      if (m.geometry && !keep.has(m.geometry) && !mats.some(shared)) {
+        keep.add(m.geometry);
+        m.geometry.dispose();
+      }
+      for (const mat of mats) {
+        if (shared(mat) || keep.has(mat)) continue;
+        keep.add(mat);
+        for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
+        mat.dispose();
+      }
+    });
+    // (Their own see-through and tint copies of the character material.)
+    for (const f of [...this.players, this.referee]) f.dispose();
     this.group.removeFromParent();
   }
 }

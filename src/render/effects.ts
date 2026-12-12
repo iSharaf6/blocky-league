@@ -104,6 +104,16 @@ export class Effects {
     this.mesh.add(this.lit.mesh, this.glow.mesh);
   }
 
+  /** Free both pools' geometry and materials (the match is over). */
+  dispose(): void {
+    this.mesh.removeFromParent();
+    for (const p of [this.lit, this.glow]) {
+      p.mesh.geometry.dispose();
+      (p.mesh.material as THREE.Material).dispose();
+      p.mesh.dispose();
+    }
+  }
+
   /** Live particles in each pool (lit grass flecks, unlit confetti / sparks / splashes). */
   get live(): { lit: number; unlit: number } {
     return { lit: this.lit.capacity - this.lit.free.length, unlit: this.glow.capacity - this.glow.free.length };
