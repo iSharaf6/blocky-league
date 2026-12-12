@@ -41,6 +41,8 @@ import { cupFinishText, cupSeasonRow, cupTabHtml, cupTrophyScreen } from './cup'
 import { openMarket } from './market';
 import { DIFFICULTIES, HALF_OPTIONS, shirtArt } from './menus';
 import { playEvents } from './glory';
+import { settleAwards } from '../meta/awards';
+import { awardsPaneHtml, leadersHtml, playAwardsCard } from './awards';
 import { revealInPane } from './panes';
 import { pixelIcon } from './pixelIcons';
 import { roadIntro } from './roadIntro';
@@ -372,7 +374,8 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
     const comps = !!(season.continental || season.world);
     const body =
       tab === 'table'
-        ? tableHtml(table, info, season.division)
+        ? // The league, then the race for its season awards (ui/awards.ts): every club's scorers, assists, clean sheets.
+          `${tableHtml(table, info, season.division)}${leadersHtml(st)}`
         : tab === 'cup'
           ? `${cupTabHtml(st)}${compsHtml(st)}`
           : tab === 'club'
@@ -791,8 +794,9 @@ function playCompTie(app: AppContext, st: CareerState, nm: NextMatch): void {
   });
 }
 
-/** The summary's right pane: the season's STORY (the recap) or the final TABLE. Remembered for the session. */
-const sumMemo = { tab: 'story' as 'story' | 'table' };
+/** The summary's right pane: the season's STORY (the recap), its AWARDS or the final TABLE. Remembered for the session. */
+type SumTab = 'story' | 'awards' | 'table';
+const sumMemo = { tab: 'story' as SumTab };
 
 /**
  * The season's end on one screen: the verdict and the prize money left (with the cup runs), the season's STORY or the
@@ -805,6 +809,9 @@ let happySeason = -1;
 function seasonSummary(app: AppContext, st: CareerState): void {
   const sum = st.summary!;
   const season = st.season!;
+  // The season's awards, if the last match left them still to decide (meta/awards.ts): decided once, saved.
+  if (settleAwards(st)) app.persist();
+  const hasAwards = !!sum.awards?.length;
   const scr = mountMeta(app, 'mc-summary-screen shell');
   const info = new Map(leagueClubs(st).map((c) => [c.id, c]));
   const table = leagueTable(st);
@@ -842,12 +849,14 @@ function seasonSummary(app: AppContext, st: CareerState): void {
     runLine('BLOCKY CUP', sum.cup, cupFinishText, cup?.earned ?? 0) +
     runLine('CONTINENTAL', sum.continental, compFinishText, season.continental?.earned ?? 0) +
     runLine('WORLD CLUB CUP', sum.world, compFinishText, season.world?.earned ?? 0);
-  let tab = sumMemo.tab;
+  let tab: SumTab = sumMemo.tab === 'awards' && !hasAwards ? 'story' : sumMemo.tab;
   const draw = () => {
     const pane =
       tab === 'story'
         ? recapHtml(st)
-        : `${tableHtml(table, info, season.division)}${past ? `<div class="mc-histrow">${past}</div>` : ''}`;
+        : tab === 'awards'
+          ? awardsPaneHtml(sum)
+          : `${tableHtml(table, info, season.division)}${past ? `<div class="mc-histrow">${past}</div>` : ''}`;
     scr.render(
       `${topBar('MENU', `SEASON ${sum.season}`, 'FINAL WHISTLE', app.save.coins)}
       <div class="mc-body cr-body cr-sum ${cls === 'champ' || cls === 'up' ? 'cr-party' : ''}">
@@ -863,6 +872,7 @@ function seasonSummary(app: AppContext, st: CareerState): void {
         <section class="pane cr-side">
           <div class="cr-tabs"><div class="seg">
             <button class="${tab === 'story' ? 'on' : ''}" data-a="stab" data-v="story" aria-pressed="${tab === 'story'}">THE STORY</button>
+            ${hasAwards ? `<button class="${tab === 'awards' ? 'on' : ''}" data-a="stab" data-v="awards" aria-pressed="${tab === 'awards'}">AWARDS</button>` : ''}
             <button class="${tab === 'table' ? 'on' : ''}" data-a="stab" data-v="table" aria-pressed="${tab === 'table'}">FINAL TABLE</button>
           </div></div>
           <div class="pane-scroll cr-scroll" data-scroll-key="cr-sum-${tab}">${pane}</div>
@@ -875,7 +885,7 @@ function seasonSummary(app: AppContext, st: CareerState): void {
       {
         back: () => toMenu(app),
         stab: (el) => {
-          tab = el.dataset.v === 'table' ? 'table' : 'story';
+          tab = el.dataset.v === 'table' ? 'table' : el.dataset.v === 'awards' && hasAwards ? 'awards' : 'story';
           sumMemo.tab = tab;
           draw();
           if (tab === 'table') revealInPane(scr.panel.querySelector('.cr-scroll tr.you'), 'center');
@@ -919,8 +929,13 @@ function seasonSummary(app: AppContext, st: CareerState): void {
       ads.happyTime();
     }
   }
-  // The board's verdict pays here, and the season's last moments show (a title's legacy level, the treble).
-  showMoments(app, scr.root, st, () => draw());
+  // The board's verdict pays here, and the season's last moments show (a title's legacy level, the treble). Then the
+  // season's awards, once (ui/awards.ts): one card, a tap and it is gone; the AWARDS tab keeps them.
+  const awards = () => {
+    draw();
+    playAwardsCard(scr.root, sum, () => app.persist());
+  };
+  if (!showMoments(app, scr.root, st, awards)) awards();
 }
 
 // Dev builds only: console hooks to jump a career forward (ui/devRoad.ts: __road.play(3), __road.seasonEnd(), __road.elite()).

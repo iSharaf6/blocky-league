@@ -49,6 +49,8 @@ import { addTimeline, afterAnyMatch, defaultEvents, readEvents, rollEvents, roll
 import { INJURED_DIP, matchXp, openAll, seasonStart, seasonTurn, weekTick } from './week';
 import { sep } from '../ui/text';
 import { archiveCareerHonours, type MasteryState } from './mastery';
+// Season awards (runtime cycle: awards.ts reads the rivals' squads from here inside functions only).
+import { readAwards, readHonours, readPlayerAwards, settleAwards, type AwardPlayer, type HonourLine, type SeasonAward } from './awards';
 
 export const CAREER_VERSION = 1 as const;
 export const TOP_DIVISION = 1;
@@ -192,6 +194,15 @@ export interface SeasonSummary {
   legacy?: number;
   /** League, Blocky Cup and Continental Cup in one season. */
   treble?: boolean;
+  /**
+   * The season's individual awards are still to be decided (meta/awards.ts settleAwards: once the last match's numbers
+   * are in). Set only by a season closed by this build, so a summary saved before the awards never gets any.
+   */
+  awardsDue?: boolean;
+  /** The season's individual awards (meta/awards.ts); absent on a season closed before them. */
+  awards?: SeasonAward[];
+  /** The awards card has been shown (once per season). */
+  awardsSeen?: boolean;
 }
 
 export interface HistoryEntry {
@@ -204,6 +215,8 @@ export interface HistoryEntry {
   /** CONTINENTAL CUP / WORLD CLUB CUP runs (3 winners); absent when the club wasn't in them. */
   continental?: number;
   world?: number;
+  /** Season awards your players won that season (meta/awards.ts); absent when none (or before them). */
+  awards?: HonourLine[];
 }
 
 export interface CareerState {
@@ -876,6 +889,8 @@ export function afterMatch(state: CareerState, facts: MatchFacts): void {
   // What the match taught them (meta/week.ts): XP for those who played, and an academy graduate's big day.
   matchXp(state, facts, new Set(state.club.squad.slice(0, 11).map((p) => p.id)));
   if (!state.summary) checkBoard(state);
+  // The season's last match: its numbers are in, so the season's awards can be decided (meta/awards.ts).
+  else settleAwards(state);
 }
 
 /** Forfeit scoreline (home, away) when the player walks off: a 3-0 defeat. */
@@ -1024,6 +1039,9 @@ export function finishSeason(state: CareerState, wallet: Wallet): SeasonSummary 
     if (comp.kind === 'world') summary.world = entry.world = f;
     else summary.continental = entry.continental = f;
   }
+  // The season's individual awards (meta/awards.ts) are decided once the last match's numbers are in (afterMatch, the
+  // summary screen or the next season's start, whichever comes first): no coins, no legacy.
+  summary.awardsDue = true;
   state.summary = summary;
   state.history = [...state.history, entry].slice(-30);
   clearMarket(state, wallet);
@@ -1056,6 +1074,8 @@ function seasonLegacy(state: CareerState, s: SeasonSummary): void {
 export function startNextSeason(state: CareerState): SeasonState | null {
   const s = state.summary;
   if (!s) return null;
+  // (Awards still due are decided before a year passes: the ages and lines they read are this season's.)
+  settleAwards(state);
   const club = state.club;
   const minimumKeepers = playedSeason(state) ? 2 : 1;
   if (club) {
@@ -1529,6 +1549,9 @@ function readPlayer(v: unknown): PlayerDef | null {
   if (tot) lp.tot = tot;
   const ssn = readSeasonLine(v.ssn);
   if (ssn) lp.ssn = ssn;
+  // His season awards (meta/awards.ts): only a winner has them.
+  const aw = readPlayerAwards(v.aw);
+  if (aw) (p as AwardPlayer).aw = aw;
   // The long game (growth.ts): potential, XP, focus, traits, a mentor, the chart, morale, an injury.
   readGrow(v, p);
   return p;
@@ -1704,6 +1727,10 @@ function readSummary(v: unknown): SeasonSummary | null {
   if (Array.isArray(v.retiring)) s.retiring = readFarewells(v.retiring);
   if (isNum(v.legacy)) s.legacy = int(v.legacy, 0, 1e7, 0);
   if (v.treble === true) s.treble = true;
+  const awards = readAwards(v.awards);
+  if (awards) s.awards = awards;
+  if (v.awardsDue === true) s.awardsDue = true;
+  if (v.awardsSeen === true) s.awardsSeen = true;
   return s;
 }
 
@@ -1722,6 +1749,8 @@ function readHistory(v: unknown): HistoryEntry[] {
       if (isNum(h.cup)) e.cup = int(h.cup, 0, 3, 0);
       if (isNum(h.continental)) e.continental = int(h.continental, 0, 3, 0);
       if (isNum(h.world)) e.world = int(h.world, 0, 3, 0);
+      const awards = readHonours(h.awards);
+      if (awards) e.awards = awards;
       return e;
     })
     .slice(-30);

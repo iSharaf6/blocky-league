@@ -20,6 +20,7 @@ import { faceHtml } from './preview';
 import { pixelIcon } from './pixelIcons';
 import { plainName } from '../core/displayName';
 import { revealInPane } from './panes';
+import { awardTagsHtml } from './awards';
 import './squadStats.css';
 
 export type StatsScope = 'season' | 'career';
@@ -66,8 +67,8 @@ function rowHtml(st: CareerState, p: PlayerDef, ui: StatsUi): string {
     </button>`;
 }
 
-/** One block of the detail: a label column and the two numbers (this season, his career). */
-function block(rows: [string, string, string][]): string {
+/** One block of the detail: a label column and the two numbers (this season, his career); `extra` goes under them. */
+function block(rows: [string, string, string][], extra = ''): string {
   // (A label may have a short form: "CLEAN SHEETS|CLEAN" shows the short one on a narrow phone.)
   const label = (k: string) => {
     const [long, short] = k.split('|');
@@ -75,7 +76,7 @@ function block(rows: [string, string, string][]): string {
   };
   return `<div class="ss-tbl"><div class="ss-th"><span></span><span>SEASON</span><span>TOTAL</span></div>${rows
     .map(([k, a, b]) => `<div class="ss-tr"><span>${label(k)}</span><b>${a}</b><b>${b}</b></div>`)
-    .join('')}</div>`;
+    .join('')}${extra}</div>`;
 }
 
 function detailHtml(st: CareerState, club: ClubState, p: PlayerDef): string {
@@ -97,13 +98,16 @@ function detailHtml(st: CareerState, club: ClubState, p: PlayerDef): string {
   const ovr = overall(p);
   const pot = ceilOf(p);
   const idx = club.squad.indexOf(p);
+  // His season awards (ui/awards.ts), under the shorter block: a keeper's left, everyone else's right.
+  const aw = awardTagsHtml(p);
+  const keeper = p.role === 'GK';
   return `<div class="ss-id">
       <span class="ss-face">${faceHtml(p, club.kit, 'md')}</span>
       <div class="ss-who"><b>${escHtml(plainName(p.name))}</b><span><span class="mc-role r-${p.role}">${p.role}</span><em>AGE ${playerAge(p)}</em><em>${idx < 0 ? '' : idx < 11 ? 'STARTER' : 'BENCH'}</em></span></div>
       <div class="ss-ovr"><small>OVR</small><b>${ovr}</b>${pot > ovr ? `<i>POT ${pot}</i>` : ''}</div>
     </div>
     ${keyBarsHtml(p)}
-    <div class="ss-grid">${block(left)}${block(right)}</div>`;
+    <div class="ss-grid">${block(left, keeper ? aw : '')}${block(right, keeper ? '' : aw)}</div>`;
 }
 
 /** The whole tab: the leaders and the list on the left, the picked player on the right. */

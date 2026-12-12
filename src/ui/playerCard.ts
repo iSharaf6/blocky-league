@@ -17,6 +17,8 @@ import { ratingText, seasonLine, type StatLine } from '../meta/stats';
 import { overall, type Kit, type PlayerDef } from '../sim/types';
 import { faceHtml } from './preview';
 import { plainName } from '../core/displayName';
+// His season awards (ui/awards.ts): the newest on the THIS SEASON caption, "GOLDEN BOOT S2 +1".
+import { trophyTagHtml } from './awards';
 import './playerCard.css';
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -99,7 +101,7 @@ export function playerCardHtml(st: CareerState, p: PlayerDef, kit: Kit, o: CardO
         <div class="pc-ovr"><small>OVR</small><b>${ovr}</b>${pot > ovr ? `<i>POT ${pot}</i>` : ''}</div>
       </header>
       ${keyBarsHtml(p)}
-      <p class="pc-cap">THIS SEASON</p>
+      <p class="pc-cap">THIS SEASON${trophyTagHtml(p)}</p>
       ${numsHtml(p, line)}
       ${o.slim ? '' : o.offer ? offerHtml(p, o.offer) : ''}
       ${o.slim ? '' : factsHtml(p, { value: !o.offer })}

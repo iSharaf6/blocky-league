@@ -90,6 +90,10 @@
   color: var(--ink-2);
 }
 
+/* His newest season award (ui/awards.ts) at the caption's far end: the card grows no taller. */
+.pc-cap:has(.aw-tag) { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.pc-cap .aw-tag { margin: -2px 0 -1px; }
+
 .pc-cells {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

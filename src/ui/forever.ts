@@ -18,6 +18,7 @@ import type { MatchStat } from '../meta/stats';
 import { seasonHeadlines } from '../meta/events';
 import { partnerships, squadMorale, teamMood } from '../meta/morale';
 import { headlinesHtml, soonHtml, storyHtml } from './glory';
+import { honoursSectionHtml } from './awards';
 import { playerAge, playerPotential, wageOf } from '../meta/market';
 import { keyStatsLine } from './playerCard';
 import { takeMoment, type StoryMoment } from '../meta/story';
@@ -168,7 +169,8 @@ function hallSection(st: CareerState, confirm: boolean): string {
  */
 export function clubTabHtml(st: CareerState, confirmLegend = false, storyAll = false): string {
   if (!st.club) return '';
-  return `<div class="fv-club">${soonHtml(st)}${storyHtml(st, storyAll)}${boardSection(st)}${academySection(st)}${moodSection(st)}${legacySection(st)}${rivalSection(st)}${recordsSection(st)}${hallSection(st, confirmLegend)}</div>`;
+  // (PLAYER AWARDS, ui/awards.ts: the season awards your players have won here; nothing until the first.)
+  return `<div class="fv-club">${soonHtml(st)}${storyHtml(st, storyAll)}${boardSection(st)}${academySection(st)}${moodSection(st)}${legacySection(st)}${rivalSection(st)}${recordsSection(st)}${honoursSectionHtml(st)}${hallSection(st, confirmLegend)}</div>`;
 }
 
 // ------------------------------------------------------------------ the CUPS tab: Continental and World Club Cups

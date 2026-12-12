@@ -1,0 +1,208 @@
+/*
+ * SEASON AWARDS (ui/awards.ts): the AWARDS RACE under the hub's table, the awards card and tab of the summary, the
+ * club's PLAYER AWARDS and a player's trophy line. The house blocks: ink borders, cream and white, Lilita on the words,
+ * the pixel face on the numbers; yours in the league table's yellow.
+ */
+
+/* ----- the AWARDS RACE (the hub's TABLE pane, under the table) ----- */
+
+.aw-race { display: grid; gap: 5px; margin-top: 10px; }
+
+/* The table's pinned header would ride over its last rows on the way down to the race: with the race under it, the
+   header scrolls with the table (eight rows: it is never far away). */
+.cr-scroll:has(.aw-race) .mc-table th { position: static; }
+
+/* (Raised past the panel's own h3 rule, as forever.css .fv-h is.) */
+.panel.mc .aw-rh,
+.aw-rh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 5px 8px 4px;
+  font: 400 14px/1 var(--round);
+  letter-spacing: 1px;
+  color: var(--yellow);
+  background: var(--ink);
+}
+
+.aw-note {
+  margin: 0;
+  font: 400 max(10px, var(--fs-floor, 0px))/1.25 var(--round);
+  letter-spacing: 0.3px;
+  color: var(--ink-2);
+}
+
+.aw-boards { display: grid; gap: 6px; }
+
+.aw-board { display: grid; gap: 2px; min-width: 0; }
+
+.panel.mc .aw-bh,
+.aw-bh {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  min-height: 22px;
+  font: 400 12px/1 var(--round);
+  letter-spacing: 1px;
+  color: var(--blue-d);
+}
+
+.aw-bh > span { flex: 1 1 auto; min-width: 0; }
+
+.aw-lr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px 7px 1px;
+  border: 2px solid var(--ink);
+  background: #fff;
+  font: 400 13px/1.1 var(--round);
+  color: var(--ink);
+}
+
+.aw-lr.mine { background: var(--yellow); }
+.aw-lr.below { margin-top: 3px; border-style: dashed; }
+
+.aw-rk { flex: none; min-width: 18px; font: 700 12px var(--px); text-align: center; }
+
+.aw-nm {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aw-nm small { margin-left: 6px; font: 400 max(10px, var(--fs-floor, 0px)) var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
+.aw-lr.mine .aw-nm small { color: var(--ink); }
+.aw-n { flex: none; min-width: 22px; font: 700 13px var(--px); text-align: right; }
+
+.aw-none { margin: 0; padding: 5px 8px; font: 400 12px/1.2 var(--round); color: var(--ink-2); background: var(--cream-2); }
+
+/* ----- one award (the card and the summary's tab) ----- */
+
+.aw-pane { display: grid; gap: 4px; padding-bottom: 4px; }
+
+.aw-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 3px 8px 3px 4px;
+  border: 2px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+}
+
+.aw-row.mine { background: var(--yellow); }
+
+.aw-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: var(--ac, var(--yellow));
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.aw-ic.sm { width: 24px; height: 24px; }
+.aw-row.mine .aw-ic { background: #fff; }
+
+.aw-t { flex: 1 1 auto; display: grid; min-width: 0; }
+.aw-t small { font: 400 max(10px, var(--fs-floor, 0px))/1.1 var(--round); letter-spacing: 0.8px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-row.mine .aw-t small { color: var(--ink); }
+.aw-t b { font: 400 15px/1.1 var(--round); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.aw-club {
+  flex: none;
+  padding: 2px 5px 1px;
+  font: 400 max(10px, var(--fs-floor, 0px))/1.1 var(--round);
+  letter-spacing: 0.5px;
+  color: #fff;
+  background: var(--ink);
+}
+
+.aw-stat { flex: none; font: 700 12px/1 var(--px); white-space: nowrap; }
+
+/* ----- the awards card (over the summary, once a season) ----- */
+
+.aw-card {
+  width: min(440px, 100%);
+  max-height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: stretch;
+  gap: 7px;
+  padding: 10px 12px 12px;
+  border: 4px solid var(--ink);
+  background: var(--cream);
+  box-shadow: 0 8px 0 var(--ink);
+  animation: fv-card 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.aw-ct {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 400 22px/1 var(--round);
+  letter-spacing: 1px;
+  color: var(--ink);
+}
+
+.aw-ct .picon { padding: 3px; background: var(--yellow); box-shadow: inset 0 0 0 2px var(--ink); }
+
+.aw-list { display: grid; align-content: start; gap: 4px; min-height: 0; overflow: hidden; }
+.aw-card .aw-row { animation: aw-in 0.3s calc(0.25s + var(--i, 0) * 0.12s) ease-out both; }
+@keyframes aw-in { from { opacity: 0; transform: translateX(-14px); } }
+
+.panel .aw-go, .aw-go { justify-self: center; min-width: 160px; min-height: 42px; }
+
+@container app (max-height: 400px) {
+  .aw-card { gap: 5px; padding: 8px 10px 10px; }
+  .aw-ct { font-size: 19px; }
+  .aw-card .aw-row { min-height: 34px; padding-top: 2px; padding-bottom: 2px; }
+  .aw-card .aw-ic { width: 26px; height: 26px; }
+  .aw-card .aw-t b { font-size: 14px; }
+  .panel .aw-go, .aw-go { min-height: 38px; }
+}
+
+@container app (min-height: 561px) {
+  .aw-lr { min-height: 32px; font-size: 15px; }
+  .aw-row { min-height: 46px; }
+  .aw-t b { font-size: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aw-card, .aw-card .aw-row { animation: none; }
+}
+
+/* ----- a player's trophy line ----- */
+
+.aw-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 4px 0;
+  font: 400 max(10px, var(--fs-floor, 0px))/1.2 var(--px);
+  letter-spacing: 0.5px;
+  color: var(--ink);
+  background: var(--yellow);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aw-tag i { font-style: normal; color: var(--ink-2); }
+
+/* The STATS tab's record book: his awards under the shorter block. */
+.ss-aw { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 3px; min-width: 0; }
+.ss-awh { font: 400 max(10px, var(--fs-floor, 0px))/1.2 var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
+.ss-aw .aw-tag { max-width: 100%; }
+.aw-hon .fv-t { font-size: 13px; }

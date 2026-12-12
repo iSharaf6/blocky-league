@@ -7,11 +7,17 @@
  * The long game: `__road.unlock()` opens every feature, `__road.injure()` injures a starter (with his card),
  * `__road.scout('south')` hires a scout and brings his report in, `__road.sad()` makes a good bench player want a
  * game, `__road.board(20)` sets the board's confidence, `__road.sim()` sims the next match if it can be.
+ * Season awards: `__road.found()` founds a club at once, `__road.statsPlay(5)` plays five matches with full record book
+ * numbers (the LEADERS fill), `__road.statsSeason()` plays the rest of the season to the summary and its awards.
  */
 import type { AppContext } from '../app';
+import { Rng, hashString } from '../core/rng';
 import {
-  TOP_DIVISION, YOU, compsDue, cupDue, newSeason, resolveCompTie, resolveCupTie, resolveMatchday, userFixture, type CareerState,
+  BOTTOM_DIVISION, TOP_DIVISION, YOU, afterMatch, compsDue, createClub, cupDue, newSeason, nextMatch, resolveCompTie, resolveCupTie, resolveMatchday,
+  userFixture, type CareerState,
 } from '../meta/career';
+import { KIT_COLORS } from '../meta/data';
+import { simStats } from '../meta/stats';
 import { academyIntake, type LifePlayer } from '../meta/life';
 import { injuryCard } from '../meta/events';
 import { GEM_PRICES } from '../meta/gems';
@@ -40,7 +46,65 @@ function playOne(s: CareerState, my: number, their: number): boolean {
   return resolveMatchday(s, app().save, season.matchday, home ? my : their, home ? their : my);
 }
 
+/**
+ * Whatever is next, with a seeded score near `my`:`their`, and the record book written as a simulated match writes it
+ * (goals, assists, ratings, a keeper's clean sheets: meta/stats.ts simStats), so the leaders and awards have numbers.
+ */
+function playWithStats(s: CareerState, my: number, their: number): boolean {
+  const nm = nextMatch(s);
+  const season = s.season;
+  const club = s.club;
+  if (!nm || !season || !club) return false;
+  const rng = new Rng(hashString(`dev|${season.seed}|${nm.md}|${nm.label}`));
+  const m = Math.max(0, my + rng.int(3) - 1);
+  const t = Math.max(0, their + rng.int(2) - (their > 0 ? 1 : 0));
+  if (!playOne(s, m, t)) return false;
+  const xi = club.squad.slice(0, 11);
+  const w = (role: string) => (role === 'FW' ? 5 : role === 'MF' ? 2 : role === 'DF' ? 0.5 : 0);
+  const total = xi.reduce((sum, p) => sum + w(p.role), 0);
+  const scorers: string[] = [];
+  for (let g = 0; g < m && total > 0; g++) {
+    let roll = rng.next() * total;
+    for (const p of xi) {
+      roll -= w(p.role);
+      if (roll <= 0) {
+        scorers.push(p.id);
+        break;
+      }
+    }
+  }
+  const made = simStats(club.squad, scorers, m, t, rng);
+  afterMatch(s, { played: made.played, scorers, my: m, their: t, vs: nm.rival.name, stats: made.stats });
+  return true;
+}
+
 export const devRoad = {
+  /** A club founded without the create screen (the intro marked seen), season 1 in the bottom division. */
+  found(name = 'Dev Rovers'): void {
+    const a = app();
+    const s = st();
+    if (!s.club) {
+      s.club = createClub({ name, short: 'DEV', kit: { shirt: KIT_COLORS.red, shirt2: KIT_COLORS.white, pattern: 'plain', shorts: KIT_COLORS.white, socks: KIT_COLORS.red, gk: 0 }, formation: '4-4-2' }, s.seed);
+      newSeason(s, BOTTOM_DIVISION, 1);
+    }
+    a.save.settings.roadIntroSeen = true;
+    a.persist();
+    openCareer(a);
+  },
+  /** The next `n` matches with full record book numbers (the LEADERS fill, the awards have something to read). */
+  statsPlay(n = 1, my = 2, their = 1): void {
+    const s = st();
+    for (let i = 0; i < n; i++) if (!playWithStats(s, my, their)) break;
+    app().persist();
+    openCareer(app());
+  },
+  /** Play the rest of the season with full numbers, to the summary and its awards. */
+  statsSeason(my = 2, their = 1): void {
+    const s = st();
+    for (let i = 0; i < 40 && !s.summary; i++) if (!playWithStats(s, my, their)) break;
+    app().persist();
+    openCareer(app());
+  },
   play(n = 1, my = 2, their = 0): void {
     const s = st();
     for (let i = 0; i < n; i++) if (!playOne(s, my, their)) break;
