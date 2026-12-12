@@ -16,6 +16,7 @@
     "build:itch": "tsc --noEmit && node scripts/release.mjs itch",
     "build:ios": "tsc --noEmit && node scripts/release.mjs ios",
     "build:all": "tsc --noEmit && node scripts/release.mjs web crazygames poki itch",
+    "build:preview": "NODE_ENV=development vite build --config vite.preview.config.ts && cp dist-preview/preview.html dist-preview/index.html",
     "submission": "node scripts/submission.mjs",
     "ios": "npm run build:ios && npx cap sync ios",
     "economy:model": "node scripts/economy-run.mjs",
