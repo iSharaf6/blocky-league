@@ -1010,7 +1010,8 @@ export class Stadium {
     const fz = -(STAND_Z - 0.9);
     const gy = dome ? domeFront + 0.1 : roofY;
     for (let x = -42; x <= 42.01; x += 12) {
-      gantry.box(x, gy + 0.55, fz - 0.1, 2.2, 0.9, 0.7, 0x3a3f48);
+      // (Its back 2 cm inside the Mega Dome's ring beam, not on the beam's own face.)
+      gantry.box(x, gy + 0.55, fz - 0.09, 2.2, 0.9, 0.68, 0x3a3f48);
       faces.box(x, gy + 0.5, fz + 0.28, 1.9, 0.6, 0.08, 0xfffbe0);
       this.lampHeads.push(new THREE.Vector3(x, gy + 0.5, fz + 0.5));
       // A faint haze only: a strong one lifts the whole top strip out of the dark.
@@ -1036,7 +1037,8 @@ export class Stadium {
       this.standBox(b, side, 0, dc, (bottom + top) / 2, span * 2 + 1, w + 0.02, top - bottom, CANOPY_EDGE, i % 2 ? CANOPY_GLASS : CANOPY_TOP);
       for (let a = -span; a <= span + 0.01; a += 7) this.standBox(b, side, a, dc, top + 0.15, 0.35, w, 0.3, CANOPY_RIB);
     }
-    this.standBox(b, side, 0, -0.75, top + 0.3, span * 2 + 1.2, 0.6, 0.6, STEEL);
+    // (The ring beam reaches 2 cm down into the last terrace: its underside is clear of the ribs' on the same plane.)
+    this.standBox(b, side, 0, -0.75, top + 0.29, span * 2 + 1.2, 0.6, 0.62, STEEL);
     return top;
   }
 
@@ -1047,24 +1049,26 @@ export class Stadium {
    * along the top.
    */
   private facade(b: BoxBuilder, g: BoxBuilder, axis: 'x' | 'z', at: number, out: number, a0: number, a1: number, h: number, col: number, y0 = 0): void {
-    const put = (bb: BoxBuilder, a: number, y: number, len: number, hh: number, prot: number, c: number, top?: number) => {
-      const n = at + out * prot / 2;
-      if (axis === 'z') bb.box(a, y, n, len, hh, prot, c, { top, skipBottom: y - hh / 2 <= 0.01 });
-      else bb.box(n, y, a, prot, hh, len, c, { top, skipBottom: y - hh / 2 <= 0.01 });
+    // Each kind of piece reaches its own depth into the wall (`sink`, 2 cm apart), so no two backs share a plane, and
+    // the fins stop 2 cm under the wall's top: no z-fighting faces on the bowl's outside (the Mega Dome's corners).
+    const put = (bb: BoxBuilder, a: number, y: number, len: number, hh: number, prot: number, c: number, sink: number, top?: number) => {
+      const n = at + out * (prot - sink) / 2;
+      if (axis === 'z') bb.box(a, y, n, len, hh, prot + sink, c, { top, skipBottom: y - hh / 2 <= 0.01 });
+      else bb.box(n, y, a, prot + sink, hh, len, c, { top, skipBottom: y - hh / 2 <= 0.01 });
     };
     const L = a1 - a0;
     const n = Math.max(1, Math.round(L / 4.2));
     const step = L / n;
-    if (y0 === 0) put(b, (a0 + a1) / 2, 0.65, L, 1.3, 0.3, FACADE_PLINTH, shade(FACADE_PLINTH, 1.12));
-    put(b, (a0 + a1) / 2, h - 1.3, L, 1.2, 0.4, shade(col, 0.85), col);
-    for (let k = 0; k <= n; k++) put(b, a0 + k * step, (y0 + h) / 2, 0.7, h - y0, 0.55, FACADE_RIB, 0xf2f0e8);
+    if (y0 === 0) put(b, (a0 + a1) / 2, 0.65, L, 1.3, 0.3, FACADE_PLINTH, 0.02, shade(FACADE_PLINTH, 1.12));
+    put(b, (a0 + a1) / 2, h - 1.3, L, 1.2, 0.4, shade(col, 0.85), 0.04, col);
+    for (let k = 0; k <= n; k++) put(b, a0 + k * step, (y0 + h - 0.02) / 2, 0.7, h - y0 - 0.02, 0.55, FACADE_RIB, 0.06, 0xf2f0e8);
     for (let k = 0; k < n; k++) {
       const c = a0 + (k + 0.5) * step;
       const bw = step - 0.9;
-      if (y0 === 0 && k % 4 === 1) put(b, c, 1.25, bw - 0.8, 2.5, 0.36, shade(col, 0.5), shade(col, 0.7));
+      if (y0 === 0 && k % 4 === 1) put(b, c, 1.25, bw - 0.8, 2.5, 0.36, shade(col, 0.5), 0.08, shade(col, 0.7));
       for (let yb = y0 + 3; yb + 1.7 < h - 2.2; yb += 4.6) {
-        put(g, c, yb + 0.85, bw, 1.7, 0.14, 0xffffff);
-        put(b, c, yb - 0.1, bw + 0.2, 0.2, 0.3, 0xf0eee6);
+        put(g, c, yb + 0.85, bw, 1.7, 0.14, 0xffffff, 0.12);
+        put(b, c, yb - 0.1, bw + 0.2, 0.2, 0.3, 0xf0eee6, 0.10);
       }
     }
   }
@@ -1118,7 +1122,8 @@ export class Stadium {
           const bottom = endRoof - 0.175;
           b.box(sx * (x0 + x1) / 2, (top + bottom) / 2, sz * (z0 + z1) / 2, x1 - x0, top - bottom, z1 - z0, CANOPY_EDGE, { top: i % 2 ? CANOPY_GLASS : CANOPY_TOP });
         }
-        for (let a = cx0 + 3; a < cx1; a += 7) b.box(sx * a, endRoof + 0.33, sz * (cz0 + cz1) / 2, 0.35, 0.3, cz1 - cz0, CANOPY_RIB);
+        // (2 cm short of the canopy's ends: no rib end on the plane of its edge.)
+        for (let a = cx0 + 3; a < cx1; a += 7) b.box(sx * a, endRoof + 0.33, sz * (cz0 + cz1) / 2, 0.35, 0.3, cz1 - cz0 - 0.04, CANOPY_RIB);
       }
     }
     // The ring closed over the low near stand: a chunky stepped arch springing from the near corner towers

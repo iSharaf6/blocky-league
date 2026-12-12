@@ -15,8 +15,87 @@ const CAMERA_GRIP = 0x393f4f;
 const GLASS = 0x689eb6;
 const MEDIA_BIBS = [0x32a0ea, 0xef8b39, 0x337db8, 0xc97835] as const;
 
+/** Faces of different colours closer than this to one plane (facing the same way, overlapping) are pulled apart. */
+const FACE_GAP = 0.01;
+
+interface CrewBox { lo: number[]; hi: number[]; color: number }
+/** An axis-aligned face: its axis, which way it faces, its plane and its rectangle on the other two axes. */
+interface Face { ax: number; sgn: number; d: number; lo: number[]; hi: number[] }
+
+/** One operator's boxes, kept as numbers until no two faces of different colours share a plane (see separate). */
+class CrewBoxes {
+  readonly list: CrewBox[] = [];
+  box(cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, color: number): this {
+    this.list.push({ lo: [cx - sx / 2, cy - sy / 2, cz - sz / 2], hi: [cx + sx / 2, cy + sy / 2, cz + sz / 2], color });
+    return this;
+  }
+
+  build(): THREE.BufferGeometry {
+    const b = new BoxBuilder();
+    for (const q of this.list) {
+      b.box((q.lo[0] + q.hi[0]) / 2, (q.lo[1] + q.hi[1]) / 2, (q.lo[2] + q.hi[2]) / 2, q.hi[0] - q.lo[0], q.hi[1] - q.lo[1], q.hi[2] - q.lo[2], q.color);
+    }
+    return b.build();
+  }
+}
+
+const OTHER_AXES = [[1, 2], [0, 2], [0, 1]];
+
+function boxFace(q: CrewBox, ax: number, sgn: number): Face {
+  const o = OTHER_AXES[ax];
+  return { ax, sgn, d: sgn > 0 ? q.hi[ax] : q.lo[ax], lo: o.map((k) => q.lo[k]), hi: o.map((k) => q.hi[k]) };
+}
+
+/** The faces of a voxel geometry (four vertices a quad, as meshVoxels lays them out). */
+function voxelFaces(g: THREE.BufferGeometry): Face[] {
+  const P = g.getAttribute('position').array;
+  const N = g.getAttribute('normal').array;
+  const out: Face[] = [];
+  for (let i = 0; i + 11 < P.length; i += 12) {
+    const ax = Math.abs(N[i]) > 0.5 ? 0 : Math.abs(N[i + 1]) > 0.5 ? 1 : 2;
+    const o = OTHER_AXES[ax];
+    const v = [0, 3, 6, 9].map((k) => [P[i + k], P[i + k + 1], P[i + k + 2]]);
+    out.push({ ax, sgn: Math.sign(N[i + ax]), d: v[0][ax], lo: o.map((k) => Math.min(...v.map((p) => p[k]))), hi: o.map((k) => Math.max(...v.map((p) => p[k]))) });
+  }
+  return out;
+}
+
+const overlap = (a: Face, b: Face): boolean =>
+  Math.min(a.hi[0], b.hi[0]) - Math.max(a.lo[0], b.lo[0]) > 1e-5 && Math.min(a.hi[1], b.hi[1]) - Math.max(a.lo[1], b.lo[1]) > 1e-5;
+
+/**
+ * Pull apart faces of different colours that lie within FACE_GAP of one plane, face the same way and overlap (they
+ * z-fought from the broadcast camera, some 0.1 mm apart): the later box's face (the detail: a pocket on the vest, the
+ * glass on the lens) moves out to stand FACE_GAP proud of the face it met. Faces only ever move out, so a few passes
+ * settle a face moved onto another. The head's voxels stay put.
+ */
+function separate(list: CrewBox[], fixed: Face[]): void {
+  for (let pass = 0; pass < 8; pass++) {
+    let moved = false;
+    for (let j = 0; j < list.length; j++) {
+      const q = list[j];
+      for (let ax = 0; ax < 3; ax++) {
+        for (const sgn of [-1, 1]) {
+          const others = fixed.filter((f) => f.ax === ax && f.sgn === sgn);
+          for (let i = 0; i < j; i++) if (list[i].color !== q.color) others.push(boxFace(list[i], ax, sgn));
+          for (const f of others) {
+            const me = boxFace(q, ax, sgn);
+            const gap = sgn * (me.d - f.d);
+            if (Math.abs(gap) >= FACE_GAP - 1e-6 || !overlap(me, f)) continue;
+            const d = f.d + sgn * FACE_GAP;
+            if (sgn > 0) q.hi[ax] = d;
+            else q.lo[ax] = d;
+            moved = true;
+          }
+        }
+      }
+    }
+    if (!moved) return;
+  }
+}
+
 /** A right-handed camera operator in player coordinates (front +x). Flip the gear on alternate stations. */
-function operator(boxes: BoxBuilder, skin: number, bib: number, video: boolean, hand: number): THREE.Vector3 {
+function operator(boxes: CrewBoxes, skin: number, bib: number, video: boolean, hand: number): THREE.Vector3 {
   const hips = video ? 0.43 : 0.35;
   const chest = video ? 0.75 : 0.59;
   const lean = video ? 0 : 0.09;
@@ -89,6 +168,16 @@ function operator(boxes: BoxBuilder, skin: number, bib: number, video: boolean, 
   return new THREE.Vector3(bodyX + (video ? 0.405 : 0.136), flashY, gearZ);
 }
 
+/** One operator in his own coordinates: his boxes (separated from each other and from his head) and his head. */
+export function crewOperator(look: Look, bib: number, video: boolean, hand: number): { boxes: THREE.BufferGeometry; head: THREE.BufferGeometry; flash: THREE.Vector3 } {
+  const head = meshVoxels(headGrid(look), { scale: VU * CHAR_SCALE, pivot: [HEAD_VOXELS / 2 + 2, 0, HEAD_VOXELS / 2 + 2] });
+  head.translate(video ? 0.015 : 0.09, video ? 0.93 : 0.78, 0);
+  const boxes = new CrewBoxes();
+  const flash = operator(boxes, SKIN[look.skin], bib, video, hand);
+  separate(boxes.list, voxelFaces(head));
+  return { boxes: boxes.build(), head, flash };
+}
+
 /** Press positions behind both end lines, batched together so each crew still costs one draw call. */
 export function buildPitchsideCrew(seed: number): { mesh: THREE.Mesh; flashSpots: THREE.Vector3[] } {
   const rng = new Rng(seed ^ 0xca4e7a);
@@ -101,12 +190,9 @@ export function buildPitchsideCrew(seed: number): { mesh: THREE.Mesh; flashSpots
         const z = flank * (GOAL_W / 2 + 2.44 + i * 1.69 + rng.next() * 0.18);
         const look: Look = { skin: rng.int(SKIN.length), hair: rng.int(8), hairColor: rng.int(HAIR.length - 1), beard: rng.int(3), boots: SHOES };
         const video = i === 1 || i === 3;
-        const boxes = new BoxBuilder();
-        const flash = operator(boxes, SKIN[look.skin], MEDIA_BIBS[i], video, flank);
+        const { boxes, head, flash } = crewOperator(look, MEDIA_BIBS[i], video, flank);
         const heading = new THREE.Matrix4().makeRotationY(Math.atan2(z, -end * 17)).setPosition(x, 0, z);
-        const head = meshVoxels(headGrid(look), { scale: VU * CHAR_SCALE, pivot: [HEAD_VOXELS / 2 + 2, 0, HEAD_VOXELS / 2 + 2] });
-        head.translate(video ? 0.015 : 0.09, video ? 0.93 : 0.78, 0);
-        parts.push(boxes.build().applyMatrix4(heading), head.applyMatrix4(heading));
+        parts.push(boxes.applyMatrix4(heading), head.applyMatrix4(heading));
         // Only the still cameras have a flash. It starts at the strobe, facing the pitch.
         if (!video) flashSpots.push(flash.applyMatrix4(heading));
       }
