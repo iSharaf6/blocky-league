@@ -1582,13 +1582,15 @@ export class Menus {
       onContinue();
     };
     // SPACE / ENTER start the second half (never while the quit question is up: there they keep him playing); ESC
-    // closes the question.
+    // closes the question. SPACE does whatever button has focus (KEEP PLAYING leaves it on SECOND HALF): the match's
+    // keys take SPACE from every button (core/input.ts holdsPage), so a focused button never answered it and half time
+    // sat there ("it wont let me pass the ball at halftime"). ENTER on a focused button still presses that button.
     const key = (e: KeyboardEvent) => {
       if (asking) {
         if (e.code === 'Escape') setAsking(false);
         return;
       }
-      if ((e.code === 'Space' || e.code === 'Enter') && !(e.target as HTMLElement | null)?.closest?.('button')) go();
+      if (e.code === 'Space' || (e.code === 'Enter' && !(e.target as HTMLElement | null)?.closest?.('button'))) go();
     };
     this.listenKey(key);
     $(d, '[data-a=go]').addEventListener('click', go);
