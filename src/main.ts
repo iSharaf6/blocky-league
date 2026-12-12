@@ -71,7 +71,19 @@ import { rebuildRecoveryRequest, recoveryContext } from './game/matchRecoveryReq
 import { standardCoinReward, skillGoalCoins, MAX_REWARDED_SKILL_GOALS, matchCoinPayout } from './meta/matchEconomy';
 import { maybeAskForReview } from './platform/review';
 import { comebackDev, comebackUi } from './ui/comeback';
+import {
+  CONTEXT_RESTORE_WAIT_MS, ErrorBudget, ErrorLog, FRAME_ERROR_WINDOW_MS, SaveWatch, installGlobalErrorHandlers, saveBeforeAds, stabilityNotice,
+  stabilityPanel,
+} from './core/stability';
 
+/**
+ * Every error is logged once per kind (core/stability.ts), from the first line on: the uncaught ones here, the frame
+ * loop's own as it skips the system that threw (frame, below).
+ */
+const errorLog = new ErrorLog(undefined, import.meta.env.DEV);
+installGlobalErrorHandlers(window, errorLog);
+/** A bad frame is skipped; too many too close together (frameFault) and the game saves, pauses and says so. */
+const frameBudget = new ErrorBudget();
 /** A brief studio entrance on the standalone site; portals only wait for actual loading. */
 const bootAt = performance.now();
 const SPLASH_MS = 1100;
@@ -120,9 +132,16 @@ let recoveryT = 0;
 
 function clearMatchRecovery(): void { ongoing = null; matchRecovery.clear(); }
 
+/**
+ * When the match's own update last threw (frame): its state may be half a step, so no checkpoint is written over the
+ * last good one for a while after (a reload must not bring the broken step back).
+ */
+let simFaultAt = -Infinity;
+
 function checkpointMatch(force = false): void {
   const o = ongoing;
   if (!o || session !== o.session || o.session.driver) return;
+  if (performance.now() - simFaultAt < FRAME_ERROR_WINDOW_MS) return;
   if (save.record.played !== o.recordPlayed || save.progress.xp !== o.progressXp) { clearMatchRecovery(); return; }
   if (!force && recoveryT < RECOVERY_INTERVAL_S) return;
   recoveryT = 0;
@@ -134,13 +153,38 @@ function checkpointMatch(force = false): void {
   } catch { /* Recovery storage is optional; a quota or unavailable store must never freeze a match. */ }
 }
 
+/** The save as persist last wrote it: a moment of risk (saveBeforeRisk) writes it again only if it changed since. */
+const saveWatch = new SaveWatch(() => JSON.stringify(save));
+
 function persist(): boolean {
   const stored = writeSave(save);
+  saveWatch.written();
   if (ongoing && (save.record.played !== ongoing.recordPlayed || save.progress.xp !== ongoing.progressXp)) clearMatchRecovery();
   // (Game Center, in the app: anything a save moved goes up once the burst settles. A no-op elsewhere.)
   queueGameCenterSync(save);
   return stored;
 }
+
+/**
+ * Before anything that may end the visit (an ad, the page hidden or closing, a lost graphics context, a run of bad
+ * frames, RELOAD): the match in progress is checkpointed (`?quick=1` and the next visit resume it) and the save is
+ * written if anything in it is not on disk yet (an unchanged one is not stamped and pushed to the cloud for nothing).
+ */
+function saveBeforeRisk(): void {
+  try {
+    checkpointMatch(true);
+  } catch (e) {
+    errorLog.report('checkpoint before risk', e);
+  }
+  try {
+    if (saveWatch.changed()) persist();
+  } catch (e) {
+    errorLog.report('save before risk', e);
+  }
+}
+
+// Every ad, an interstitial or a rewarded one, from any screen: the save and the match are on disk before it asks.
+saveBeforeAds(ads, ['midgame', 'rewarded'], saveBeforeRisk, errorLog);
 
 // Store purchases (platform/iap.ts) pay out into the one save and store it before the store is told it arrived.
 // NO ADS switches the interstitials off (rewarded ads stay: they are the player's choice). Both read the live save.
@@ -1788,15 +1832,111 @@ function wakeAudioOnGesture(): void {
   for (const t of types) window.addEventListener(t, wake, { capture: true, passive: true });
 }
 
+// (Hidden or closing: the match and any unsaved change go to disk first, saveBeforeRisk. A blur is only focus.)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { checkpointMatch(true); autoPause(); }
+  if (document.hidden) { saveBeforeRisk(); autoPause(); }
 });
 window.addEventListener('blur', () => { checkpointMatch(true); autoPause(); });
-window.addEventListener('pagehide', () => checkpointMatch(true));
+window.addEventListener('pagehide', () => saveBeforeRisk());
 window.addEventListener('resize', () => {
   world.resize();
   canvasRect = canvas.getBoundingClientRect();
 });
+
+/** Stop play as the player's own pause does (the gameplay stop goes with it, onPause), then put everything on disk. */
+function holdForSafety(): void {
+  const s = session;
+  if (s && !s.paused && !menus.open && s.match.phase !== 'halftime' && s.match.phase !== 'fulltime') {
+    try {
+      s.requestPause();
+    } catch (e) {
+      errorLog.report('pause for safety', e);
+    }
+  }
+  saveBeforeRisk();
+}
+
+/** Which stability panel is up (core/stability.ts stabilityPanel), if any. */
+let panelFor: 'graphics' | 'fault' | null = null;
+function showPanel(kind: 'graphics' | 'fault', title: string, buttons: { label: string; kind: 'go' | 'white'; act: () => void }[]): void {
+  panelFor = kind;
+  // (Said only when it is true: the checkpoint is there to resume.)
+  const kept = !!session && matchRecovery.read(save.record.played, save.progress.xp) !== null;
+  stabilityPanel({ title, line: kept ? 'YOUR MATCH IS SAVED' : 'YOUR PROGRESS IS SAVED', buttons });
+}
+function closePanel(): void {
+  panelFor = null;
+  stabilityPanel(null);
+}
+/** RELOAD: everything on disk, then the page again (an unfinished match resumes from its checkpoint: tryResumeMatch). */
+function reloadGame(): void {
+  saveBeforeRisk();
+  location.reload();
+}
+
+/**
+ * A lost graphics context (a GPU reset, the system taking the memory back, too many pages drawing): three stops drawing
+ * until the browser gives it back. Meanwhile the match pauses through its own pause flow, the match and the save go to
+ * disk, and GRAPHICS RESTARTING says why nothing moves. Restored: three's own listener (it runs first) has made a new
+ * GL state, and every texture, buffer, shadow map and render target uploads again from what the scene still holds on
+ * its next draw (nothing here keeps pixels on the GPU only: checked by loseContext() then restoreContext(), mid-match
+ * and on the menus); the programs are compiled again up front (rebuildGraphics) and the player is on the pause menu as
+ * he left it. No restore within CONTEXT_RESTORE_WAIT_MS: GRAPHICS COULD NOT RESTART and RELOAD (a late restore still
+ * takes the panel down).
+ */
+let glLost = false;
+let glWait: ReturnType<typeof setTimeout> | undefined;
+canvas.addEventListener('webglcontextlost', (e) => {
+  // (Tells the browser the game wants the context back: without it, none comes.)
+  e.preventDefault();
+  glLost = true;
+  console.warn('[stability] graphics context lost');
+  holdForSafety();
+  stabilityNotice('GRAPHICS RESTARTING');
+  clearTimeout(glWait);
+  glWait = setTimeout(graphicsFailed, CONTEXT_RESTORE_WAIT_MS);
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  clearTimeout(glWait);
+  glLost = false;
+  console.warn('[stability] graphics context restored');
+  try {
+    rebuildGraphics();
+  } catch (e) {
+    errorLog.report('graphics restore', e);
+    graphicsFailed();
+    return;
+  }
+  stabilityNotice(null);
+  if (panelFor === 'graphics') closePanel();
+});
+/** After a restore: the drawing buffer fitted again and every shader compiled now, on the pause menu, not mid-play. */
+function rebuildGraphics(): void {
+  world.resize();
+  warmed = null;
+}
+function graphicsFailed(): void {
+  saveBeforeRisk();
+  stabilityNotice(null);
+  showPanel('graphics', 'GRAPHICS COULD NOT RESTART', [{ label: 'RELOAD', kind: 'go', act: reloadGame }]);
+}
+
+/**
+ * A per-frame system threw (frame): it is skipped for this frame and the error logged once. A run of them (the error
+ * budget) holds the game: paused, saved, and SOMETHING WENT WRONG with RESUME (back to the pause menu) or RELOAD.
+ */
+function frameFault(where: string, e: unknown): void {
+  errorLog.report(`frame ${where}`, e);
+  const now = performance.now();
+  if (where === 'update') simFaultAt = now;
+  if (!frameBudget.record(now)) return;
+  console.error(`[stability] ${frameBudget.limit} frame errors inside ${frameBudget.windowMs / 1000} s: the game is held`);
+  holdForSafety();
+  showPanel('fault', 'SOMETHING WENT WRONG', [
+    { label: 'RESUME', kind: 'go', act: () => { frameBudget.reset(); closePanel(); } },
+    { label: 'RELOAD', kind: 'white', act: reloadGame },
+  ]);
+}
 
 /** LEARN THE BASICS: once the other side has kept the ball this long (s), the drill restarts at once. */
 const BASICS_LOST_S = 2.5;
@@ -1879,6 +2019,15 @@ let last = performance.now();
 /** The match (or menu demo) whose shaders are all compiled (World.warmShaders). */
 let warmed: MatchSession | null = null;
 function frame(now: number): void {
+  try {
+    frameWork(now);
+  } catch (e) {
+    frameFault('frame', e);
+  }
+  // (The next frame whatever this one did: one bad frame never freezes the game.)
+  requestAnimationFrame(frame);
+}
+function frameWork(now: number): void {
   const raw = (now - last) / 1000;
   const dt = Math.min(0.1, raw);
   last = now;
@@ -1886,26 +2035,52 @@ function frame(now: number): void {
   const t0 = performance.now();
   canvasRect = canvas.getBoundingClientRect();
   const shown = session ?? demo;
-  shown?.update(dt);
-  payPlay(dt);
-  basicsWatch(dt);
-  padNav.poll(dt);
-  syncControlsUi(session);
+  // Each system by itself: one that throws is skipped for this frame (frameFault), and the rest still run.
+  try {
+    shown?.update(dt);
+  } catch (e) {
+    frameFault('update', e);
+  }
+  try {
+    payPlay(dt);
+  } catch (e) {
+    frameFault('play state', e);
+  }
+  try {
+    basicsWatch(dt);
+  } catch (e) {
+    frameFault('basics', e);
+  }
+  try {
+    padNav.poll(dt);
+    syncControlsUi(session);
+  } catch (e) {
+    frameFault('controls', e);
+  }
   recoveryT += dt;
-  checkpointMatch();
-  // A new match: every shader up front, not one hitch per first goal, effect or marker mid-play.
-  if (shown && shown !== warmed) {
+  try {
+    checkpointMatch();
+  } catch (e) {
+    frameFault('checkpoint', e);
+  }
+  // A new match: every shader up front, not one hitch per first goal, effect or marker mid-play. (Not while the
+  // graphics context is lost: the restore compiles them, rebuildGraphics.)
+  if (shown && shown !== warmed && !glLost) {
     warmed = shown;
     world.warmShaders();
   }
-  world.render();
+  try {
+    world.render();
+  } catch (e) {
+    frameFault('render', e);
+  }
   const work = (performance.now() - t0) / 1000;
   // A resolution change (a canvas reallocation: a hitch) waits for a dead ball, a pause or the menus, never
-  // mid-move. (The real frame time: a stall over the 0.1 s cap is a hidden app, not a slow GPU.)
+  // mid-move. (The real frame time: a stall over the 0.1 s cap is a hidden app, not a slow GPU. Nothing is drawn
+  // while the context is lost, so those frames say nothing about the GPU.)
   const phase = session?.match.phase;
-  world.adapt(raw, work, !session || session.paused || (phase !== 'play' && phase !== 'shootout'));
+  if (!glLost) world.adapt(raw, work, !session || session.paused || (phase !== 'play' && phase !== 'shootout'));
   if (PERF_BUILD && inNativeApp()) perfLog(raw, work);
-  requestAnimationFrame(frame);
 }
 
 async function boot(): Promise<void> {
@@ -2061,6 +2236,20 @@ if (import.meta.env.DEV) {
      * ticket office, `state()` what the rules see, `measure()` every panel's scroll height against its own.
      */
     comeback: comebackDev(app),
+    /**
+     * Keeping the game alive (core/stability.ts): the error log (`log.counts()`), the frame error budget, whether the
+     * graphics context is lost and which panel is up. (Lose it: `world.renderer.getContext().getExtension('WEBGL_lose_context')`.)
+     */
+    stability: {
+      log: errorLog,
+      budget: frameBudget,
+      get lost() {
+        return glLost;
+      },
+      get panel() {
+        return panelFor;
+      },
+    },
     /** Advance the game by n frames even when the pane is hidden (rAF paused). */
     step(n: number, dt = 1 / 60) {
       for (let i = 0; i < n; i++) {
