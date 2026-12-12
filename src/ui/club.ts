@@ -311,14 +311,14 @@ export function kitHandlers(kit: Kit, part: { v: KitPart }, changed: () => void,
     },
     color: (el) => {
       kit[part.v] = Number(el.dataset.v);
-      // Blue and red never in stripes: a striped kit switches to a sash in the same colours, and says so.
+      // Blue and red never in stripes: a striped kit switches to a sash in the same colours, and says so. (Said after
+      // the redraw: a note shown first would have the redrawn title back behind it.)
       const safe = stripeSafeKit(kit).pattern;
-      if (safe !== kit.pattern) {
-        kit.pattern = safe;
-        note(STRIPE_NOTE);
-      }
+      const swapped = safe !== kit.pattern;
+      if (swapped) kit.pattern = safe;
       kit.gk = keeperColor(kit);
       changed();
+      if (swapped) note(STRIPE_NOTE);
     },
     pattern: (el) => {
       const p = el.dataset.v as KitPattern;
@@ -440,13 +440,13 @@ export function clubCreate(app: AppContext, onDone: () => void, onBack: () => vo
         ccolor: (el) => {
           ownColors = true;
           ced.crest[ced.col] = Number(el.dataset.v);
-          // Blue and red never in stripes: a striped crest switches to a sash in the same colours, and says so.
+          // Blue and red never in stripes: a striped crest switches to a sash in the same colours, and says so (after
+          // the redraw, as the kit's colour pick does).
           const safe = stripeSafeCrest(ced.crest).pattern;
-          if (safe !== ced.crest.pattern) {
-            ced.crest.pattern = safe;
-            scr.toast(STRIPE_NOTE, 'info');
-          }
+          const swapped = safe !== ced.crest.pattern;
+          if (swapped) ced.crest.pattern = safe;
           redraw();
+          if (swapped) scr.toast(STRIPE_NOTE, 'info');
         },
         kmode: (el) => {
           mode = el.dataset.v as KitMode;

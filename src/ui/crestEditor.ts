@@ -102,13 +102,13 @@ export function crestEditorHandlers(
     },
     ccolor: (el) => {
       s.crest[s.col] = Number(el.dataset.v);
-      // Blue and red never in stripes: a striped field switches to a sash in the same colours, and says so.
+      // Blue and red never in stripes: a striped field switches to a sash in the same colours, and says so (after the
+      // redraw: a note shown first would have the redrawn title back behind it).
       const safe = stripeSafeCrest(s.crest).pattern;
-      if (safe !== s.crest.pattern) {
-        s.crest.pattern = safe;
-        note(STRIPE_NOTE);
-      }
+      const swapped = safe !== s.crest.pattern;
+      if (swapped) s.crest.pattern = safe;
       changed();
+      if (swapped) note(STRIPE_NOTE);
     },
     cbanner: () => {
       s.crest.banner = !s.crest.banner;
