@@ -170,7 +170,7 @@
 /* (Read out, never seen: screen readers still read a transparent element.) */
 .an-live { position: absolute; left: 0; top: 0; width: 1px; height: 1px; margin: 0; overflow: hidden; opacity: 0; pointer-events: none; }
 
-/* A phone on its side (745x290, 852x393): everything a size down. */
+/* A phone on its side (745x290, 852x393): everything a size down, never under 11px (drawn at 0.77 on the shortest: 8.5px). */
 @container app (max-height: 400px) {
   .an-top { top: calc(6px + var(--sa-top)); }
   .an-tag { font-size: 12px; }
@@ -178,7 +178,7 @@
   .an-wrap .an-skip { min-height: 34px; padding: 8px 11px 6px; font-size: 12px; }
   .an-review { top: calc(44px + var(--sa-top)); gap: 4px; width: min(330px, 46%); }
   .an-rc { padding: 4px 8px 3px; row-gap: 2px; border-left-width: 6px; box-shadow: 0 3px 0 var(--ink); }
-  .an-rl { font-size: 10px; }
+  .an-rl { font-size: 11px; }
   .an-rn { font-size: 11px; }
   .an-rv { font-size: 16px; }
   .an-plate { padding: 5px 11px 5px 9px; gap: 3px; border-left-width: 8px; bottom: calc(10px + var(--sa-bottom)); max-width: min(440px, 60%); }
@@ -187,8 +187,8 @@
   .an-pn.l1 { font-size: 17px; }
   .an-pn.l2 { font-size: 14px; }
   .an-ps em { font-size: 12px; }
-  .an-club { font-size: 10px; }
-  .an-hint { font-size: 10px; bottom: calc(10px + var(--sa-bottom)); }
+  .an-club { font-size: 11px; }
+  .an-hint { font-size: 11px; bottom: calc(10px + var(--sa-bottom)); }
 }
 
 @container app (min-height: 700px) {

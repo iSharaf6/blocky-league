@@ -149,7 +149,7 @@ export function reviewLines(st: CareerState): ReviewLine[] {
 
 /** When (s into the review) card `i` comes in. */
 export function reviewCardAt(i: number): number {
-  return 0.25 + i * 1.05;
+  return 0.25 + i * 0.7;
 }
 
 // ------------------------------------------------------------------ an award's name plate
