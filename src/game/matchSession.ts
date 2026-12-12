@@ -989,7 +989,10 @@ export class MatchSession {
     const seed = this.stadium.opt.seed ?? 0;
     // Its words: the approved family-friendly cheers only (render/stadium.ts bannerTexts).
     const cheers = bannerTexts(team.name, team.short, this.match.teams[1].name, this.match.teams[1].short);
-    const club = { name: team.name, short: team.short, kit, crest: this.stadium.opt.crests?.[0] ?? null, slogan: cheers[seed & 1] };
+    // (The giant on the cloth and the cut-out is the club's captain, as the styled kit or the best outfielder names him.)
+    const capId = (kit as StyledKit).captain ?? captainOf(team);
+    const hero = team.players.find((p) => p.id === capId);
+    const club = { name: team.name, short: team.short, kit, crest: this.stadium.opt.crests?.[0] ?? null, slogan: cheers[seed & 1], hero };
     // (On the main stand it keeps clear of a bought stadium style's own tifo over the home half: render/stadiumStyle.ts.)
     const avoid = stand.side === 'far' && opt.decor?.slots?.tifo ? { a0: -30, a1: -2 } : null;
     const show = new TifoShow(club, stand, avoid, facts, this.world.quality, seed, {

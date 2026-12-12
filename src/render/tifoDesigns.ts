@@ -30,7 +30,7 @@ import { CREST_H, CREST_W, FONT_5X7 } from '../core/crest';
 import { stripeSafeSecond } from '../core/noStripeClash';
 import type { Kit, PlayerDef } from '../sim/types';
 import { Footballer, footballerTopVoxels, HAND_Y, paintFootballerFront, raisedGrips, VU } from './characters';
-import { cssHex, mix, shade, SKIN } from './palette';
+import { cssHex, mix, shade } from './palette';
 import { paintShirt, SHIRT_H, SHIRT_W } from './unveilStage';
 
 export const TIFO_DESIGNS = ['mosaic', 'unroll', 'twotier', 'shirt', 'scarves', 'ticker', 'figure'] as const;
