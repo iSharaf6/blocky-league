@@ -391,7 +391,8 @@ async function crashRecovery(bl: Bl): Promise<string> {
 
 async function tifo(bl: Bl): Promise<string> {
   // (Wired loosely until the cutscene's own entry is known: a home big match, sold out, from the walk out, plus the
-  // cutscene's dev hook if it has one.)
+  // cutscene's dev hook if it has one.) A fresh preview save would make it the tutorial match, which never has one.
+  (bl.app.save as { seenTutorial?: boolean }).seenTutorial = true;
   await quick(bl, { level: 5, attendance: 1, intro: true });
   if (typeof w.__tifo?.play === 'function') w.__tifo.play();
   return 'A HOME BIG MATCH, SOLD OUT. THE TIFO GOES UP AS THE TEAMS WALK OUT';
