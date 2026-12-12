@@ -1,4 +1,5 @@
 import { sfx } from '../audio/sfx';
+import { stripeSafeKit } from '../core/noStripeClash';
 import { WEATHER_KINDS } from '../sim/weather';
 import { GLORY_AUTO, gloryPick } from '../meta/gloryDifficulty';
 import { logoSvg } from './gameLogo';
@@ -179,7 +180,9 @@ export const MODE_WHY: Record<MatchMode, string> = {
 };
 
 /** Pixel-art shirt drawn as a CSS grid, so kit previews match the voxel look. */
-export function shirtArt(kit: Kit, size = 8): string {
+export function shirtArt(shirtKit: Kit, size = 8): string {
+  // (Never blue and red stripes, whatever made the kit: a sash in the same colours, core/noStripeClash.ts.)
+  const kit = stripeSafeKit(shirtKit);
   const W = 12;
   const H = 11;
   const mask = [

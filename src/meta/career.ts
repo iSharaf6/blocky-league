@@ -6,6 +6,7 @@ import { Rng, hashString } from '../core/rng';
 import type { Reward } from '../app';
 import { safeName, safeShort } from '../core/names';
 import { defaultCrest, normalizeCrest, setMyCrest, type CrestDesign } from '../core/crest';
+import { stripeSafeKit } from '../core/noStripeClash';
 import { FORMATIONS, FORMATION_IDS } from '../sim/formations';
 import { overall, teamRating } from '../sim/types';
 import type { FormationId, Kit, KitPattern, PlayerDef, PlayerStats, Role, TeamDef } from '../sim/types';
@@ -383,6 +384,8 @@ export function randomKit(rng: Rng): Kit {
     socks: rng.chance(0.5) ? shirt : shirt2,
     gk: 0,
   };
+  // (Blue and red never in stripes: core/noStripeClash.ts makes those a sash, with no extra draw.)
+  kit.pattern = stripeSafeKit(kit).pattern;
   kit.gk = keeperColor(kit);
   return kit;
 }
@@ -419,7 +422,7 @@ export function createClub(input: ClubInput, seed: number, level = START_LEVEL):
   }
   const name = sanitizeName(input.name) || 'Blocky FC';
   const short = sanitizeShort(input.short).length === 3 ? sanitizeShort(input.short) : deriveShort(name);
-  const kit: Kit = { ...input.kit };
+  const kit: Kit = stripeSafeKit({ ...input.kit });
   kit.gk = keeperColor(kit);
   const club: ClubState = {
     name,
@@ -1496,6 +1499,8 @@ function readKit(v: unknown): Kit | null {
   if (!PATTERNS.includes(pattern as KitPattern)) return null;
   const c = (n: number) => clamp(Math.round(n), 0, 0xffffff);
   const kit: Kit = { shirt: c(shirt), shirt2: c(shirt2), pattern: pattern as KitPattern, shorts: c(shorts), socks: c(socks), gk: 0 };
+  // An old save's blue and red stripes (hoops, halves) become a sash in the same two colours; nothing else changes.
+  kit.pattern = stripeSafeKit(kit).pattern;
   kit.gk = isNum(gk) ? c(gk) : keeperColor(kit);
   return kit;
 }

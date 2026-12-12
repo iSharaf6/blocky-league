@@ -3496,6 +3496,8 @@ button.mc-pl:active {
 
 .mc-pat.on { background: var(--ink); }
 .mc-pat.on span { color: var(--yellow); }
+/* Stripes that would put blue next to red (core/noStripeClash.ts): greyed, a tap says why. */
+.mc-pat.off { opacity: 0.4; box-shadow: none; }
 
 .mc-rand {
   justify-self: start;
