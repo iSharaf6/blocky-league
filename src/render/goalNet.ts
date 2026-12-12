@@ -38,10 +38,13 @@ export class GoalNet {
     };
     const belly = (u: number, v: number) => 0.09 * sizeK * Math.sin(Math.PI * u) * Math.sin(Math.PI * Math.min(1, v * 1.15));
     const sag = (u: number, v: number) => 0.14 * sizeK * Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+    // The roof and side panels sit a hair outside the mouth (inside the crossbar, posts and frame bars): flush with the
+    // crossbar's underside and the posts' inner faces, the strands z-fought them in every close goal shot.
+    const tuck = 0.012 * sizeK;
     panel('back', W, H, 16, 8, (u, v) => [bx + sign * belly(u, v), v * H, -W / 2 + u * W], [sign, 0, 0]);
-    panel('roof', D, W, 6, 16, (u, v) => [gx + sign * u * D, H - sag(u, v), -W / 2 + v * W], [0, 1, 0]);
+    panel('roof', D, W, 6, 16, (u, v) => [gx + sign * u * D, H + tuck - sag(u, v), -W / 2 + v * W], [0, 1, 0]);
     for (const zs of [-1, 1]) panel(zs < 0 ? 'left' : 'right', D, H, 6, 8,
-      (u, v) => [gx + sign * u * D, v * H, zs * W / 2], [0, 0, zs]);
+      (u, v) => [gx + sign * u * D, v * H, zs * (W / 2 + tuck)], [0, 0, zs]);
     this.base = Float32Array.from(verts);
     this.normal = Float32Array.from(norms);
     this.anchors = Float32Array.from(anchors);

@@ -457,6 +457,11 @@ export class Stadium {
 
   /**
    * Muddy Field: worn patches of bare mud (MUD, cell by cell a little lighter / darker, a ragged fringe of
+    // The paint pieces overlap one another flat on flat (the park's dabs in different whites, the centre spot on the
+    // halfway line, the corner joins): with depth writes they z-fight. Drawn after the lawn with no depth writes,
+    // each piece simply covers the one before it, the same way every frame; players, ball and goals still hide them.
+    this.lineMat.depthWrite = false;
+    lines.renderOrder = 1;
    * trodden grass round each) in both goalmouths, on both penalty spots, round the centre spot and in a
    * couple of midfield scrums: 8 in all, laid on the lawn slab just under the paint.
    */
@@ -514,10 +519,13 @@ export class Stadium {
       b.box(bx, GOAL_H / 2, -GOAL_W / 2, f, GOAL_H, f, grey);
       b.box(bx, GOAL_H / 2, GOAL_W / 2, f, GOAL_H, f, grey);
       b.box(bx, GOAL_H, 0, f, f, GOAL_W, grey);
-      b.box(gx + s * GOAL_DEPTH / 2, GOAL_H, -GOAL_W / 2, GOAL_DEPTH, f, f, grey);
-      b.box(gx + s * GOAL_DEPTH / 2, GOAL_H, GOAL_W / 2, GOAL_DEPTH, f, f, grey);
-      b.box(gx + s * GOAL_DEPTH / 2, 0.03, -GOAL_W / 2, GOAL_DEPTH, 0.05, f, grey);
-      b.box(gx + s * GOAL_DEPTH / 2, 0.03, GOAL_W / 2, GOAL_DEPTH, 0.05, f, grey);
+      // The side bars start at the back of the posts: flush with the post's front face they z-fought it.
+      const sideL = GOAL_DEPTH - t;
+      const sideX = gx + s * (t + sideL / 2);
+      b.box(sideX, GOAL_H, -GOAL_W / 2, sideL, f, f, grey);
+      b.box(sideX, GOAL_H, GOAL_W / 2, sideL, f, f, grey);
+      b.box(sideX, 0.03, -GOAL_W / 2, sideL, 0.05, f, grey);
+      b.box(sideX, 0.03, GOAL_W / 2, sideL, 0.05, f, grey);
       b.box(bx, 0.03, 0, f, 0.05, GOAL_W, grey);
       const frame = new THREE.Mesh(b.build(), voxelMaterial);
       frame.castShadow = true;
@@ -1402,7 +1410,8 @@ export class Stadium {
     // A river beyond the far road with sandy banks.
     const riverZ = -(STAND_Z + 52);
     if (!preview) {
-      g.box(0, -0.2, riverZ, R * 2, 0.2, 10, WATER);
+      // (2 cm above the ground tiles' top it runs through: level with it, water and grass z-fought.)
+      g.box(0, -0.18, riverZ, R * 2, 0.2, 10, WATER);
       g.box(0, -0.12, riverZ - 5.6, R * 2, 0.12, 1.4, SAND);
       g.box(0, -0.12, riverZ + 5.6, R * 2, 0.12, 1.4, SAND);
     }
@@ -1489,6 +1498,7 @@ export class Stadium {
 
     // Traffic.
     const carCols = [0xe8443a, 0x2f6fe0, 0xffd23a, 0xf6f4ec, 0x2fae5a, 0xff8a2b, 0x8a55d8];
+    const laneSpeed = new Map<number, number>();
     roadZ.forEach((rz, ri) => {
       for (let i = 0; i < 7; i++) {
         const cb = new BoxBuilder();
@@ -1501,10 +1511,15 @@ export class Stadium {
         const car = new THREE.Mesh(cb.build(), this.outerMat);
         car.castShadow = true;
         const dir = ri === 0 ? (i % 2 ? 1 : -1) : i % 2 ? -1 : 1;
-        car.position.set((rng.next() - 0.5) * R * 1.6, 0, rz + dir * 1.6);
+        // Spread along the road and one speed per lane: cars never drive through each other (overlapping bodies
+        // z-fought). (The same draws from the ground's random stream as before.)
+        car.position.set(((i + rng.next() * 0.5) / 7 - 0.5) * R * 1.6, 0, rz + dir * 1.6);
         car.rotation.y = dir > 0 ? 0 : Math.PI;
         this.group.add(car);
-        this.cars.push({ mesh: car, speed: dir * (7 + rng.next() * 6), lane: rz });
+        const v = 7 + rng.next() * 6;
+        const laneKey = rz + dir;
+        if (!laneSpeed.has(laneKey)) laneSpeed.set(laneKey, v);
+        this.cars.push({ mesh: car, speed: dir * (laneSpeed.get(laneKey) ?? v), lane: rz });
       }
     });
     // Logs drifting on the river.
@@ -1542,7 +1557,8 @@ export class Stadium {
         const fb = new BoxBuilder();
         fb.box(0.25, 0, 0, 0.5, 0.36, 0.03, 0xe8443a);
         const flag = new THREE.Mesh(fb.build(), voxelMaterial);
-        flag.position.set(0, 1.42, 0);
+        // (Its top 2 cm under the pole's cap: level with it, the two z-fought.)
+        flag.position.set(0, 1.4, 0);
         pm.add(flag);
         this.flags.push(flag);
         this.pitch.add(pm);
