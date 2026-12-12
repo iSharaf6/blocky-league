@@ -43,6 +43,7 @@ import { DIFFICULTIES, HALF_OPTIONS, shirtArt } from './menus';
 import { playEvents } from './glory';
 import { settleAwards } from '../meta/awards';
 import { awardsPaneHtml, leadersHtml, playAwardsCard } from './awards';
+import { playAwardsNight } from './awardsNight';
 import { revealInPane } from './panes';
 import { pixelIcon } from './pixelIcons';
 import { roadIntro } from './roadIntro';
@@ -931,9 +932,12 @@ function seasonSummary(app: AppContext, st: CareerState): void {
   }
   // The board's verdict pays here, and the season's last moments show (a title's legacy level, the treble). Then the
   // season's awards, once (ui/awards.ts): one card, a tap and it is gone; the AWARDS tab keeps them.
+  // (First the AWARDS NIGHT, ui/awardsNight.ts: the season review and each award on the stage; the card after it,
+  // and in its place when the night can't run.)
   const awards = () => {
     draw();
-    playAwardsCard(scr.root, sum, () => app.persist());
+    const card = () => playAwardsCard(scr.root, sum, () => app.persist());
+    if (!playAwardsNight(scr.root, st, { quality: app.save.settings.quality, onDone: card })) card();
   };
   if (!showMoments(app, scr.root, st, awards)) awards();
 }

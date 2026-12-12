@@ -1,0 +1,213 @@
+/*
+ * AWARDS NIGHT (ui/awardsNight.ts): the stage is the game's own canvas (the home ground at night); over it the season
+ * review's cards (left), an award's name plate (bottom left), the tag and SKIP ALL along the top and the hint (bottom
+ * right). Every block is solid (ink, cream, yours in yellow) and every word is in the HUD's blocky pixel face at the
+ * HUD's weight (700 var(--px), as AGAIN! and the score bug). Nothing is cut: a long name steps down a size, a long note
+ * wraps. Fits 745x290 up to 1920x945.
+ */
+
+.an-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  background: transparent;
+  cursor: pointer;
+  font: 700 12px/1 var(--px);
+  letter-spacing: 1px;
+  animation: an-fade 0.3s ease-out both;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+@keyframes an-fade { from { opacity: 0; } }
+
+/* The stage is drawn on the game's own canvas under the menus: the summary and the HUD step aside while it is up. */
+.screen.an-on { background: transparent; }
+.screen.an-on > :not(.an-wrap),
+#ui:has(> .screen.an-on) > :not(.screen) { visibility: hidden; }
+
+.an-top {
+  position: absolute;
+  top: calc(8px + var(--sa-top));
+  left: calc(10px + var(--sa-left));
+  right: calc(10px + var(--sa-right));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.an-tag {
+  display: flex;
+  align-items: stretch;
+  border: 3px solid var(--ink);
+  background: var(--ink);
+  font: 700 14px/1 var(--px);
+  letter-spacing: 1px;
+}
+
+.an-tag b { padding: 6px 9px 4px; font-weight: 700; color: var(--ink); background: var(--yellow); white-space: nowrap; }
+.an-tag i { padding: 6px 9px 4px; font-style: normal; color: var(--cream); white-space: nowrap; }
+
+.an-wrap .an-skip {
+  pointer-events: auto;
+  min-height: 40px;
+  padding: 10px 14px 8px;
+  font: 700 14px/1 var(--px);
+  letter-spacing: 1.5px;
+  box-shadow: 0 4px 0 var(--d);
+}
+
+/* ----- the season review: four cards down the left ----- */
+
+.an-review {
+  position: absolute;
+  left: calc(10px + var(--sa-left));
+  top: calc(58px + var(--sa-top));
+  bottom: 12px;
+  width: min(360px, 48%);
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.an-review[hidden], .an-plate[hidden] { display: none; }
+
+.an-rc {
+  --tc: var(--cream);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'l v' 'n v';
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 3px;
+  padding: 6px 10px 5px;
+  border: 3px solid var(--ink);
+  border-left: 8px solid var(--tc);
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  animation: an-card 0.36s cubic-bezier(0.2, 1.4, 0.4, 1) var(--at, 0s) both;
+}
+
+.an-rc.t-up { --tc: var(--go); }
+.an-rc.t-champ { --tc: var(--yellow); }
+.an-rc.t-down { --tc: var(--red); }
+.an-rc.t-stay { --tc: var(--ink-2); }
+
+@keyframes an-card { from { transform: translateX(-110%); } }
+
+.an-rl { grid-area: l; font: 700 11px/1.1 var(--px); letter-spacing: 1px; color: var(--ink-2); }
+/* (A long note, a long club name, wraps to a second line: never cut.) */
+.an-rn { grid-area: n; font: 700 12px/1.2 var(--px); letter-spacing: 0.5px; overflow-wrap: anywhere; }
+.an-rv { grid-area: v; font: 700 20px/1 var(--px); letter-spacing: 1px; white-space: nowrap; }
+
+/* ----- an award's name plate ----- */
+
+.an-plate {
+  --ac: var(--yellow);
+  position: absolute;
+  left: calc(12px + var(--sa-left));
+  bottom: calc(14px + var(--sa-bottom));
+  max-width: min(520px, 62%);
+  display: grid;
+  gap: 4px;
+  padding: 7px 14px 7px 12px;
+  border: 3px solid var(--ink);
+  border-left: 10px solid var(--ac);
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: 0 5px 0 var(--ink);
+  pointer-events: none;
+  animation: an-plate 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) 0.15s both;
+}
+
+.an-plate.mine { background: var(--yellow); }
+
+@keyframes an-plate { from { transform: translateY(140%); } }
+
+.an-pt { font: 700 13px/1 var(--px); letter-spacing: 1.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.an-plate.mine .an-pt { color: var(--ink); }
+.an-pn { font: 700 28px/1.05 var(--px); letter-spacing: 1px; overflow-wrap: anywhere; }
+/* A long name a size down, a very long one two (the plate never cuts a name). */
+.an-pn.l1 { font-size: 23px; }
+.an-pn.l2 { font-size: 18px; }
+.an-ps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.an-ps em { font: 700 14px/1 var(--px); font-style: normal; letter-spacing: 1px; white-space: nowrap; }
+
+.an-club {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px 3px;
+  font: 700 11px/1 var(--px);
+  font-style: normal;
+  letter-spacing: 1px;
+  color: var(--cream);
+  background: var(--ink);
+  white-space: nowrap;
+}
+
+/* The club's colour, a solid square beside its name. */
+.an-club::before { content: ''; width: 9px; height: 9px; background: var(--kc, var(--cream)); box-shadow: 0 0 0 1px var(--cream); }
+
+.an-hint {
+  position: absolute;
+  right: calc(12px + var(--sa-right));
+  bottom: calc(14px + var(--sa-bottom));
+  padding: 6px 9px 4px;
+  font: 700 12px/1 var(--px);
+  letter-spacing: 1px;
+  color: var(--cream);
+  background: var(--ink);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* (Read out, never seen: screen readers still read a transparent element.) */
+.an-live { position: absolute; left: 0; top: 0; width: 1px; height: 1px; margin: 0; overflow: hidden; opacity: 0; pointer-events: none; }
+
+/* A phone on its side (745x290, 852x393): everything a size down. */
+@container app (max-height: 400px) {
+  .an-top { top: calc(6px + var(--sa-top)); }
+  .an-tag { font-size: 12px; }
+  .an-tag b, .an-tag i { padding: 5px 7px 3px; }
+  .an-wrap .an-skip { min-height: 34px; padding: 8px 11px 6px; font-size: 12px; }
+  .an-review { top: calc(44px + var(--sa-top)); gap: 4px; width: min(330px, 46%); }
+  .an-rc { padding: 4px 8px 3px; row-gap: 2px; border-left-width: 6px; box-shadow: 0 3px 0 var(--ink); }
+  .an-rl { font-size: 10px; }
+  .an-rn { font-size: 11px; }
+  .an-rv { font-size: 16px; }
+  .an-plate { padding: 5px 11px 5px 9px; gap: 3px; border-left-width: 8px; bottom: calc(10px + var(--sa-bottom)); max-width: min(440px, 60%); }
+  .an-pt { font-size: 11px; }
+  .an-pn { font-size: 21px; }
+  .an-pn.l1 { font-size: 17px; }
+  .an-pn.l2 { font-size: 14px; }
+  .an-ps em { font-size: 12px; }
+  .an-club { font-size: 10px; }
+  .an-hint { font-size: 10px; bottom: calc(10px + var(--sa-bottom)); }
+}
+
+@container app (min-height: 700px) {
+  .an-tag { font-size: 18px; }
+  .an-wrap .an-skip { font-size: 16px; }
+  .an-review { width: min(460px, 40%); gap: 8px; top: calc(70px + var(--sa-top)); }
+  .an-rl { font-size: 13px; }
+  .an-rn { font-size: 15px; }
+  .an-rv { font-size: 26px; }
+  .an-plate { max-width: 640px; left: calc(28px + var(--sa-left)); bottom: calc(28px + var(--sa-bottom)); }
+  .an-pt { font-size: 16px; }
+  .an-pn { font-size: 38px; }
+  .an-pn.l1 { font-size: 31px; }
+  .an-pn.l2 { font-size: 25px; }
+  .an-ps em { font-size: 17px; }
+  .an-club { font-size: 13px; }
+  .an-hint { font-size: 14px; right: calc(28px + var(--sa-right)); bottom: calc(28px + var(--sa-bottom)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .an-wrap, .an-rc, .an-plate { animation: none; }
+}

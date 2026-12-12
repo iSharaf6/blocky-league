@@ -248,7 +248,14 @@ export class World {
   /** Dynamic resolution (see ResolutionGovernor). */
   readonly governor = new ResolutionGovernor(2);
 
+  /**
+   * The game's one world (main.ts makes it): a screen that draws a full-frame scene of its own over the menus (the
+   * awards night, ui/awardsNight.ts) borrows its renderer through `overlay`, so no second WebGL context is needed.
+   */
+  static current: World | null = null;
+
   constructor(readonly canvas: HTMLCanvasElement) {
+    World.current = this;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
