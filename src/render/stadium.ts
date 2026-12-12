@@ -457,16 +457,16 @@ export class Stadium {
     const lines = new THREE.Mesh(L.build(), this.lineMat);
     lines.receiveShadow = true;
     lines.position.y = 0.004;
-    this.pitch.add(lines);
-  }
-
-  /**
-   * Muddy Field: worn patches of bare mud (MUD, cell by cell a little lighter / darker, a ragged fringe of
     // The paint pieces overlap one another flat on flat (the park's dabs in different whites, the centre spot on the
     // halfway line, the corner joins): with depth writes they z-fight. Drawn after the lawn with no depth writes,
     // each piece simply covers the one before it, the same way every frame; players, ball and goals still hide them.
     this.lineMat.depthWrite = false;
     lines.renderOrder = 1;
+    this.pitch.add(lines);
+  }
+
+  /**
+   * Muddy Field: worn patches of bare mud (MUD, cell by cell a little lighter / darker, a ragged fringe of
    * trodden grass round each) in both goalmouths, on both penalty spots, round the centre spot and in a
    * couple of midfield scrums: 8 in all, laid on the lawn slab just under the paint.
    */

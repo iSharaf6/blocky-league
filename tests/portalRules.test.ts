@@ -104,7 +104,9 @@ describe('"gameplay started" means a ball is playable', () => {
     // Every stop goes through stopPlay or the frame loop: only ever when a start is out.
     expect(between(main, 'function stopPlay(): void {', '\n}')).toContain('if (play.out) ads.gameplayStop();');
     expect(main.match(/ads\.gameplayStop\(\)/g)).toHaveLength(2);
-    expect(between(main, 'function frame(now: number): void {', 'requestAnimationFrame(frame);')).toContain('payPlay(dt);');
+    // (The frame loop runs its work through frameWork, each system guarded: core/stability.ts.)
+    expect(between(main, 'function frame(now: number): void {', 'requestAnimationFrame(frame);')).toContain('frameWork(now);');
+    expect(between(main, 'function frameWork(now: number): void {', 'basicsWatch(dt);')).toContain('payPlay(dt);');
     expect(between(main, 'function endMatch(): void {', '\n}')).toContain('stopPlay();');
     // An online match goes by the same rule: owed at the start, never sent as the session is made.
     expect(between(main, 'const s = new MatchSession(world, input, {', 'return s;')).toContain('owePlay();');
