@@ -40,7 +40,7 @@
   align-items: center;
   gap: 4px;
   max-width: 100%;
-  font: 400 max(10px, var(--fs-floor, 0px))/1 var(--px);
+  font: 700 max(10px, var(--fs-floor, 0px))/1 var(--px);
   letter-spacing: 0.5px;
   color: var(--ink-2);
   white-space: nowrap;
@@ -69,7 +69,7 @@
   padding: 10px 8px 8px;
   text-align: center;
   background: var(--cream);
-  font: 400 12px/1 var(--px);
+  font: 700 12px/1 var(--px);
   letter-spacing: 1px;
   color: var(--ink-2);
 }
@@ -89,7 +89,7 @@
 }
 
 .ss-head b {
-  font: 400 max(10px, var(--fs-floor, 0px))/1 var(--px);
+  font: 700 max(10px, var(--fs-floor, 0px))/1 var(--px);
   letter-spacing: 0.5px;
   text-align: right;
   color: var(--ink-2);
@@ -149,7 +149,7 @@
 }
 
 /* (A keeper's CS / SV under his number, not beside it: "41SV" ran out of its column at 745 wide.) */
-.ss-row b i { display: block; margin-top: 1px; font: 400 max(9px, var(--fs-floor, 0px))/1 var(--px); font-style: normal; color: var(--ink-2); }
+.ss-row b i { display: block; margin-top: 1px; font: 700 max(9px, var(--fs-floor, 0px))/1 var(--px); font-style: normal; color: var(--ink-2); }
 .ss-row b.avg { color: var(--blue-d); }
 
 /* The picked player. */

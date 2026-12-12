@@ -190,7 +190,7 @@
   gap: 4px;
   min-width: 0;
   padding: 1px 4px 0;
-  font: 400 max(10px, var(--fs-floor, 0px))/1.2 var(--px);
+  font: 700 max(10px, var(--fs-floor, 0px))/1.2 var(--px);
   letter-spacing: 0.5px;
   color: var(--ink);
   background: var(--yellow);

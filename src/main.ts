@@ -1,5 +1,4 @@
 import '@fontsource/lilita-one/400.css';
-import '@fontsource/silkscreen/400.css';
 import '@fontsource/silkscreen/700.css';
 import './style.css';
 import './ui/shell.css';
@@ -2128,8 +2127,8 @@ async function boot(): Promise<void> {
     // Fonts must not strand the player on the loader when a font request hangs.
     Promise.race([
       Promise.all([
-        document.fonts?.load("16px 'Silkscreen'").catch(() => []),
-        // (The bold face too: the stadium's boards, banners and signs are drawn in it on canvases: render/pixelFont.ts.)
+        // (Silkscreen ships in its bold face only, as the pause menu and settings: the HUD, the cut scenes and the stadium's
+        // boards, banners and signs on canvases (render/pixelFont.ts) all draw in it, and the thin face can never show.)
         loadPixelFont(),
         document.fonts?.load("16px 'Lilita One'").catch(() => []),
       ]),

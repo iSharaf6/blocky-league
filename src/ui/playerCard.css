@@ -85,7 +85,7 @@
 
 .pc-cap {
   margin: 1px 0 -2px;
-  font: 400 max(10px, var(--fs-floor, 0px))/1 var(--px);
+  font: 700 max(10px, var(--fs-floor, 0px))/1 var(--px);
   letter-spacing: 1px;
   color: var(--ink-2);
 }
