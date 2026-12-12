@@ -32,6 +32,7 @@ import { syncSeasonGems, syncSignatureEntitlements } from './meta/pass';
 import { ADBLOCKER_NOTE, ads, breakDue, halfBreakDue, playIsHeld, playStep, type PlayState } from './platform/ads';
 import { adFree, coinDoubler, iap, PRODUCT_NOADS, PRODUCT_STARTER } from './platform/iap';
 import { PITCH_Y } from './render/stadium';
+import { loadPixelFont } from './render/pixelFont';
 import { World, type TimeOfDay } from './render/world';
 import { BOX_DEPTH, BOX_W, HALF_L } from './sim/constants';
 import { finishScenario } from './sim/scenario';
@@ -2127,6 +2128,8 @@ async function boot(): Promise<void> {
     Promise.race([
       Promise.all([
         document.fonts?.load("16px 'Silkscreen'").catch(() => []),
+        // (The bold face too: the stadium's boards, banners and signs are drawn in it on canvases: render/pixelFont.ts.)
+        loadPixelFont(),
         document.fonts?.load("16px 'Lilita One'").catch(() => []),
       ]),
       new Promise<void>((r) => setTimeout(r, 3000)),

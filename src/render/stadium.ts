@@ -13,6 +13,7 @@ import {
 } from './palette';
 import { BoxBuilder, voxelMaterial } from './voxel';
 import { buildPitchsideCrew } from './pitchsideCrew';
+import { drawWithPixelFont, pxFont } from './pixelFont';
 import { stripeSafeSecond } from '../core/noStripeClash';
 import {
   CROWD_DENSITY, CROWD_MAX, CROWD_NEAR, CROWD_NEAR_R, FAN_HEADS, FAN_POSE, FAN_SEAT_PITCH, cardColor, crowdFill, crowdUniforms,
@@ -632,6 +633,9 @@ export class Stadium {
     c.height = H;
     const g = c.getContext('2d')!;
     g.imageSmoothingEnabled = false;
+    const tex = new THREE.CanvasTexture(c);
+    // (In the HUD's pixel face: drawn again the moment it has loaded, see render/pixelFont.ts.)
+    drawWithPixelFont(() => {
     words.forEach((w, i) => {
       const x0 = i * segW;
       const bg = bgs[i % bgs.length];
@@ -658,12 +662,12 @@ export class Stadium {
       const iw = icon ? icon[0].length * px : 0;
       const gap = icon ? 14 : 0;
       let size = 30;
-      g.font = `700 ${size}px "Silkscreen", "Lilita One", sans-serif`;
+      g.font = pxFont(size);
       let tw = g.measureText(w).width;
       const room = segW * 0.84 - iw - gap;
       if (tw > room) {
         size = Math.max(14, Math.floor(size * (room / tw)));
-        g.font = `700 ${size}px "Silkscreen", "Lilita One", sans-serif`;
+        g.font = pxFont(size);
         tw = g.measureText(w).width;
       }
       const left = Math.round(x0 + (segW - (iw + gap + tw)) / 2);
@@ -683,7 +687,8 @@ export class Stadium {
       g.textBaseline = 'middle';
       g.fillText(w, left + iw + gap, H / 2 - 1);
     });
-    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    });
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
     // A long strip seen edge-on from the gantry: the GPU's best anisotropic filter keeps the words sharp.
@@ -942,8 +947,13 @@ export class Stadium {
     const roofY = farRows[farRows.length - 1].h + 4;
     // The club's name and the league's, at the type's own width (64 px to the sign's 0.95 m), repeated along it.
     const name = this.opt.homeName.toUpperCase();
+    const signLen = farSpan * 2 + 1;
+    const signMat = new THREE.MeshBasicMaterial();
+    // (In the HUD's pixel face. Its width goes by the type's, so once the face has loaded the sign gets a new
+    // texture at the new width: see render/pixelFont.ts.)
+    drawWithPixelFont(() => {
     const meas = document.createElement('canvas').getContext('2d')!;
-    const font = '700 38px "Silkscreen", "Lilita One", sans-serif';
+    const font = pxFont(38);
     meas.font = font;
     const gap = 72;
     const nameW = Math.ceil(meas.measureText(name).width);
@@ -971,12 +981,14 @@ export class Stadium {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 16;
-    const signLen = farSpan * 2 + 1;
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(signLen, 0.95), new THREE.MeshBasicMaterial({ map: tex }));
     tex.wrapS = THREE.RepeatWrapping;
     tex.repeat.x = signLen / ((periodPx / 64) * 0.95);
     // (A name centred over the halfway line.)
     tex.offset.x = (gap / 2 + nameW / 2) / periodPx - tex.repeat.x / 2;
+    signMat.map?.dispose();
+    signMat.map = tex;
+    });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(signLen, 0.95), signMat);
     // (The Mega Dome's deep fascia carries it higher, clear of the gantry.)
     const domeFront = roofY + 0.175 + (DOME_STEPS - 1) * DOME_RISE;
     sign.position.set(0, dome ? roofY + 1.2 : roofY - 0.5, -(STAND_Z - 0.9) + 0.27);
@@ -1410,6 +1422,9 @@ export class Stadium {
       [this.opt.home, this.opt.crests?.[0] ?? null, (this.opt.homeShort || this.opt.homeName.split(' ')[0]).toUpperCase()],
       [this.opt.away, this.opt.crests?.[1] ?? null, (this.opt.awayShort || this.opt.awayName.split(' ')[0]).toUpperCase()],
     ];
+    const tex = new THREE.CanvasTexture(c);
+    // (A club with no crest gets its short name, in the HUD's pixel face once it has loaded: render/pixelFont.ts.)
+    drawWithPixelFont(() => {
     sides.forEach(([bg, crest, short], k) => {
       const x0 = k * 128;
       g.fillStyle = '#fbfbf4';
@@ -1428,13 +1443,14 @@ export class Stadium {
         }
       } else {
         g.fillStyle = '#fbfbf4';
-        g.font = '700 30px "Silkscreen", "Lilita One", sans-serif';
+        g.font = pxFont(30);
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText(short.slice(0, 4), x0 + 64, 42, 110);
       }
     });
-    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    });
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     const mat = new THREE.MeshLambertMaterial({ map: tex });
@@ -1926,6 +1942,9 @@ export class Stadium {
       c.width = 512;
       c.height = 96;
       const g = c.getContext('2d')!;
+      const tex = new THREE.CanvasTexture(c);
+      // (In the HUD's pixel face, drawn again once it has loaded: render/pixelFont.ts.)
+      drawWithPixelFont(() => {
       g.fillStyle = cssHex(bg);
       g.fillRect(0, 0, 512, 96);
       g.fillStyle = cssHex(fg);
@@ -1933,18 +1952,19 @@ export class Stadium {
       g.fillRect(0, 88, 512, 8);
       const lynx = bg === CALYNX_BLUE ? 60 + 14 : 0;
       let size = 52;
-      g.font = `700 ${size}px "Silkscreen", "Lilita One", sans-serif`;
+      g.font = pxFont(size);
       let w = g.measureText(text).width;
       if (w > 470 - lynx) {
         size = Math.floor(size * ((470 - lynx) / w));
-        g.font = `700 ${size}px "Silkscreen", "Lilita One", sans-serif`;
+        g.font = pxFont(size);
         w = g.measureText(text).width;
       }
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText(text, 256 + lynx / 2, 50);
       if (lynx) drawLynx(g, 256 + lynx / 2 - w / 2 - lynx, 18, 5, cssHex(fg));
-      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      });
       tex.colorSpace = THREE.SRGBColorSpace;
       // (Draped over the stand, seen at a slant: see the boards.)
       tex.anisotropy = 16;
@@ -1971,7 +1991,15 @@ export class Stadium {
     const light = ((home >> 16) & 255) * 0.3 + ((home >> 8) & 255) * 0.59 + (home & 255) * 0.11 > 170;
     const ink = c2 === home || Math.abs(c2 - home) < 0x101010 ? (light ? 0x26262e : 0xfbfbf4) : c2;
     const H = 96;
-    const font = '700 42px "Silkscreen", "Lilita One", sans-serif';
+    const r0 = this.profile('far')[0];
+    const len = (this.span('far') - 1) * 2;
+    // (The stand's front wall, between the boards' top and the front row's feet.)
+    const tall = Math.max(0.5, r0.h - 0.2);
+    const mat = new THREE.MeshLambertMaterial();
+    // (In the HUD's pixel face. Its period goes by the type's width, so once the face has loaded the banner gets a
+    // new texture at the new width: see render/pixelFont.ts.)
+    drawWithPixelFont(() => {
+    const font = pxFont(42);
     const meas = document.createElement('canvas').getContext('2d')!;
     meas.font = font;
     const crestW = 26 * 2 + 16;
@@ -2016,12 +2044,10 @@ export class Stadium {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 16;
     tex.wrapS = THREE.RepeatWrapping;
-    const r0 = this.profile('far')[0];
-    const len = (this.span('far') - 1) * 2;
-    // (The stand's front wall, between the boards' top and the front row's feet.)
-    const tall = Math.max(0.5, r0.h - 0.2);
     tex.repeat.x = len / ((period / H) * tall);
-    const mat = new THREE.MeshLambertMaterial({ map: tex });
+    mat.map?.dispose();
+    mat.map = tex;
+    });
     this.bannerMats.push(mat);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(len, tall), mat);
     // (On the front wall, 6 cm proud of it: no shared plane.)
