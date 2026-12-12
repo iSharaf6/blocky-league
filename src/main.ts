@@ -27,7 +27,7 @@ import { atmosphereOf, chantRate, withCrowd, type Atmosphere } from './meta/atmo
 import { GEM_PRICES, GEM_REWARDS, gems, rewardGems, spendGems } from './meta/gems';
 import { CALENDAR, adsLeft, advanceWeekly, calendarNext, calendarToday, claimCalendar, claimSweep, useAd, weeklyFor, weeklyObjectives } from './meta/loops';
 import { payoutText, syncAchievementGems } from './meta/gemSources';
-import { syncSeasonGems, syncSignatureEntitlements } from './meta/pass';
+import { syncSeasonGems, syncSignatureEntitlements, tickPassSeason } from './meta/pass';
 import { ADBLOCKER_NOTE, ads, breakDue, halfBreakDue, playIsHeld, playStep, type PlayState } from './platform/ads';
 import { adFree, coinDoubler, iap, PRODUCT_NOADS, PRODUCT_STARTER } from './platform/iap';
 import { PITCH_Y } from './render/stadium';
@@ -578,6 +578,8 @@ function mainInfo(): MainInfo {
   }
   try {
     // The SEASON tile: tier of 30, rewards waiting (badges too), and the Club Pass where this build sells it.
+    // (The 30-day pass season opens, or rolls once its days are up, on the way into the hub.)
+    if (tickPassSeason(save)) persist();
     info.season = seasonCard(save, iap.storefront);
   } catch {
     // (Retention bookkeeping never breaks the menu.)
@@ -1174,9 +1176,12 @@ function retention(m: MasteryMatch | null, xp: number): string[] {
   try {
     // (recordMatchMeta creates the badge / season state on a brand-new save; a moment or drill adds no match numbers.)
     const none: MasteryMatch = { goals: 0, assists: 0, passes: 0, tackles: 0, cleanSheet: false, skills: 0, saves: 0 };
-    const { badgeUps, seasonUps } = recordMatchMeta(save, m ?? none, xp);
+    // (The 30-day pass season rolls first if its days are up, so this match counts for the season now open.)
+    tickPassSeason(save);
+    const { badgeUps, seasonUps, boosted } = recordMatchMeta(save, m ?? none, xp, new Date(), m !== null);
     for (const up of badgeUps) lines.push(`BADGE UP: ${up.track.toUpperCase()} ${ROMAN[up.tier] ?? up.tier}`);
     if (seasonUps.length) lines.push(`SEASON TIER ${seasonUps[seasonUps.length - 1]} REACHED`);
+    if (boosted) lines.push('PASS BOOST: DOUBLE PASS XP');
   } catch {
     // Progress bookkeeping must never stop the result screen.
   }
@@ -2160,6 +2165,8 @@ async function boot(): Promise<void> {
   // mid-match: adoptPortalSave), and from then on every save is mirrored there.
   adoptPortalSave();
   void sdkUp.then(adoptPortalSave);
+  // The 30-day pass season, on load: opened on the first visit of this version, rolled if its days are up.
+  try { tickPassSeason(save); } catch { /* (Never stops the boot.) */ }
   performance.mark('bl:ready');
   requestAnimationFrame(frame);
   document.getElementById('boot')?.setAttribute('aria-busy', 'false');

@@ -15,10 +15,12 @@
  */
 import { Rng, hashString } from '../core/rng';
 import {
-  BALL_SKIN_IDS, BALL_SKIN_LEVEL, BALL_SKIN_NAMES, CELEBRATION_IDS, EVENT_BALL_IDS, CELEBRATION_LEVEL, CELEBRATION_NAMES, DECOR_IDS, DECOR_SLOT_OF, GOAL_FX_IDS, KIT_IDS,
-  LOOK_IDS, LOOK_SLOT_OF, PASS_IDS, TRAIL_IDS, levelOf, normalizeIap, normalizeShop,
-  type DecorId, type DecorSlot, type IapState, type LookId, type LookSlot, type PassId, type PassDecorId, type SaveData, type ShopState,
+  AWARD_BALL_IDS, AWARD_CELEBRATION_IDS, BALL_SKIN_IDS, BALL_SKIN_LEVEL, BALL_SKIN_NAMES, CELEBRATION_IDS, EVENT_BALL_IDS, CELEBRATION_LEVEL, CELEBRATION_NAMES,
+  DECOR_IDS, DECOR_SLOT_OF, GOAL_FX_IDS, KIT_IDS, LOOK_IDS, LOOK_SLOT_OF, PASS_IDS, TRAIL_IDS, levelOf, normalizeIap, normalizeShop,
+  type AwardDecorId, type AwardGoalFxId, type AwardKitId, type AwardLookId, type AwardTrailId, type DecorId, type DecorSlot, type IapState, type LookId,
+  type LookSlot, type PassId, type PassDecorId, type SaveData, type ShopState,
 } from '../core/save';
+import { PASS_AWARDS } from './passAwards';
 import { SEASON_THEMES, passItemId } from './season';
 import { FORMATIONS } from '../sim/formations';
 import { overall, type PlayerDef, type Role } from '../sim/types';
@@ -57,6 +59,11 @@ export interface ShopItem {
    * carries `pass`, so every rule that keeps signature looks off sale (and out of the list until owned) holds for it.
    */
   event?: string;
+  /**
+   * A CLUB PASS AWARD (meta/passAwards.ts): one of the 30-day pass's two headline looks, earned only on that pass. It
+   * also carries `pass` (price 0, never sold for coins, never in a deal, a set or the featured shelf).
+   */
+  award?: true;
 }
 
 /**
@@ -102,7 +109,7 @@ const BALL_BLURB: { readonly [k in (typeof BALL_SKIN_IDS)[number]]: string } = {
   diamond: 'A cut gem. The rarest ball in the game.',
 };
 type Look = { name: string; price: number; blurb: string };
-const GOAL_FX: { readonly [k in Exclude<(typeof GOAL_FX_IDS)[number], PassId>]: Look } = {
+const GOAL_FX: { readonly [k in Exclude<(typeof GOAL_FX_IDS)[number], PassId | AwardGoalFxId>]: Look } = {
   club: { name: 'Club Colours', price: 0, blurb: 'A burst and confetti in your kit colours.' },
   shockwave: { name: 'Shockwave', price: 300, blurb: 'A ring of force rolls out over the grass.' },
   balloons: { name: 'Balloon Party', price: 350, blurb: 'A bunch of balloons floats up out of the net.' },
@@ -122,7 +129,7 @@ const GOAL_FX: { readonly [k in Exclude<(typeof GOAL_FX_IDS)[number], PassId>]: 
   diamond: { name: 'Diamond Rain', price: 6000, blurb: 'A giant diamond shatters and it rains gems.' },
   supernova: { name: 'Supernova', price: 7500, blurb: 'A star gathers light over the box, then goes off.' },
 };
-const TRAILS: { readonly [k in Exclude<(typeof TRAIL_IDS)[number], PassId>]: Look } = {
+const TRAILS: { readonly [k in Exclude<(typeof TRAIL_IDS)[number], PassId | AwardTrailId>]: Look } = {
   white: { name: 'Chalk', price: 0, blurb: 'Clean white speed lines.' },
   toon: { name: 'Toon Dash', price: 300, blurb: 'Cartoon dust puffs and inky speed lines.' },
   hearts: { name: 'Hearts', price: 350, blurb: 'Little hearts float up behind you.' },
@@ -144,7 +151,7 @@ const TRAILS: { readonly [k in Exclude<(typeof TRAIL_IDS)[number], PassId>]: Loo
  * socks and shorts, and the dearest a material too (gold foil that catches the light, trim that glows at night, a
  * sheen that shifts colour). Your club plays in it; 'club' is the club's own kit.
  */
-const KITS: { readonly [k in Exclude<(typeof KIT_IDS)[number], PassId | 'winter'>]: Look } = {
+const KITS: { readonly [k in Exclude<(typeof KIT_IDS)[number], PassId | 'winter' | AwardKitId>]: Look } = {
   club: { name: 'Club Kit', price: 0, blurb: 'Your club\'s own colours and pattern.' },
   zigzag: { name: 'Zigzag', price: 300, blurb: 'Tangerine with a navy zigzag across the chest.' },
   checker: { name: 'Checkerboard', price: 400, blurb: 'Bold red and white checks, top to socks.' },
@@ -164,7 +171,7 @@ const KITS: { readonly [k in Exclude<(typeof KIT_IDS)[number], PassId | 'winter'
 };
 
 /** PLAYER LOOKS (render/looks.ts): your captain's hair and headgear, the team's boots, your keepers' gloves. */
-const LOOKS: { readonly [k in Exclude<LookId, PassId>]: Look } = {
+const LOOKS: { readonly [k in Exclude<LookId, PassId | AwardLookId>]: Look } = {
   bun: { name: 'Top Bun', price: 350, blurb: 'Your captain ties it all up on top.' },
   tips: { name: 'Frosted Tips', price: 450, blurb: 'Spiky hair with icy dyed tips.' },
   mohawk: { name: 'Mohawk', price: 600, blurb: 'A tall red mohawk. Everyone sees you coming.' },
@@ -191,7 +198,7 @@ const LOOKS: { readonly [k in Exclude<LookId, PassId>]: Look } = {
 };
 
 /** STADIUM STYLE (render/stadiumStyle.ts): your home ground dressed up, every home match. */
-const DECOR: { readonly [k in Exclude<DecorId, PassDecorId>]: Look } = {
+const DECOR: { readonly [k in Exclude<DecorId, PassDecorId | AwardDecorId>]: Look } = {
   mowchecks: { name: 'Mown Checks', price: 300, blurb: 'The lawn mown in a big chessboard.' },
   mowdiag: { name: 'Diagonal Stripes', price: 450, blurb: 'Sharp diagonal mowing stripes.' },
   mowcircle: { name: 'Mown Circles', price: 800, blurb: 'Rings mown out from the centre spot.' },
@@ -260,6 +267,58 @@ const PASS_BLURB: { readonly [k in 'goalfx' | 'trail']: readonly string[] } = {
   ],
 };
 
+/** What each CLUB PASS AWARD is, in a line (meta/passAwards.ts names them): `cat:id`. */
+const AWARD_BLURB: { readonly [key: string]: string } = {
+  'kit:circuit': 'A circuit board, gold tracks and chips that glow at night.',
+  'goalfx:ufo': 'A flying saucer beams up the ball and zooms away.',
+  'celebration:bowling': 'Bowl it down the pitch and your mates go down like pins.',
+  'ball:puffer': 'A spiky puffer fish, fins, eyes and all.',
+  'trail:butterfly': 'Butterflies flutter up off your heels.',
+  'decor:flagpinwheel': 'Corner flags that spin like windmills.',
+  'goalfx:dominoes': 'A ring of giant dominoes topples round the box.',
+  'look:propeller': 'A cap with a little propeller on top.',
+  'kit:paintsplat': 'White, with paint splats and drips in every colour.',
+  'trail:fireflies': 'Glowing fireflies drift and blink behind you.',
+  'ball:ladybird': 'Red with black spots and a little head.',
+  'decor:kickballoons': 'Hot air balloons in your colours lift off at kick off.',
+  'goalfx:jackbox': 'A giant box springs open in the goal. Boing!',
+  'look:jetboots': 'Boots with heel jets that flicker, for the whole team.',
+  'kit:scales': 'Dragon scales with a sheen that shifts as you run.',
+  'celebration:leapfrog': 'Your mates crouch in a line and you leap over every one.',
+  'trail:helix': 'Two strands of light twist round each other behind you.',
+  'ball:yarn': 'A ball of wool, loose ends and all.',
+  'goalfx:planes': 'A flock of paper planes loops out of the net.',
+  'decor:netweb': 'Goal nets woven like a giant spider web.',
+  'kit:halftone': 'Comic book dots, big at the hem, tiny at the top.',
+  'look:bearpaws': 'Furry keeper gloves with pink paw pads.',
+  'ball:peppermint': 'A red and white swirl, like a giant mint.',
+  'trail:rings': 'Puffy cloud rings roll off you as you run.',
+  'goalfx:beanstalk': 'A giant beanstalk shoots up out of the goal.',
+  'decor:mowwaves': 'The lawn mown in rolling waves.',
+  'celebration:shoulders': 'Your mates lift you up on their shoulders.',
+  'kit:argyle': 'Diamonds and fine crossed lines, smart as a jumper.',
+  'look:cybervisor': 'A wraparound visor with a glowing scan line.',
+  'trail:bees': 'A little swarm of bees buzzes after you.',
+  'goalfx:whale': 'A giant whale leaps out behind the goal. Splash!',
+  'ball:robo': 'Steel panels, rivets and one glowing eye.',
+  'kit:patchwork': 'A quilt of patches, stitched together by hand.',
+  'decor:lightfairy': 'Strings of fairy lights round the stands.',
+  'look:pompadour': 'A huge swept up quiff for your captain.',
+  'trail:feathers': 'Soft feathers float down behind you.',
+  'goalfx:ghosts': 'Friendly little ghosts float out of the net.',
+  'ball:monster': 'A fuzzy monster with big eyes and a grin.',
+  'kit:topo': 'Contour lines like a hiking map.',
+  'decor:tifobeach': 'Giant beach balls bounce round the home end.',
+};
+
+/** A CLUB PASS AWARD as a shop item (null: `id` is not one in `cat`). */
+function awardItem(cat: ShopCat, id: string): ShopItem | null {
+  const a = PASS_AWARDS.find((x) => x.cat === cat && x.id === id);
+  if (!a) return null;
+  const slot = cat === 'look' ? LOOK_SLOT_OF[id as LookId] : cat === 'decor' ? DECOR_SLOT_OF[id as DecorId] : undefined;
+  return { cat, id, ...(slot ? { slot } : {}), name: a.name, price: 0, blurb: AWARD_BLURB[`${cat}:${id}`] ?? '', pass: true, award: true };
+}
+
 /** A Club Pass look of the season theme at index `m` (January 0): its goal explosion, trail, kit or player look. */
 const passLook = (cat: 'goalfx' | 'trail' | 'kit' | 'look', m: number): Look => ({
   name: cat === 'look' ? PASS_LOOK[m].name : SEASON_THEMES[m].name,
@@ -281,18 +340,24 @@ const ITEMS: readonly ShopItem[] = [
   ...CELEBRATION_IDS.map((id): ShopItem => ({
     cat: 'celebration', id, name: CELEBRATION_NAMES[id].replace(/-/g, ' '), price: CELEB_PRICE[id], level: CELEBRATION_LEVEL[id], blurb: CELEB_BLURB[id],
   })),
+  ...AWARD_CELEBRATION_IDS.map((id) => awardItem('celebration', id)!),
   ...byPrice(BALL_SKIN_IDS.map((id): ShopItem => ({
     cat: 'ball', id, name: BALL_SKIN_NAMES[id], price: BALL_PRICE[id], level: BALL_SKIN_LEVEL[id], blurb: BALL_BLURB[id],
   }))),
-  ...byPrice(GOAL_FX_IDS.map((id): ShopItem => (isPass(id) ? { cat: 'goalfx', id, ...passLook('goalfx', PASS_IDS.indexOf(id)), pass: true } : { cat: 'goalfx', id, ...GOAL_FX[id] }))),
-  ...byPrice(TRAIL_IDS.map((id): ShopItem => (isPass(id) ? { cat: 'trail', id, ...passLook('trail', PASS_IDS.indexOf(id)), pass: true } : { cat: 'trail', id, ...TRAILS[id] }))),
+  ...byPrice(GOAL_FX_IDS.map((id): ShopItem => awardItem('goalfx', id)
+    ?? (isPass(id) ? { cat: 'goalfx', id, ...passLook('goalfx', PASS_IDS.indexOf(id)), pass: true } : { cat: 'goalfx', id, ...GOAL_FX[id as keyof typeof GOAL_FX] }))),
+  ...byPrice(TRAIL_IDS.map((id): ShopItem => awardItem('trail', id)
+    ?? (isPass(id) ? { cat: 'trail', id, ...passLook('trail', PASS_IDS.indexOf(id)), pass: true } : { cat: 'trail', id, ...TRAILS[id as keyof typeof TRAILS] }))),
   ...byPrice(EVENT_BALL_IDS.map((id): ShopItem => ({ cat: 'ball', id, ...EVENT_LOOKS[`ball:${id}`], price: 0, pass: true, event: 'WINTER CUP' }))),
-  ...byPrice(KIT_IDS.map((id): ShopItem => (isPass(id) ? { cat: 'kit', id, ...passLook('kit', PASS_IDS.indexOf(id)), pass: true }
-    : id === 'winter' ? { cat: 'kit', id, ...EVENT_LOOKS['kit:winter'], price: 0, pass: true, event: 'WINTER CUP' } : { cat: 'kit', id, ...KITS[id] }))),
-  ...bySlot(LOOK_ORDER)(LOOK_IDS.map((id): ShopItem => ({
-    cat: 'look', id, slot: LOOK_SLOT_OF[id], ...(isPass(id) ? { ...passLook('look', PASS_IDS.indexOf(id)), pass: true as const } : LOOKS[id]),
+  ...AWARD_BALL_IDS.map((id) => awardItem('ball', id)!),
+  ...byPrice(KIT_IDS.map((id): ShopItem => awardItem('kit', id) ?? (isPass(id) ? { cat: 'kit', id, ...passLook('kit', PASS_IDS.indexOf(id)), pass: true }
+    : id === 'winter' ? { cat: 'kit', id, ...EVENT_LOOKS['kit:winter'], price: 0, pass: true, event: 'WINTER CUP' } : { cat: 'kit', id, ...KITS[id as keyof typeof KITS] }))),
+  ...bySlot(LOOK_ORDER)(LOOK_IDS.map((id): ShopItem => awardItem('look', id) ?? ({
+    cat: 'look', id, slot: LOOK_SLOT_OF[id], ...(isPass(id) ? { ...passLook('look', PASS_IDS.indexOf(id)), pass: true as const } : LOOKS[id as keyof typeof LOOKS]),
   }))),
   ...bySlot(DECOR_ORDER)(DECOR_IDS.map((id): ShopItem => {
+    const award = awardItem('decor', id);
+    if (award) return award;
     const signature = /^(net|kick)pass(\d{2})$/.exec(id);
     if (signature) {
       const theme = SEASON_THEMES[Number(signature[2]) - 1].name;
@@ -301,7 +366,7 @@ const ITEMS: readonly ShopItem[] = [
         blurb: signature[1] === 'net' ? 'Signature collection: luminous diamond weave in the theme colours, around both goals.'
           : 'Signature collection: a constellation assembles over the stand at walkout, scoring and victory. Yours for good.' };
     }
-    return { cat: 'decor', id, slot: DECOR_SLOT_OF[id], ...DECOR[id as Exclude<DecorId, PassDecorId>] };
+    return { cat: 'decor', id, slot: DECOR_SLOT_OF[id], ...DECOR[id as Exclude<DecorId, PassDecorId | AwardDecorId>] };
   })),
 ].map((it) => (it.price === 0 ? { ...it, level: undefined } : it));
 
@@ -316,13 +381,14 @@ export function seasonPassItems(id: string): { goalfx: ShopItem; trail: ShopItem
 
 // ------------------------------------------------------------------ rarity (status: shown on every tile)
 
-export type ItemTier = 'common' | 'rare' | 'epic' | 'legendary' | 'season' | 'event';
+export type ItemTier = 'common' | 'rare' | 'epic' | 'legendary' | 'season' | 'event' | 'award';
 export const ITEM_TIER_NAMES: { readonly [k in ItemTier]: string } = {
-  common: 'COMMON', rare: 'RARE', epic: 'EPIC', legendary: 'LEGENDARY', season: 'CLUB PASS', event: 'WINTER CUP',
+  common: 'COMMON', rare: 'RARE', epic: 'EPIC', legendary: 'LEGENDARY', season: 'CLUB PASS', event: 'WINTER CUP', award: 'PASS AWARD',
 };
 
-/** An item's rarity, by price (the free starters are common); Club Pass looks are their own tier. */
-export function itemTier(it: Pick<ShopItem, 'price' | 'pass' | 'event'>): ItemTier {
+/** An item's rarity, by price (the free starters are common); Club Pass looks, event prizes and pass awards are their own tiers. */
+export function itemTier(it: Pick<ShopItem, 'price' | 'pass' | 'event' | 'award'>): ItemTier {
+  if (it.award) return 'award';
   if (it.event) return 'event';
   if (it.pass) return 'season';
   return it.price >= 3000 ? 'legendary' : it.price >= 1000 ? 'epic' : it.price >= 500 ? 'rare' : 'common';

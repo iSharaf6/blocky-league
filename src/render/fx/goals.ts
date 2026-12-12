@@ -148,6 +148,94 @@ function bolt(K: FxKit, s: Show, u: number, w: number, big: number): void {
   K.cue('crack');
 }
 
+// ------------------------------------------------------------------ Club Pass award shows' tables and helpers
+
+/**
+ * A whisker of growth for a prop that hands over to its next pose (a domino standing, then toppling, then
+ * lying; a saucer hovering, then zipping off): with any growth it goes the instant its time is up rather than
+ * shrinking away first (FxKit.draw), so the next one takes over in the same frame without a blink.
+ */
+const HOLD = 1e-4;
+
+/** UFO ABDUCTION: where the saucer hovers (u, y), when it zips off, and its getaway (speed along u, up, lift). */
+const UFO_U = 1.4, UFO_Y = 4.3, UFO_GO = 1.95, UFO_ZU = 9, UFO_ZY = 5, UFO_ZG = 26;
+const UFO_SPIN = 2.6;
+
+/** DOMINO RUN: how many, how tall, when the ball tips the first, the beat between them, a topple (it rides on the next one down, so a topple outlasts the beat) and the end. */
+const DOM_N = 11, DOM_H = 2, DOM_T0 = 0.55, DOM_STEP = 0.1, DOM_FALL = 0.34, DOM_END = 2.95;
+/** The run: a wave out of the goal mouth over the box (u, w, then its unit heading du, dw), lens on +w. */
+const DOM = new Float32Array(DOM_N * 4);
+/** A toppled domino's lean (rad from upright): resting on the next one's back, its thickness across the gap. */
+const DOM_LEAN = layDominoes();
+
+function layDominoes(): number {
+  const steps = 1600;
+  const at = (i: number, out: Float32Array, o: number): void => {
+    const u = 1 + (8 * i) / steps;
+    const ph = ((u - 1) * Math.PI) / 8;
+    const du = 1, dw = 2.4 * (Math.PI / 8) * Math.cos(ph), l = Math.hypot(du, dw);
+    out[o] = u; out[o + 1] = 2.4 * Math.sin(ph); out[o + 2] = du / l; out[o + 3] = dw / l;
+  };
+  const a = new Float32Array(4), b = new Float32Array(4);
+  let len = 0;
+  for (let i = 1; i <= steps; i++) {
+    at(i - 1, a, 0); at(i, b, 0);
+    len += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  const gap = len / (DOM_N - 1);
+  let run = 0, k = 0;
+  for (let i = 0; i <= steps && k < DOM_N; i++) {
+    if (i > 0) {
+      at(i - 1, a, 0); at(i, b, 0);
+      run += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    }
+    if (run >= k * gap - 1e-6 || i === steps) at(i, DOM, 4 * k++);
+  }
+  return Math.acos(Math.min(1, (DOM_H * 2) / 11 / gap));
+}
+
+/** JACK IN THE BOX: the box's stripes, bottom to top (palette slots: no blue in them). */
+const JACK_STRIPES = [3, 1, 0, 1] as const;
+
+/** PAPER PLANES: the volleys out of the net. */
+const PLANE_VOLLEYS = [0, 0.3, 0.6] as const;
+
+/** BEANSTALK: stalk segments. */
+const STALK_N = 16;
+
+/**
+ * WHALE BREACH: the leap, from under the grass behind the goal (where the boards leave room) over the bar into
+ * the box: start, landing u, the depth it rises from and dives back to, flight time, gravity. The nose meets
+ * the grass again at WH_IN.
+ */
+const WH_U0 = -3.4, WH_U1 = 5, WH_Y0 = -2.2, WH_T = 2.25, WH_G = 10, WH_IN = 1.78;
+const WH_VU = (WH_U1 - WH_U0) / WH_T, WH_VY = (WH_G * WH_T) / 2;
+
+/** GHOST PARADE: how many. */
+const GHOST_N = 10;
+
+/** A pool of water on the grass at (u, w) for `life` s (WHALE BREACH). */
+function pond(K: FxKit, u: number, w: number, life: number): void {
+  const p = K.add(SH.disc, u, 0.03, w, 0, 0, 0, 3.4, life, WATER[0]);
+  p.f |= F.FLAT | F.POP | F.KEEP;
+  const rim = K.add(SH.ring, u, 0.04, w, 0, 0, 0, 3.6, life, WATER[2]);
+  rim.f |= F.FLAT | F.POP | F.KEEP;
+}
+
+/** Water bursting up out of a pool at (u, w): rings rolling out, drops falling back, foam. */
+function splash(K: FxKit, s: Show, u: number, w: number, big: number): void {
+  for (let i = 0; i < 2; i++) {
+    const p = K.add(SH.ring, u, 0.06, w, 0, 0, 0, 2.4, 0.7 + i * 0.2, i ? WATER[2] : 0xffffff);
+    p.f |= F.FLAT; p.gs = (12 - i * 4) * big * s.k; p.delay = i * 0.12;
+  }
+  for (let i = 0; i < 28 * big; i++) {
+    const ang = Math.random() * TAU, v = r(1, 4) * big;
+    const p = K.add(SH.blob, u + Math.cos(ang) * 0.8, 0.3, w + Math.sin(ang) * 0.8, Math.cos(ang) * v, r(4, 8) * big, Math.sin(ang) * v, r(0.3, 0.55), r(1, 1.6), WATER[i % 4]);
+    p.g = 14; p.b = 0; p.f |= F.LAND;
+  }
+  for (let i = 0; i < 8; i++) puff(K, u + r(-1, 1), 0.4, w + r(-1, 1), r(-1.5, 1.5), r(1, 2.5), r(-1.5, 1.5), r(0.8, 1.2), r(0.6, 0.9), i % 2 ? 0xffffff : WATER[3]);
+}
+
 // ------------------------------------------------------------------ the shows
 
 export const GOAL_SHOWS: { readonly [id: string]: GoalShowDef } = {
@@ -975,6 +1063,366 @@ export const GOAL_SHOWS: { readonly [id: string]: GoalShowDef } = {
         flash(K, u, 1.5, w, 4, 0xffffff);
       }
       if (b > 0.5) snowfall(K, K.rate(s, 0, 40, dt), 9);
+    },
+  },
+
+  // ---------------------------------------------------------------- Club Pass awards (meta/passAwards.ts)
+
+  /** UFO ABDUCTION: a flying saucer swoops in over the goal mouth, beams up the ball and bits of net, then zips off. */
+  ufo: {
+    dur: 2.9, still: 1.25, run(K, s, a, b, dt) {
+      const hu = UFO_U, hy = UFO_Y, hw = s.cw * 1.2, top = hy - 0.75;
+      if (hit(a, b, 0)) {
+        // In from high behind the goal, braking hard into the hover (drag: 1 - e^-4.5t of the way there).
+        const D = 4.5, su = -7.5, sy = 9.5;
+        const p = K.add(SH.ufo, su, sy, hw, (hu - su) * D, (hy - sy) * D, 0, 3.4, UFO_GO, 0xffffff);
+        p.drag = D; p.gs = HOLD; p.f |= F.KEEP | F.WOB; p.wob = 0.14; p.wy = UFO_SPIN;
+        p.emit = EMIT.glint; p.er = 6; p.pal = s.pal;
+        s.v[0] = p.seed;
+        K.cue('whoosh');
+      }
+      if (hit(a, b, 0.8)) {
+        // The tractor beam: a soft column, a brighter core, a cone of rays and a lit pad on the grass.
+        const life = UFO_GO - 0.8;
+        K.beamTo(hu, top, hw, hu, 0, hw, 2.2, life, 0x2f6a24);
+        K.beamTo(hu, top, hw, hu, 0, hw, 0.9, life, 0x5cbf40);
+        for (let i = 0; i < 8; i++) {
+          const c = Math.cos((i / 8) * TAU), sn = Math.sin((i / 8) * TAU);
+          K.beamTo(hu + c * 0.55, top, hw + sn * 0.55, hu + c * 1.9, 0.02, hw + sn * 1.9, 0.1, life, pc(s, 0));
+        }
+        const pad = K.add(SH.disc, hu, 0.03, hw, 0, 0, 0, 4, life, pc(s, 0));
+        pad.f |= F.FLAT | F.POP | F.KEEP;
+        // The ball, beamed up spinning.
+        const ball = K.add(SH.football, hu, 0.4, hw, 0, (top - 0.6) / 1.05, 0, 0.6, 1.05, 0xffffff);
+        ball.wx = 3; ball.wy = 5;
+        flash(K, hu, top, hw, 3, pc(s, 0));
+        K.cue('whoosh');
+      }
+      // (Everything the beam lifts gets into the saucer by the time it leaves: what starts late rises faster.)
+      const left = UFO_GO - b;
+      if (b > 0.8 && left > 0.3) {
+        // Rings climbing the beam.
+        const n = K.rate(s, 0, 6, dt);
+        for (let i = 0; i < n; i++) {
+          const T = Math.min(1, left);
+          const p = K.add(SH.ring, hu, 0.15, hw, 0, (top - 0.45) / T, 0, 3.6, T, pc(s, ((b * 6) | 0) % 2 ? 0 : 2));
+          p.f |= F.FLAT; p.gs = (-2 / T) * s.k;
+        }
+        // Bits of net torn off and turf from the goal mouth, sucked up into the saucer.
+        const m = K.rate(s, 1, 30, dt);
+        for (let i = 0; i < m; i++) {
+          const net = Math.random() < 0.4;
+          const u0 = net ? r(-1.8, -0.2) : hu + r(-1.6, 1.6);
+          const y0 = net ? r(0.3, 2.3) : r(0.1, 0.5);
+          const w0 = hw + (net ? r(-2.6, 2.6) : r(-1.6, 1.6));
+          const T = Math.min(r(0.8, 1.2), left);
+          const p = K.add(SH.cube, u0, y0, w0, (hu - u0) / T, (top - y0) / T, (hw - w0) / T, r(0.14, 0.24), T, net ? (i % 2 ? 0xf4f4f4 : 0xc9d1dc) : GRASS[i % 4]);
+          FxKit.tumble(p, 5);
+        }
+        const g = K.rate(s, 2, 16, dt);
+        for (let i = 0; i < g; i++) {
+          const ang = Math.random() * TAU, rr = r(0.2, 1.5), T = Math.min(r(0.9, 1.3), left);
+          const u0 = hu + Math.cos(ang) * rr, w0 = hw + Math.sin(ang) * rr;
+          const p = K.add(SH.sparkle, u0, 0.2, w0, ((hu - u0) / T) * 0.6, (top - 0.2) / T, ((hw - w0) / T) * 0.6, r(0.3, 0.45), T, pc(s, i + 1));
+          p.f |= F.FACE | F.TWINK;
+        }
+      }
+      if (hit(a, b, UFO_GO)) {
+        // The getaway: the same saucer (same spin, same wobble) takes over the hover and shoots off up the sky.
+        const p = K.add(SH.ufo, hu, hy, hw, UFO_ZU, UFO_ZY, 0, 3.4, 0.6, 0xffffff);
+        p.g = -UFO_ZG; p.f |= F.KEEP | F.WOB; p.wob = 0.14; p.wy = 9;
+        p.ry = UFO_SPIN * UFO_GO; p.seed = s.v[0] + UFO_GO * 5;
+        p.emit = EMIT.sparks; p.er = 70; p.pal = s.pal;
+        flash(K, hu, hy, hw, 4, 0xffffff);
+        for (let i = 0; i < 18; i++) {
+          const ang = Math.random() * TAU, v = r(2, 4);
+          const q = K.add(SH.sparkle, hu, hy - 0.4, hw, Math.cos(ang) * v, r(-1, 2), Math.sin(ang) * v, r(0.3, 0.5), r(0.9, 1.4), pc(s, i));
+          q.f |= F.FACE | F.TWINK; q.g = 1.2; q.drag = 2;
+        }
+        K.cue('whoosh');
+      }
+      if (b > UFO_GO && b < UFO_GO + 0.45) {
+        // Its streak: short bright dashes laid along the path behind it.
+        const n = K.rate(s, 3, 50, dt);
+        const t1 = b - UFO_GO, t0 = Math.max(0, t1 - 0.06);
+        for (let i = 0; i < n; i++) {
+          const u0 = hu + UFO_ZU * t0, y0 = hy + UFO_ZY * t0 + 0.5 * UFO_ZG * t0 * t0;
+          const u1 = hu + UFO_ZU * t1, y1 = hy + UFO_ZY * t1 + 0.5 * UFO_ZG * t1 * t1;
+          K.beamTo(u0, y0, hw, u1, y1, hw, 0.6, 0.3, pc(s, 2));
+          K.beamTo(u0, y0, hw, u1, y1, hw, 0.22, 0.3, 0xffffff);
+        }
+      }
+    },
+  },
+
+  /** DOMINO RUN: giant dominoes pop up in a wave over the box, the ball rolls out of the net and tips the first, and down they go. */
+  dominoes: {
+    dur: 3, still: 1.25, stageK: 0.24, run(K, s, a, b) {
+      const cw = s.cw;
+      if (hit(a, b, 0)) K.cue('pop');
+      for (let i = 0; i < DOM_N; i++) {
+        const o = i * 4;
+        const u = DOM[o], w = DOM[o + 1] * cw, du = DOM[o + 2], dw = DOM[o + 3] * cw;
+        const up = i * 0.04, fall = DOM_T0 + i * DOM_STEP, land = fall + DOM_FALL;
+        const lean = i === DOM_N - 1 ? 1.46 : DOM_LEAN;
+        // Standing, toppling, lying: three props handing over in the same frame.
+        if (hit(a, b, up)) {
+          const p = K.add(SH.domino, u, 0, w, 0, 0, 0, DOM_H, fall - up, 0xffffff);
+          K.aim(p, du, 0, dw); p.f |= F.POP; p.gs = HOLD;
+          puff(K, u, 0.2, w, 0, 0.5, 0, 0.45, 0.4, DUST[i % 3]);
+        }
+        if (hit(a, b, fall)) {
+          const p = K.add(SH.domino, u, 0, w, 0, 0, 0, DOM_H, DOM_FALL, 0xffffff);
+          K.aim(p, du, 0, dw); p.wx = lean / DOM_FALL; p.gs = HOLD;
+        }
+        if (hit(a, b, land)) {
+          const p = K.add(SH.domino, u, 0, w, 0, 0, 0, DOM_H, DOM_END - land, 0xffffff);
+          K.aim(p, du, 0, dw); p.rx = lean; p.f |= F.KEEP;
+          const reach = DOM_H * Math.sin(lean), at = DOM_H * Math.cos(lean);
+          // (A small dusty puff, not a white one: white puffs run together with the white dominoes into one cloud.)
+          puff(K, u + du * reach, 0.2, w + dw * reach, du * 0.6, 0.4, dw * 0.6, 0.42, 0.38, DUST[i % 3]);
+          const sp = K.add(SH.sparkle, u + du * reach, at + 0.5, w + dw * reach, 0, 1.2, 0, 0.5, 0.5, pc(s, 2 + (i % 3)));
+          sp.f |= F.FACE | F.POP;
+          if (i % 4 === 1) K.cue('pop');
+        }
+      }
+      // The ball rolls out of the net into the first domino's back, then rests there.
+      const bu = DOM[0], bw = DOM[1] * cw, hu = DOM[2], hw = DOM[3] * cw;
+      const roll = 0.5, v = 6.4, stop = 0.55;
+      if (hit(a, b, DOM_T0 - roll)) {
+        const back = stop + v * roll;
+        const p = K.add(SH.football, bu - hu * back, 0.35, bw - hw * back, hu * v, 0, hw * v, 0.7, roll, 0xffffff);
+        K.aim(p, hu, 0, hw); p.wx = v / 0.35; p.gs = HOLD;
+      }
+      if (hit(a, b, DOM_T0)) {
+        const p = K.add(SH.football, bu - hu * stop, 0.35, bw - hw * stop, -hu * 1.2, 0, -hw * 1.2, 0.7, 1.6, 0xffffff);
+        K.aim(p, hu, 0, hw); p.rx = (v / 0.35) * roll; p.wx = -3; p.drag = 2.5; p.f |= F.KEEP;
+        K.cue('pop');
+      }
+      // The last one down: a burst of confetti off its end.
+      if (hit(a, b, DOM_T0 + (DOM_N - 1) * DOM_STEP + DOM_FALL + 0.05)) {
+        const o = (DOM_N - 1) * 4;
+        const u = DOM[o] + DOM[o + 2] * DOM_H, w = (DOM[o + 1] + DOM[o + 3] * DOM_H) * cw;
+        flash(K, u, 0.8, w, 4, pc(s, 2));
+        for (let i = 0; i < 46; i++) flake(K, u, 0.6, w, r(-4, 4), r(5, 9), r(-4, 4), pc(s, 2 + (i % 3)));
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * TAU;
+          const p = K.add(SH.star, u, 1, w, Math.cos(ang) * 4, r(4, 7), Math.sin(ang) * 4, 0.5, r(0.8, 1.1), pc(s, 2 + (i % 3)));
+          p.g = 6; p.drag = 1.5; p.f |= F.FACE | F.TWINK;
+        }
+        K.cue('boom');
+      }
+    },
+  },
+
+  /** JACK IN THE BOX: a striped box in the goal mouth cranks, the lid flies and a googly-eyed spring buddy boings out. */
+  jackbox: {
+    dur: 3, still: 1.3, run(K, s, a, b, dt) {
+      const u = 1.5, w = s.cw * 0.8, bs = 2, open = 0.72, end = 2.95;
+      if (hit(a, b, 0)) {
+        for (let j = 0; j < 4; j++) {
+          const p = K.add(SH.cube, u, ((j + 0.5) * bs) / 4, w, 0, 0, 0, bs, end, pc(s, JACK_STRIPES[j]));
+          p.sy = 0.25; p.f |= F.POP | F.KEEP;
+        }
+        const lid = K.add(SH.cube, u, bs + 0.13, w, 0, 0, 0, bs + 0.2, open, pc(s, 4));
+        lid.sy = 0.11; lid.f |= F.POP | F.KEEP; lid.gs = HOLD;
+        // A star on the side facing the lens, and the crank on the pitch side, turning.
+        const star = K.add(SH.star, u, bs * 0.5, w + s.cw * (bs / 2 + 0.05), 0, 0, 0, 1.3, end, 0xffffff);
+        K.aim(star, 0, 0, s.cw); star.f |= F.POP | F.KEEP;
+        const axle = K.add(SH.cube, u + bs / 2 + 0.2, bs * 0.55, w, 0, 0, 0, 0.4, end, 0x9aa3b2);
+        K.aim(axle, 1, 0, 0); axle.sx = axle.sy = 0.45; axle.f |= F.POP | F.KEEP;
+        const crank = K.add(SH.cube, u + bs / 2 + 0.42, bs * 0.55, w, 0, 0, 0, 1, end, pc(s, 2));
+        K.aim(crank, 1, 0, 0); crank.sx = crank.sz = 0.18; crank.wz = 7; crank.f |= F.POP | F.KEEP;
+        K.cue('pop');
+      }
+      if (hit(a, b, open)) {
+        // POP: the lid flips off backwards (clear of the face), the buddy springs up out of the box (an overshoot,
+        // then a lazy sway on its coil).
+        const lid = K.add(SH.cube, u, bs + 0.13, w, r(-3, -2), 9.5, -s.cw * 1, bs + 0.2, end - open, pc(s, 4));
+        lid.sy = 0.11; lid.g = 14; lid.b = 0.35; lid.wx = -6; lid.wz = 4; lid.f |= F.KEEP;
+        const jack = K.add(SH.jackbox, u, bs, w, 0, 0, 0, 3.4, end - open, 0xffffff);
+        jack.f |= F.POP | F.KEEP | F.FACEY | F.WOB; jack.wob = 0.24; jack.die = DIE.stars; jack.pal = s.pal;
+        const ring = K.add(SH.ring, u, bs + 2.2, w, 0, 0, 0, 1.5, 0.35, 0xffffff);
+        ring.f |= F.FACE; ring.gs = 14 * s.k;
+        flash(K, u, bs + 1.5, w, 4, pc(s, 1));
+        for (const sd of SIDES) {
+          // (Out of the box's sides and away from the face, so the buddy is the thing you see.)
+          for (let i = 0; i < 20; i++) flake(K, u, bs + r(0.3, 1.4), w + sd * 1.3, r(-2, 3), r(3.5, 6), sd * r(2.5, 6), pc(s, i));
+          for (let i = 0; i < 4; i++) {
+            const p = K.add(SH.cube, u, bs + 0.6, w + sd * 1.3, r(-1, 2), r(5, 7), sd * r(2, 4), 0.5, r(2, 2.4), pc(s, i + 1));
+            p.sx = 0.16; p.sy = 0.05; p.sz = 2.4; p.g = 6; p.drag = 1.2; p.term = 2.4; p.f |= F.SWAY; p.sw = 3; p.wx = r(4, 8);
+          }
+        }
+        for (let i = 0; i < 10; i++) {
+          const ang = (i / 10) * TAU;
+          const p = K.add(SH.star, u, bs + 2.2, w, Math.cos(ang) * 5, Math.sin(ang) * 5 + 2, 0, 0.5, r(0.6, 0.9), pc(s, i));
+          p.drag = 2.5; p.g = 3; p.f |= F.FACE | F.TWINK;
+        }
+        K.cue('pop');
+        K.cue('whoosh');
+      }
+      if (b > open + 0.4 && b < 2.4) {
+        const n = K.rate(s, 0, 18, dt);
+        for (let i = 0; i < n; i++) flake(K, u + r(-4, 6), r(7, 8), w + r(-5, 5), 0, -1, 0, pc(s, i + (b * 10 | 0)), 2.2);
+      }
+    },
+  },
+
+  /** PAPER PLANES: three volleys of folded planes launch out of the net and loop and glide all round the box. */
+  planes: {
+    dur: 3, still: 1.1, run(K, s, a, b) {
+      for (let v = 0; v < PLANE_VOLLEYS.length; v++) {
+        if (!hit(a, b, PLANE_VOLLEYS[v])) continue;
+        for (let i = 0; i < 9; i++) {
+          const lead = v === 0 && i === 0;
+          const p = K.add(SH.paperplane, r(-1.4, -0.3), r(0.6, 2.1), r(-3, 3), r(4, 7), r(2.5, 4.5), r(-2.5, 2.5) + s.cw, lead ? 2.2 : r(1.25, 1.55), r(2.2, 2.6), lead ? pc(s, 2) : pc(s, i + v));
+          // (SWAY's turning push swings each round in loops; AIM keeps its nose on its course.)
+          p.f |= F.AIM | F.SWAY; p.sw = r(12, 17); p.g = 5; p.term = 1.1; p.drag = 1.1; p.rz = r(-0.4, 0.4);
+          if (i % 3 === 0) { p.emit = EMIT.glint; p.er = 5; p.pal = s.pal; }
+        }
+        for (let i = 0; i < 5; i++) flake(K, r(-1, 0), r(0.6, 2), r(-3, 3), r(2, 5), r(2, 5), r(-2, 2), pc(s, 0), r(1, 1.4));
+        K.cue('whoosh');
+      }
+    },
+  },
+
+  /** BEANSTALK: a giant beanstalk bursts out of the goal mouth and twists up, leaves unfurling, to a golden sparkle. */
+  beanstalk: {
+    dur: 3, still: 1.5, run(K, s, a, b, dt) {
+      const u = 1.6, w = s.cw * 0.9, peak = 5.3, end = 2.85;
+      if (hit(a, b, 0)) {
+        const mound = K.add(SH.disc, u, 0.03, w, 0, 0, 0, 2.8, end, FX_DIRT[0]);
+        mound.f |= F.FLAT | F.POP | F.KEEP;
+        for (let i = 0; i < 26; i++) {
+          const ang = Math.random() * TAU, v = r(2, 5);
+          const p = K.add(SH.cube, u, 0.3, w, Math.cos(ang) * v, r(5, 9), Math.sin(ang) * v, r(0.2, 0.35), r(1.2, 1.8), FX_DIRT[i % 3]);
+          p.g = 14; p.b = 0.25;
+          FxKit.tumble(p, 8);
+        }
+        dustRing(K, u, w, 16, 5);
+        K.cue('boom');
+      }
+      for (let i = 0; i < STALK_N; i++) {
+        const t = i * 0.065;
+        if (!hit(a, b, t)) continue;
+        const y = 0.3 + i * 0.31, ph = i * 0.45;
+        const seg = K.add(SH.vine, u + Math.cos(ph) * 0.3, y, w + Math.sin(ph) * 0.3, 0, 0, 0, 1.05 - i * 0.035, end - t, 0xffffff);
+        seg.f |= F.POP | F.KEEP; seg.ry = ph;
+        // A thinner strand twining round it.
+        const ph2 = ph * 1.4 + Math.PI;
+        const tw = K.add(SH.vine, u + Math.cos(ph2) * 0.62, y + 0.1, w + Math.sin(ph2) * 0.62, 0, 0, 0, 0.42, end - t - 0.04, 0xffffff);
+        tw.f |= F.POP | F.KEEP; tw.ry = ph2; tw.delay = 0.04;
+        if (i % 3 === 2) {
+          // A pair of big leaves unfurling off it, side on to the lens (their faces across the gantry's view).
+          for (const sd of SIDES) {
+            const ou = sd, ow = (i % 2 ? 0.35 : -0.35) * sd, ol = Math.hypot(ou, ow);
+            const size = 1.7 - i * 0.045;
+            const leaf = K.add(SH.leaf, u + (ou / ol) * size * 0.5, y + 0.25, w + (ow / ol) * size * 0.5, 0, 0, 0, size, end - t - 0.1, pc(s, (i + (sd > 0 ? 0 : 1)) % 3));
+            K.aim(leaf, -ow / ol, 0, ou / ol);
+            leaf.f |= F.POP | F.KEEP | F.WOB; leaf.wob = 0.1; leaf.delay = 0.1;
+          }
+        }
+      }
+      if (hit(a, b, 1.15)) {
+        // The golden sparkle at the top: a big twinkle over a smaller one turned 45, a soft halo, a burst.
+        const big = K.add(SH.sparkle, u, peak, w, 0, 0, 0, 1.6, end - 1.15, pc(s, 3));
+        big.f |= F.FACE | F.POP | F.KEEP; big.wz = 0.8;
+        const small = K.add(SH.sparkle, u, peak, w, 0, 0, 0, 1.1, end - 1.15, 0xffffff);
+        small.f |= F.FACE | F.POP | F.KEEP; small.rz = Math.PI / 4; small.wz = -1.2; small.emit = EMIT.glint; small.er = 10; small.pal = GOLD;
+        const halo = K.add(SH.glow, u, peak, w, 0, 0, 0, 2.4, end - 1.15, 0x6a5210);
+        halo.f |= F.KEEP | F.TWINK;
+        flash(K, u, peak, w, 4, 0xffd23a, 0.2);
+        for (let i = 0; i < 24; i++) {
+          const ang = Math.random() * TAU, e = r(-0.8, 0.8), v = r(3, 7);
+          const p = K.add(SH.sparkle, u, peak, w, Math.cos(ang) * Math.cos(e) * v, Math.sin(e) * v, Math.sin(ang) * Math.cos(e) * v, r(0.3, 0.5), r(0.7, 1.1), GOLD[i % 4]);
+          p.drag = 2; p.g = 1; p.f |= F.FACE | F.TWINK;
+        }
+        K.cue('coin');
+      }
+      if (b > 1.25 && b < 2.6) {
+        const n = K.rate(s, 0, 14, dt);
+        for (let i = 0; i < n; i++) {
+          const p = K.add(SH.sparkle, u + r(-1.5, 1.5), peak + r(-0.5, 0.5), w + r(-1.5, 1.5), r(-0.5, 0.5), -r(0.3, 0.8), r(-0.5, 0.5), r(0.25, 0.4), r(1.2, 1.8), GOLD[i % 4]);
+          p.f |= F.FACE | F.TWINK | F.SWAY; p.sw = 1;
+        }
+      }
+      if (b > 2.1 && b < 2.75) {
+        const n = K.rate(s, 1, 9, dt);
+        for (let i = 0; i < n; i++) {
+          const p = K.add(SH.leaf, u + r(-1.2, 1.2), r(1.5, 5), w + r(-1.2, 1.2), r(-1, 1), 0, r(-1, 1), r(0.6, 0.9), r(1.2, 1.6), pc(s, i));
+          p.g = 3; p.term = 1.2; p.drag = 1; p.f |= F.SWAY; p.sw = 3;
+          FxKit.tumble(p, 3);
+        }
+      }
+    },
+  },
+
+  /** WHALE BREACH: a big friendly whale leaps out of a pool behind the goal, sails over the bar spouting, and dives into the box. */
+  whale: {
+    dur: 3.2, still: 1.1, stageK: 0.26, run(K, s, a, b, dt) {
+      const w = s.cw * 1.5;
+      // Where its nose comes up and goes back down.
+      const inU = WH_U0 + 0.7, outU = WH_U0 + WH_VU * WH_IN + 1;
+      if (hit(a, b, 0)) {
+        const p = K.add(SH.whale, WH_U0, WH_Y0, w, WH_VU, WH_VY, 0, 4.6, WH_T, 0xffffff);
+        p.g = WH_G; p.f |= F.AIM | F.KEEP; p.emit = EMIT.rain; p.er = 10;
+        pond(K, inU, w, 1.5);
+        splash(K, s, inU, w, 1);
+        K.cue('whoosh');
+      }
+      if (hit(a, b, WH_IN - 0.3)) pond(K, outU, w, 3 - WH_IN);
+      if (b > 0.85 && b < 1.45) {
+        // The spout, out of the blowhole on its back (just ahead of its middle), as it sails over the top.
+        const vy = WH_VY - WH_G * b, l = Math.hypot(WH_VU, vy), du = WH_VU / l, dy = vy / l;
+        const cu = WH_U0 + WH_VU * b, cy = WH_Y0 + WH_VY * b - 0.5 * WH_G * b * b;
+        const hu = cu + du * 0.8 - dy * 0.9, hy = cy + dy * 0.8 + du * 0.9;
+        const n = K.rate(s, 0, 70, dt);
+        for (let i = 0; i < n; i++) {
+          const p = K.add(SH.blob, hu, hy, w + r(-0.2, 0.2), WH_VU * 0.7 + r(-0.8, 0.8), r(2.5, 4.5), r(-0.8, 0.8), r(0.3, 0.5), r(0.6, 0.9), WATER[1 + (i % 3)]);
+          p.g = 12; p.drag = 0.5;
+        }
+      }
+      if (hit(a, b, WH_IN)) {
+        splash(K, s, outU, w, 1.3);
+        flash(K, outU, 1, w, 4, WATER[2]);
+        K.cue('boom');
+      }
+      if (b > WH_IN && b < WH_T) {
+        const n = K.rate(s, 1, 40, dt);
+        for (let i = 0; i < n; i++) {
+          const p = K.add(SH.blob, outU + r(-1, 1), 0.3, w + r(-1, 1), r(-2, 2), r(5, 9), r(-2, 2), r(0.3, 0.5), r(1, 1.4), WATER[i % 4]);
+          p.g = 14; p.b = 0; p.f |= F.LAND;
+        }
+      }
+    },
+  },
+
+  /** GHOST PARADE: friendly little ghosts float out of the goal mouth one by one and parade round both sides of the box, then fade. */
+  ghosts: {
+    dur: 3.4, still: 1.6, run(K, s, a, b) {
+      const cu = 3.2, cw = s.cw * 0.4, R = 3.6;
+      if (hit(a, b, 0)) {
+        // A wisp of mist curling out of the net.
+        for (let i = 0; i < 10; i++) {
+          const p = K.add(SH.blob, r(-1.6, 0), r(0.3, 1.8), r(-3, 3), r(0.6, 1.6), r(0.4, 0.9), r(-0.4, 0.4), r(0.4, 0.65), r(0.6, 0.9), i % 2 ? pc(s, 1) : pc(s, 2));
+          p.f |= F.PUFF; p.drag = 1.2;
+        }
+        K.cue('whoosh');
+      }
+      const mu = cu - R;
+      for (let i = 0; i < GHOST_N; i++) {
+        const t = 0.05 + i * 0.18;
+        if (!hit(a, b, t)) continue;
+        // Round a ring over the box from the goal mouth, every other one the other way, so two lines parade round
+        // either side and meet out front (an orbit runs in world angles).
+        const y = 1.7 + (i % 2) * 0.5;
+        const g = K.add(SH.ghost, cu, y, cw, 0, 0, 0, r(1.45, 1.7), 1.7, i === 4 ? pc(s, 2) : pc(s, i % 2));
+        K.orbit(g, 0, R, (i % 2 ? 1.9 : -1.9), 0.25, 0.4, Math.atan2(-s.fz, -s.fx));
+        g.f |= F.FACE | F.POP | F.WOB; g.wob = 0.2; g.emit = EMIT.glint; g.er = 3; g.pal = s.pal; g.die = DIE.sparkle;
+        // A little puff where it comes out.
+        puff(K, mu, y, cw, 0.6, 0.3, 0, 0.6, 0.45, pc(s, 1));
+        if (i % 3 === 0) K.cue('pop');
+      }
     },
   },
 };

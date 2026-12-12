@@ -26,6 +26,32 @@ const GOLD = [0xffd23a, 0xfff0b0, 0xffb300, 0xffffff] as const;
 const AUTUMN = [0xe8661a, 0xc7970f, 0xd8241a, 0x8a5a36, 0xffb35c] as const;
 const MUD = [0x7a5236, 0x5a3a20, 0x8a6a4a] as const;
 const WATER = [0x5cc8f5, 0xa8e4ff, 0xffffff] as const;
+/**
+ * A firefly's blink (F.FLICK steps 8 a second through these): lit 0.75 s, a fade, low, a fade. Low, never off:
+ * the glow is additive, and over the shop stage's see-through background a near-black light darkens the page
+ * behind it into a dark disc. The little body it sits on dims in step.
+ */
+const FLY_BODY = [0xfffbd0, 0xfffbd0, 0xfffbd0, 0xfffbd0, 0xfffbd0, 0xfffbd0, 0xd8cf8a, 0xa89f62, 0xa89f62, 0xd8cf8a] as const;
+/** `c` with each channel times `k` (0 to 1). */
+const shade = (c: number, k: number): number =>
+  (Math.round(((c >> 16) & 255) * k) << 16) | (Math.round(((c >> 8) & 255) * k) << 8) | Math.round((c & 255) * k);
+const blinkOf = new WeakMap<readonly number[], readonly (readonly number[])[]>();
+/** CLOUD RINGS' across, along the run and across it: 45 degrees. */
+const RING_U = Math.SQRT1_2;
+const RING_W = Math.SQRT1_2;
+/** The glow's blink in each of a palette's colours (made once per palette, then reused). */
+function blinks(pal: readonly number[]): readonly (readonly number[])[] {
+  let b = blinkOf.get(pal);
+  if (!b) {
+    b = pal.map((c) => {
+      const mid = shade(c, 0.75);
+      const low = shade(c, 0.5);
+      return [c, c, c, c, c, c, mid, low, low, mid];
+    });
+    blinkOf.set(pal, b);
+  }
+  return b;
+}
 
 /** How many to spawn this frame at `perSec` (the ball sheds more: it covers far more ground). */
 function many(st: TrailState, perSec: number, dt: number, air: boolean, second = false): number {
@@ -481,6 +507,148 @@ export const TRAILS: { readonly [id: string]: TrailDef } = {
       for (let i = 0; i < m; i++) {
         const p = K.add(SH.flake, r(-0.6, -0.2), hy(air, 0.8, 1.8), r(-0.4, 0.4), 0, -0.4, 0, 0.2, 1, 0xffffff);
         p.f |= F.FACE; p.wz = r(-3, 3);
+      }
+    },
+  },
+
+  // ---------------------------------------------------------------- Club Pass awards (meta/passAwards.ts)
+
+  /**
+   * BUTTERFLIES: butterflies flutter up and away off your heels. Each is two wing particles hinged on its body
+   * that share a seed (so they sway as one) and swing about the hinge in opposite senses: a slow, lazy flap.
+   */
+  butterfly: {
+    still: 1.1, run(K, st, pal, _speed, dt, air) {
+      const n = many(st, 5, dt, air);
+      for (let i = 0; i < n; i++) {
+        const u = r(-0.5, -0.2), y = hy(air, 0.3, 0.9), w = r(-0.3, 0.3);
+        const vu = r(-0.8, -0.1), vy = r(0.5, 1), vw = r(-0.6, 0.6);
+        const size = r(0.58, 0.72), life = r(1.6, 2.1), col = pick(pal), seed = Math.random() * 100;
+        for (let s = 0; s < 2; s++) {
+          const p = K.add(SH.butterfly, u, y, w, vu, vy, vw, size, life, col);
+          // (The second wing is the first turned over about the body: its flap runs the other way round.)
+          p.seed = seed; p.ry = Math.atan2(p.vx, p.vz); p.rz = s ? Math.PI - 0.45 : 0.45; p.wob = s ? -0.75 : 0.75;
+          p.g = -0.4; p.drag = 0.6; p.f |= F.POP | F.SWAY | F.WOB; p.sw = 2;
+        }
+      }
+      if (many(st, 4, dt, air, true)) twinkle(K, air, pick(pal), 0.18);
+    },
+  },
+
+  /**
+   * FIREFLIES: little lights that wander, blink and drift up. A soft glow (its blink dips low, never to black:
+   * see FLY_BODY) on a tiny body that dims in step with it.
+   */
+  fireflies: {
+    still: 1.2, run(K, st, pal, _speed, dt, air) {
+      const n = many(st, 9, dt, air);
+      const bl = blinks(pal);
+      for (let i = 0; i < n; i++) {
+        const u = r(-0.9, -0.2), y = hy(air, 0.25, 1.5), w = r(-0.6, 0.6);
+        const vu = r(-0.4, 0.1), vy = r(0.1, 0.4), vw = r(-0.3, 0.3);
+        const life = r(1.3, 2), seed = Math.random() * 100;
+        const g = K.add(SH.glow, u, y, w, vu, vy, vw, r(0.26, 0.34), life, 0xffffff);
+        const b = K.add(SH.cube, u, y, w, vu, vy, vw, 0.05, life, FLY_BODY[0]);
+        g.pal = bl[i % bl.length];
+        b.pal = FLY_BODY;
+        g.seed = seed; g.g = -0.3; g.drag = 0.8; g.sw = 1.6; g.f |= F.FLICK | F.SWAY;
+        b.seed = seed; b.g = -0.3; b.drag = 0.8; b.sw = 1.6; b.f |= F.FLICK | F.SWAY;
+      }
+    },
+  },
+
+  /** DOUBLE HELIX: two strands of beads, cyan and pink, twisting round each other along your path, rungs of light between. */
+  helix: {
+    still: 0.9, run(K, st, pal, speed, dt, air) {
+      const TURN = 1.6;
+      // The twist turns with the ground covered (once every TURN m), so it is the same at any speed.
+      const step = (speed * dt) / K.lastK;
+      st.dist = (st.dist + step) % TURN;
+      const R = air ? 0.22 : 0.26, c = air ? 0 : 0.95;
+      const n = many(st, Math.min(70, 9 * step / Math.max(dt, 1e-4)), dt, air);
+      for (let i = 0; i < n; i++) {
+        // (This frame's beads spread back along the ground it covered: a strand, not clumps.)
+        const back = ((n - 1 - i) / n) * step;
+        const a = ((st.dist - back) / TURN) * TAU;
+        for (let s = 0; s < 2; s++) {
+          const b = a + s * Math.PI;
+          const p = K.add(SH.blob, -0.4 - back, c + Math.sin(b) * R, Math.cos(b) * R, 0, 0, 0, 0.12, air ? 0.45 : 0.6, pc(pal, s));
+          p.f |= F.POP;
+        }
+      }
+      if (many(st, 7, dt, air, true)) {
+        const a = (st.dist / TURN) * TAU, sa = Math.sin(a) * R, ca = Math.cos(a) * R;
+        K.beamTo(-0.4, c + sa, ca, -0.4, c - sa, -ca, 0.035, 0.45, pc(pal, 2));
+      }
+    },
+  },
+
+  /**
+   * CLOUD RINGS: puffy white rings roll off behind you, turning as they swell and fade. Each stands half turned
+   * (RING_U, RING_W: 45 degrees off square to the run), so a side-on camera and one behind you both see a ring,
+   * never a ring edge-on.
+   */
+  rings: {
+    still: 0.8, run(K, st, pal, _speed, dt, air) {
+      if (many(st, 3.2, dt, air)) {
+        const c = air ? 0 : 0.95, R0 = air ? 0.24 : 0.28;
+        const turn = Math.random() * TAU;
+        for (let i = 0; i < 12; i++) {
+          const a = turn + (i / 12) * TAU, ca = Math.cos(a), sa = Math.sin(a);
+          // Out from the ring's middle and round it (h: its sideways part, along the ring's own across): it grows
+          // and rolls at once.
+          const h = ca * 0.75 - sa * 0.45;
+          const p = K.add(
+            SH.blob, -0.45 + ca * R0 * RING_U, c + sa * R0, ca * R0 * RING_W, -1.4 + h * RING_U, sa * 0.75 + ca * 0.45 + 0.2, h * RING_W,
+            r(0.2, 0.26), r(0.85, 1), i % 4 ? pc(pal, 0) : pick(pal),
+          );
+          p.drag = 1.7; p.f |= F.PUFF | F.POP;
+        }
+      }
+      if (many(st, 5, dt, air, true)) {
+        const p = K.add(SH.blob, r(-0.4, -0.2), hy(air, 0.2, 0.6), r(-0.2, 0.2), -0.6, 0.3, 0, r(0.14, 0.2), 0.4, pick(pal));
+        p.f |= F.PUFF;
+      }
+    },
+  },
+
+  /**
+   * BUSY BEES: a little swarm of chunky striped bees chasing after you, weaving and wobbling as they come; now
+   * and then one zips off on its own.
+   */
+  bees: {
+    still: 0.9, run(K, st, _pal, speed, dt, air) {
+      const v = speed / K.lastK;
+      const n = many(st, 6, dt, air);
+      for (let i = 0; i < n; i++) {
+        const zip = Math.random() < 0.15;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const p = K.add(
+          SH.bee, r(-1.3, -0.6), hy(air, 0.5, 1.5), r(-0.6, 0.6),
+          zip ? v + r(3, 5) : v * r(0.75, 0.95), zip ? r(1, 2) : r(-0.2, 0.3), zip ? side * r(2.5, 3.5) : r(-0.4, 0.4),
+          r(0.36, 0.44), zip ? 0.7 : r(1, 1.5), 0xffffff,
+        );
+        p.f |= F.POP;
+        if (zip) {
+          p.f |= F.AIM; p.st = 0.03;
+        } else {
+          // Nose ahead, weaving (sway) and rocking on its wings (wob).
+          p.ry = K.yawU; p.drag = 0.3; p.f |= F.SWAY | F.WOB; p.sw = 5; p.wob = 0.4;
+        }
+      }
+    },
+  },
+
+  /** FEATHERS: soft feathers pop off you and float down, rocking side to side as they fall. */
+  feathers: {
+    still: 1, run(K, st, pal, _speed, dt, air) {
+      const n = many(st, 8, dt, air);
+      for (let i = 0; i < n; i++) {
+        const p = K.add(SH.feather, r(-0.5, -0.15), hy(air, 0.6, 1.4), r(-0.35, 0.35), r(-1, 0), r(1, 2), r(-0.8, 0.8), r(0.42, 0.52), r(1.6, 2.1), pick(pal));
+        p.g = 3; p.term = 0.45; p.drag = 1.2; p.b = 0; p.sw = 2.2; p.wob = 0.55;
+        // (Tipped up well off the flat: a feather lying level is a sliver from the stands.)
+        p.ry = Math.random() * TAU; p.rx = (Math.random() < 0.5 ? -1 : 1) * r(0.35, 0.75);
+        p.f |= F.POP | F.SWAY | F.WOB;
       }
     },
   },

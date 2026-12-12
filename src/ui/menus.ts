@@ -5,7 +5,7 @@ import { logoSvg } from './gameLogo';
 import {
   ASSIST_LEVELS, CAM_ZOOMS, controlsOf, levelOf, levelTitle, type AssistLevel, type Challenge, type ControlSettings, type SaveData, BALL_SKIN_IDS,
   BALL_SKIN_LEVEL, BALL_SKIN_NAMES, LEGEND_STARS, legendUnlocked, nextUnlock, skinUnlocked, type BallSkinId, CELEBRATION_IDS, CELEBRATION_LEVEL,
-  CELEBRATION_NAMES, celebrationUnlocked, type CelebrationId, exportSave, importSave, unlockLadder, xpAt, BALL_LOOK_IDS } from '../core/save';
+  CELEBRATION_NAMES, celebrationUnlocked, type CelebrationId, exportSave, importSave, unlockLadder, xpAt, BALL_LOOK_IDS, CELEBRATION_LOOK_IDS } from '../core/save';
 import { APP_VERSION, CONTACT_EMAIL, STUDIO, STUDIO_BLUE, creditHtml, lynxSvg } from './brand';
 import { SCORE_SEP_HTML, escHtml, scoreHtml, sep, seps, sepText } from './text';
 import { plainName } from '../core/displayName';
@@ -692,12 +692,12 @@ export class Menus {
       `<button class="hub-tile ${cls}" data-a="${a}"><i class="ht-ic">${icon}</i><b class="ht-t">${title}</b><small class="ht-s">${sub}</small>${extra}</button>`;
     const sc = info?.season;
     const seasonTile = sc
-      ? `<button class="hub-tile t-season ${sc.pending ? 'ready' : ''} ${sc.offer ? 'offer' : ''}" data-a="season" aria-label="Club Journey ${escHtml(sc.name)}: tier ${sc.tier} of ${sc.tiers}${sc.pending ? `, ${sc.pending} rewards to claim` : ''}${sc.offer ? '. Club Pass' : ''}">
+      ? `<button class="hub-tile t-season ${sc.pending ? 'ready' : ''} ${sc.offer ? 'offer' : ''}" data-a="season" aria-label="${sc.season ? `Club Pass ${sc.season} ${escHtml(sc.name)}, ${sc.days} days left` : `Club Journey ${escHtml(sc.name)}`}: tier ${sc.tier} of ${sc.tiers}${sc.pending ? `, ${sc.pending} rewards to claim` : ''}${sc.offer ? '. Club Pass' : ''}">
           <i class="ht-ic">${pixelIcon('crown', '#ffd23a', 4)}</i>
-          <b class="ht-t">JOURNEYS</b>
+          <b class="ht-t">${sc.season ?? 'JOURNEYS'}</b>
           <span class="hs-tier">TIER <em>${sc.tier}</em>/${sc.tiers}</span>
           <span class="hs-bar"><u style="width:${Math.round(sc.frac * 100)}%"></u></span>
-          ${sc.offer ? '<em class="hs-pass">CLUB PASS</em>' : `<small class="ht-s">${sc.pending ? 'REWARDS TO CLAIM' : sc.pass ? 'CLUB PASS ON' : 'NO EXPIRY'}</small>`}
+          ${sc.offer ? '<em class="hs-pass">CLUB PASS</em>' : `<small class="ht-s">${sc.pending ? 'REWARDS TO CLAIM' : sc.season ? `${sc.days} ${sc.days === 1 ? 'DAY' : 'DAYS'} LEFT` : sc.pass ? 'CLUB PASS ON' : 'NO EXPIRY'}</small>`}
           ${count(sc.pending, 'rewards to claim')}
         </button>`
       : '';
@@ -1995,7 +1995,7 @@ export class Menus {
               </div>
             </section>
           </div>
-          ${onBadges ? '<div class="mc-actions"><button class="btn btn-blue" data-a="badges">JOURNEYS AND BADGES</button></div>' : ''}
+          ${onBadges ? '<div class="mc-actions"><button class="btn btn-blue" data-a="badges">CLUB PASS AND BADGES</button></div>' : ''}
         </div>
       </div>`, 'unlocks');
     $(d, '[data-a=back]').addEventListener('click', onBack);
@@ -2410,7 +2410,9 @@ export class Menus {
           const lvl = levelOf(save.progress.xp).level;
           const id = (s.celebration ?? 'classic') as CelebrationId;
           const locked = CELEBRATION_IDS.find((x) => !celebrationUnlocked(x, lvl) && !owns(save, 'celebration', x));
-          b.innerHTML = `<span>${labels[k]}</span><b>${CELEBRATION_NAMES[id].toUpperCase()}${locked ? `<small class="lock">${sep()}${pixelIcon('lock', 'currentColor', 1.2, 'inl')}${CELEBRATION_NAMES[locked].toUpperCase()} LV${CELEBRATION_LEVEL[locked]}</small>` : ''}</b>`;
+          // (A Club Pass award celebration is named by its shop item: it is on no ladder.)
+          const celebName = CELEBRATION_NAMES[id] ?? shopItem('celebration', id)?.name ?? 'Classic';
+          b.innerHTML = `<span>${labels[k]}</span><b>${celebName.toUpperCase()}${locked ? `<small class="lock">${sep()}${pixelIcon('lock', 'currentColor', 1.2, 'inl')}${CELEBRATION_NAMES[locked].toUpperCase()} LV${CELEBRATION_LEVEL[locked]}</small>` : ''}</b>`;
           return;
         }
         if (k === 'textSize') {
@@ -2449,8 +2451,8 @@ export class Menus {
           s.ballSkin = open[(cur + 1) % open.length];
         } else if (k === 'celebration') {
           // Cycle through the celebrations this level has earned or the SHOP sold.
-          const open = CELEBRATION_IDS.filter((x) => owns(save, 'celebration', x));
-          const cur = open.indexOf((s.celebration ?? 'classic') as CelebrationId);
+          const open: string[] = CELEBRATION_LOOK_IDS.filter((x) => owns(save, 'celebration', x));
+          const cur = open.indexOf(s.celebration ?? 'classic');
           s.celebration = open[(cur + 1) % open.length];
         } else if (k === 'colorblind') s.colorblind = !s.colorblind;
         else if (k === 'textSize') s.textSize = nextTextSize(s.textSize);

@@ -109,8 +109,9 @@ describe('economy v7 and v8: every balance check, with the bar it is held to', (
   it('every check carries what it measured on the rules before this pass', () => {
     for (const id of Object.keys(BEFORE_V8.checks)) expect(check(id), id).toBeDefined();
     for (const c of model.checks) if (c.id in BEFORE_V8.checks) expect(c.before, c.id).toBe(BEFORE_V8.checks[c.id]);
-    // (33, and the Winter Cup's coins since 12 December 2026: meta/winterCup.ts.)
-    expect(model.checks).toHaveLength(34);
+    // (33, and the Winter Cup's coins since 12 December 2026: meta/winterCup.ts. 38 with the 30-day pass season's four,
+    // v1.2.0: pass-gems, pass-finish, pass-casual and pass-boost.)
+    expect(model.checks).toHaveLength(38);
   });
 });
 

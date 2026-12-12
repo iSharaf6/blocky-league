@@ -378,7 +378,8 @@ describe('the Club Pass and old saves', () => {
       }
       expect(KIT_DESIGNS[id]).toBeDefined();
     }
-    expect(shopItems('look').filter((i) => i.pass)).toHaveLength(12);
+    // (Twelve monthly looks; the pass awards, meta/passAwards.ts, are their own.)
+    expect(shopItems('look').filter((i) => i.pass && !i.award)).toHaveLength(12);
   });
 
   it('owned keys for the new categories survive a reload, and a big collection is not cut off', () => {

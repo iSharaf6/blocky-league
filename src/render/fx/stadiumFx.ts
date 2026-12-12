@@ -104,6 +104,18 @@ function smoke(K: FxKit, s: Show, u: number, w: number, i: number): void {
 
 const ROCKET_DIES = [DIE.firework, DIE.ringwork, DIE.willow] as const;
 
+/**
+ * A party balloon let go from (u, y, w), drifting off along (du, dw) (a unit direction AWAY from the pitch): it floats
+ * up swaying on its string and pops high over the stand.
+ */
+function partyBalloon(K: FxKit, s: Show, u: number, y: number, w: number, du: number, dw: number, i: number, life: number): void {
+  const out = r(0.3, 0.9);
+  const p = K.add(SH.balloon, u + r(-0.5, 0.5), y, w + r(-0.5, 0.5), du * out + r(-0.3, 0.3), r(2.2, 3.4), dw * out + r(-0.3, 0.3), r(1.05, 1.4), life, pc(s, i));
+  p.g = -1.4; p.drag = 0.6; p.f |= F.POP | F.SWAY | F.WOB; p.sw = 1.4; p.wob = 0.25; p.die = DIE.pop;
+  p.ry = r(0, Math.PI * 2); p.wy = r(-0.8, 0.8);
+  p.delay = r(0, 0.25);
+}
+
 // ------------------------------------------------------------------ walkouts (kick-off)
 
 /**
@@ -159,6 +171,22 @@ const kickPyro: ShowFn = (K, s, a, b) => {
   for (let i = 0; i < 5; i++) {
     if (hit(a, b, 1.4 + i * 0.2)) rocket(K, s, LINE[(i * 2) % LINE.length] / k, s.bw / k, (FAR - 7) / k, 0, -1, ROCKET_DIES[i % 3], 10);
   }
+};
+
+/**
+ * HOT AIR BALLOONS walkout: the club's hot air balloons lift off from behind the far stand (they are the stadium's own
+ * meshes: render/stadiumStyle.ts flies them), and the fans let go bunches of party balloons in club colours along the
+ * far boards and behind both goals, with a pop of streamers behind the goals.
+ */
+const kickBalloons: ShowFn = (K, s, a, b) => {
+  const k = s.k;
+  for (let n = 0; n < 2; n++) {
+    if (!hit(a, b, 0.05 + n * 0.7)) continue;
+    for (let i = n; i < LINE.length; i += 2) for (let j = 0; j < 2; j++) partyBalloon(K, s, LINE[i] / k, 1, FAR / k, 0, -1, i + j, r(3, 3.8));
+    for (const side of [-1, 1]) partyBalloon(K, s, (side * END) / k, 1, BEHIND[n * 2 + (side > 0 ? 1 : 0)] / k, side, 0, n, 3.4);
+    K.cue('pop');
+  }
+  if (hit(a, b, 0.35)) for (const side of [-1, 1]) for (let i = 0; i < BEHIND.length; i++) cannon(K, s, (side * END) / k, BEHIND[i] / k, side, 0, 8, i);
 };
 
 // ------------------------------------------------------------------ goal shows (your goal, at the goal you scored in)
@@ -222,6 +250,18 @@ const goalRing: ShowFn = (K, s, a, b, dt) => {
   if (hit(a, b, 0.9)) K.cue('boom');
 };
 
+/** Party balloons let go behind the goal in two bunches, a burst of streamers between them. */
+const goalBalloons: ShowFn = (K, s, a, b) => {
+  const k = s.k;
+  const back = -(END - HALF_L) / k;
+  for (let n = 0; n < 2; n++) {
+    if (!hit(a, b, 0.05 + n * 0.45)) continue;
+    for (let i = 0; i < BEHIND.length; i++) for (let j = 0; j < 2; j++) partyBalloon(K, s, back, 1, (BEHIND[i] + (n ? 2.7 : 0)) / k, -1, 0, i + j + n, r(2.8, 3.5));
+    K.cue('pop');
+  }
+  if (hit(a, b, 0.25)) for (const w of BEHIND) cannon(K, s, back, w / k, -1, 0, 10, 1);
+};
+
 // ------------------------------------------------------------------ after a win (full time)
 
 /** Club-colour smoke goes up behind both goals: the whole ground turns your colours. */
@@ -244,6 +284,18 @@ const winFireworks: ShowFn = (K, s, a, b) => {
   }
   if (hit(a, b, 0.05)) for (let i = 0; i < LINE.length; i += 2) fountain(K, s, LINE[i] / k, FAR / k, 16);
   if (hit(a, b, 0.1)) K.cue('boom');
+};
+
+/** Party balloons go up all round the ground at full time (the hot air balloons lift off again behind the far stand). */
+const winBalloons: ShowFn = (K, s, a, b) => {
+  const k = s.k;
+  for (let n = 0; n < 2; n++) {
+    if (!hit(a, b, 0.1 + n * 0.8)) continue;
+    for (let i = n; i < LINE.length; i += 2) for (let j = 0; j < 2; j++) partyBalloon(K, s, LINE[i] / k, 1, FAR / k, 0, -1, i + j + 1, r(3, 3.8));
+    for (const side of [-1, 1]) for (let i = n; i < BEHIND.length; i += 2) partyBalloon(K, s, (side * END) / k, 1, BEHIND[i] / k, side, 0, i, 3.3);
+    K.cue('pop');
+  }
+  if (hit(a, b, 0.5)) for (let i = 0; i < LINE.length; i += 2) cannon(K, s, LINE[i] / k, FAR / k, 0, -1, 8, i);
 };
 
 /** Both at once (the pyro show's full time). */
@@ -322,6 +374,15 @@ const stageFireworks: ShowFn = (K, s, a, b) => {
   for (let i = 0; i < 4; i++) if (hit(a, b, 0.2 + i * 0.4)) rocket(K, s, EDGE, 0, [-5, 4, -1, 6][i], -1, 0, ROCKET_DIES[i % 3], 10);
 };
 
+const stageBalloons: ShowFn = (K, s, a, b) => {
+  for (let n = 0; n < 2; n++) {
+    if (!hit(a, b, 0.05 + n * 0.6)) continue;
+    for (const w of STAGE_W) for (let j = 0; j < 2; j++) partyBalloon(K, s, EDGE, 0.5, w + (n ? 1.4 : -1.4), -1, 0, j + n, r(2.4, 3));
+    K.cue('pop');
+  }
+  if (hit(a, b, 0.3)) for (const w of STAGE_W) cannon(K, s, EDGE, w, -1, 0, 8, 2);
+};
+
 const stagePyro: ShowFn = (K, s, a, b) => {
   for (let i = 0; i < 8; i++) {
     if (hit(a, b, 0.05 + i * 0.08)) jet(K, EDGE, -7 + i * 2, 10, 5);
@@ -371,6 +432,7 @@ export const KICKOFF_SHOWS: { readonly [id: string]: StadiumShowDef } = {
   kickconfetti: { dur: 1.2, run: kickConfetti, k: 1.6 },
   kickfire: { dur: 2.4, run: kickFireworks, k: 1.6 },
   kickpyro: { dur: 2.4, run: kickPyro, k: 1.6 },
+  kickballoons: { dur: 1.2, run: kickBalloons, k: 1.6 },
   ...signatureShows(),
 };
 
@@ -379,6 +441,7 @@ export const GOAL_SHOWS: { readonly [id: string]: StadiumShowDef } = {
   kickconfetti: { dur: 1.1, run: goalConfetti, k: 1.5 },
   kickfire: { dur: 1.6, run: goalFireworks, k: 1.5 },
   kickpyro: { dur: 2.2, run: goalRing, k: 1 },
+  kickballoons: { dur: 1.1, run: goalBalloons, k: 1.5 },
   ...signatureShows(false, true),
 };
 
@@ -386,6 +449,7 @@ export const GOAL_SHOWS: { readonly [id: string]: StadiumShowDef } = {
 export const WIN_SHOWS: { readonly [id: string]: StadiumShowDef } = {
   kickfire: { dur: 2, run: winFireworks, k: 1.6 },
   kickpyro: { dur: 2.6, run: winPyro, k: 1.6 },
+  kickballoons: { dur: 1.4, run: winBalloons, k: 1.6 },
   ...signatureShows(),
 };
 
@@ -394,6 +458,7 @@ export const STAGE_SHOWS: { readonly [id: string]: StadiumShowDef } = {
   kickconfetti: { dur: 1.2, run: stageConfetti, k: 0.3 },
   kickfire: { dur: 2, run: stageFireworks, k: 0.3 },
   kickpyro: { dur: 2.2, run: stagePyro, k: 0.3 },
+  kickballoons: { dur: 1.2, run: stageBalloons, k: 0.3 },
   ...signatureShows(true),
 };
 

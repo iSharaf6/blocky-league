@@ -23,8 +23,7 @@
  */
 import { IAP_APPLIED_MAX, type SaveData } from '../core/save';
 import { addGems } from '../meta/gems';
-import { activatePass, passActive } from '../meta/pass';
-import { seasonOf } from '../meta/season';
+import { activatePass, passActive, passTarget } from '../meta/pass';
 import { creditCoins, grantItem, iapOf, itemKey, type ShopCat } from '../meta/shop';
 import { inNativeApp } from './native';
 import { watchPurchaseRejections, type PurchaseRejection } from './purchaseEvents';
@@ -50,7 +49,7 @@ export interface IapEntry {
   items: readonly { cat: ShopCat; id: string }[];
   /** NO ADS: no interstitial ads (rewarded ads stay: they are the player's choice). The PRO bundle has it too. */
   noAds?: true;
-  /** The Club Pass: permanently upgrades the Journey selected at checkout (meta/pass.ts). One purchase per track. */
+  /** The Club Pass: the 30-day pass season open at checkout (meta/pass.ts), once per season; older saves' Journeys keep theirs. */
   pass?: true;
   /** The Coin Doubler: every match pays double coins, for good (main.ts full time). The PRO bundle has it too. */
   doubler?: true;
@@ -702,7 +701,7 @@ export class Iap {
     const e = entryOf(id);
     if (!this.impl || !e || !this.ctx) return 'failed';
     // A one-time product is buyable once (the Starter Pack, NO ADS, the Coin Doubler, the PRO bundle: its parts
-    // count as owned through it); the Club Pass once per permanent Journey.
+    // count as owned through it); the Club Pass once per 30-day pass season.
     if (e.kind === 'non-consumable' && this.owns(id)) return 'failed';
     if ((id === PRODUCT_NOADS && adFree(this.ctx.save)) || (id === PRODUCT_DOUBLER && coinDoubler(this.ctx.save))) return 'failed';
     if (e.pass && passActive(this.ctx.save)) return 'failed';
@@ -711,7 +710,7 @@ export class Iap {
     this.buying = true;
     const state = iapOf(this.ctx.save);
     if (e.pass) {
-      state.pendingPass = seasonOf(this.ctx.save).id;
+      state.pendingPass = passTarget(this.ctx.save);
       let stored = false;
       try {
         const result = this.ctx.persist();

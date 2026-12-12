@@ -1,4 +1,4 @@
-import type { CelebrationId } from '../core/save';
+import type { CelebrationId, CelebrationLookId } from '../core/save';
 import { clamp, wrapAngle } from '../core/math';
 import { PF } from '../game/replay';
 import { HALF_L, HALF_W, STRIDE } from '../sim/constants';
@@ -32,10 +32,12 @@ interface Dancer {
   style: number;
   t: number;
   prog: number;
-  /** Per-move scratch: arrival flag, the jump's start clock, a stack slot. */
+  /** Per-move scratch: arrival flag, the jump's start clock, a stack slot (or pin, frog, carrier). */
   arrived: boolean;
   jumpT: number;
   slot: number;
+  /** A pin or frog done with its part, now mobbing the scorer. */
+  free: boolean;
 }
 
 export interface CelebCue {
@@ -52,7 +54,11 @@ export interface CelebCue {
 export const AI_CELEBRATIONS: readonly CelebrationId[] = ['classic', 'knee', 'shush', 'plane'];
 
 /** How long each celebration wants before the replay / kick-off (the classic keeps the session's defaults). */
-const HOLD_S: Record<CelebrationId, number> = { classic: 0, knee: 3.4, shush: 3.4, plane: 3.3, robot: 3.3, backflip: 3.7, pile: 3.5 };
+const HOLD_S: Record<CelebrationLookId, number> = {
+  classic: 0, knee: 3.4, shush: 3.4, plane: 3.3, robot: 3.3, backflip: 3.7, pile: 3.5,
+  // Club Pass awards (meta/passAwards.ts).
+  bowling: 4, leapfrog: 3.9, shoulders: 3.5,
+};
 
 const SPRINT = 8.6;
 const JOG = 5.2;
@@ -80,9 +86,48 @@ const PILE_DROP_AT = 0.55;
 const PILE_DROP_S = 0.35;
 const PILE_LEAP_S = 0.42;
 const PILE_STEP = 0.31;
+/**
+ * Bowling strike: the run-up to the line, the wind-up crouch, the (unseen) ball's speed and where it leaves his
+ * hand; the pins' triangle (the front pin BOWL_PIN0 m on from the line, rows BOWL_ROW apart, BOWL_SPREAD either
+ * side of each other: clear of each other lying down too); a pin's fall, its time flat and getting up; how long
+ * he holds the follow-through after the strike.
+ */
+const BOWL_RUN_M = 2.2;
+const BOWL_WIND_S = 0.32;
+const BOWL_V = 12;
+const BOWL_BALL0 = 0.7;
+const BOWL_PIN0 = 8;
+const BOWL_ROW = 1;
+const BOWL_SPREAD = 1.1;
+const BOWL_FALL_S = 0.35;
+const BOWL_DOWN_S = 0.45;
+const BOWL_UP_S = 0.3;
+const BOWL_HOLD_S = 0.3;
+/** The six pins front first: row (0 front) and place across it (- right of the lane, + left). */
+const PIN_ROW = [0, 1, 1, 2, 2, 2] as const;
+const PIN_COL = [0, -1, 1, -2, 0, 2] as const;
+/**
+ * Leapfrog: up to FROG_N frogs FROG_GAP m apart; each vault takes off FROG_IN m short of a frog's hips and lands
+ * where the next take-off is, VAULT_H m high at the top (upright, arms out: a body laid out flat clips the
+ * frog's big head), in VAULT_S. The frogs squat sunk FROG_SINK m (the legs fold away into the grass), low
+ * enough to clear.
+ */
+const FROG_N = 4;
+const FROG_GAP = 2.8;
+const FROG_IN = 0.75;
+const VAULT_H = 1.8;
+const VAULT_S = 0.6;
+const FROG_SINK = 0.22;
+/** Shoulder high: the lift's length, his height up there, his carriers either side of him, their walking pace. */
+const LIFT_S = 0.45;
+const SHOULDER_Y = 1;
+const CARRY_GAP = 0.78;
+const CARRY_V = 1.3;
+/** The celebrate camera aims this many seconds of the scorer's drawn velocity ahead of him (cameraRig.ts). */
+const CAM_LEAD_S = 0.35;
 
 export class CelebrationRig {
-  id: CelebrationId = 'classic';
+  id: CelebrationLookId = 'classic';
   active = false;
   hero = -1;
   /** Seconds the replay (or the kick-off) waits for this celebration's moment (0: the session's defaults). */
@@ -126,13 +171,29 @@ export class CelebrationRig {
   /** The aeroplane's flight path (x, z, t) for the line behind him. */
   private trail: number[] = [];
   private cue: CelebCue = { kind: 'spray', x: 0, z: 0, ux: 1, uz: 0 };
+  /** The award moves: the pins' / frogs' spots (x, z pairs) and how many mates fill them (carriers: 2 or none). */
+  private spots = new Float32Array(12);
+  private pins = 0;
+  /** Bowling: the wind-up's start; shoulders: the lift's (-1 until then). Cues sent (bits: release, strike). */
+  private windAt = -1;
+  private cued = 0;
+  /** Leapfrog: the vault under way (-1 before the first) and its start, and the final landing (-1 until then). */
+  private vaultK = -1;
+  private vaultAt = 0;
+  private landAt = -1;
+  /** Where a locked lens aims instead of at the scorer (NaN: at him): the lane's middle, the frogs ahead of him. */
+  private aimX = NaN;
+  private aimZ = NaN;
+  /** Which side of the move's line the lens films from (+1 its left), and a landscape screen (the lane fits). */
+  private lensSign = 1;
+  private wide = true;
 
   /**
    * Take over the scoring side's celebrating outfield players (the scorer first in `cast`, or `hero` names
    * him). `goalSign` is the end he scored at (sign of x). The sim positions are the starting ones.
    */
   begin(
-    id: CelebrationId, hero: number,
+    id: CelebrationLookId, hero: number,
     cast: { idx: number; x: number; z: number; facing: number; vx: number; vz: number; runPhase: number }[],
     goalSign: number,
   ): void {
@@ -176,15 +237,43 @@ export class CelebrationRig {
       const c2 = this.dir - Math.PI / 2;
       this.side = Math.abs(h.z + Math.sin(c1) * 9) < Math.abs(h.z + Math.sin(c2) * 9) ? c1 : c2;
     }
+    if (id === 'bowling' || id === 'leapfrog') {
+      // A straight run with room for it (the lane, the line of frogs), turned in off the boards if need be; the
+      // lens side-on to its middle, on whichever side keeps it on the pitch.
+      const len = id === 'bowling' ? BOWL_RUN_M + BOWL_PIN0 + 2 * BOWL_ROW + 1.5 : FROG_GAP * FROG_N + FROG_GAP - FROG_IN;
+      this.fitLane(len, id === 'bowling' ? 2 * BOWL_SPREAD + 1 : 1);
+      const mx = h.x + Math.cos(this.dir) * len * 0.45;
+      const mz = h.z + Math.sin(this.dir) * len * 0.45;
+      const c1 = this.dir + Math.PI / 2;
+      const c2 = this.dir - Math.PI / 2;
+      const off = (c: number) => Math.max(Math.abs(mx + Math.cos(c) * 10) / HALF_L, Math.abs(mz + Math.sin(c) * 10) / HALF_W);
+      // Where both keep the lens on the pitch, the side with fewer of his team-mates on it: the pins and the
+      // frogs run in to the line from wherever they are, and one coming from the lens side runs across the shot.
+      const near = (c: number): number => {
+        let k = 0;
+        for (const p of cast) if (p.idx !== hero && (p.x - mx) * Math.cos(c) + (p.z - mz) * Math.sin(c) > 0) k++;
+        return k;
+      };
+      this.side = off(c1) < 1 && off(c2) < 1 ? (near(c1) <= near(c2) ? c1 : c2) : off(c1) <= off(c2) ? c1 : c2;
+      this.lensSign = this.side === c1 ? 1 : -1;
+    }
+    this.wide = typeof window === 'undefined' || window.innerWidth >= window.innerHeight;
     this.apexed = false;
     this.ux = Math.cos(this.dir);
     this.uz = Math.sin(this.dir);
     const byDist = [...cast].filter((c) => c.idx !== hero).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z));
     const mk = (c: typeof h, role: number): Dancer => ({
       idx: c.idx, role, x: c.x, z: c.z, y: 0, vx: c.vx, vz: c.vz, facing: c.facing, runPhase: c.runPhase,
-      speed: Math.hypot(c.vx, c.vz), style: CELEB.armsUp, t: 0, prog: 0, arrived: false, jumpT: -1, slot: -1,
+      speed: Math.hypot(c.vx, c.vz), style: CELEB.armsUp, t: 0, prog: 0, arrived: false, jumpT: -1, slot: -1, free: false,
     });
     this.dancers = [mk(h, 0), ...byDist.map((c, i) => mk(c, i < 4 ? i + 1 : -1))];
+    this.pins = 0;
+    this.windAt = -1;
+    this.cued = 0;
+    this.vaultK = -1;
+    this.landAt = -1;
+    this.aimX = this.aimZ = NaN;
+    if (id === 'bowling' || id === 'leapfrog' || id === 'shoulders') this.castSpots(id);
   }
 
   end(): void {
@@ -195,6 +284,7 @@ export class CelebrationRig {
     this.camFacing = undefined;
     this.camLock = undefined;
     this.camClose = false;
+    this.aimX = this.aimZ = NaN;
     this.dancers = [];
   }
 
@@ -220,6 +310,9 @@ export class CelebrationRig {
         case 'robot': this.robot(dt); break;
         case 'backflip': this.backflip(dt); break;
         case 'pile': this.pile(dt); break;
+        case 'bowling': this.bowling(dt); break;
+        case 'leapfrog': this.leapfrog(dt); break;
+        case 'shoulders': this.shoulders(dt); break;
         default: break;
       }
       this.separate();
@@ -227,6 +320,11 @@ export class CelebrationRig {
     const h = this.dancers[0];
     this.heroVx = h.vx;
     this.heroVz = h.vz;
+    if (!Number.isNaN(this.aimX)) {
+      // A locked lens wanted on something besides the scorer (the lane's middle, the frogs ahead): lead it there.
+      this.heroVx = (this.aimX - h.x) / CAM_LEAD_S;
+      this.heroVz = (this.aimZ - h.z) / CAM_LEAD_S;
+    }
     for (const d of this.dancers) {
       const o = d.idx * PF;
       f[o] = d.x;
@@ -562,7 +660,435 @@ export class CelebrationRig {
     }
   }
 
+  // ---------------------------------------------------------------- Club Pass awards (meta/passAwards.ts)
+
+  /**
+   * BOWLING STRIKE: a jog to the line, the wind-up crouch, the release held low in the follow-through while the
+   * (unseen) ball skims down the lane in a streak of turf; the mates stood as pins in a triangle 8 to 10 m on go
+   * down one after another, front pin first; he leaps for joy, they get up and mob him. Filmed side-on from just
+   * behind his shoulder (camLock), the lens on the lane's middle so the bowler and the pins share the frame (on a
+   * portrait screen, which can't fit both, it follows the ball down to the pins and back).
+   */
+  private bowling(dt: number): void {
+    const h = this.dancers[0];
+    const t = this.t;
+    const ux = this.ux;
+    const uz = this.uz;
+    const rx = this.sx + ux * BOWL_RUN_M;
+    const rz = this.sz + uz * BOWL_RUN_M;
+    const sp = this.spots;
+    let ready = true;
+    for (const d of this.dancers) if (d.slot >= 0 && !d.arrived) ready = false;
+    if (this.windAt < 0) {
+      const there = this.run(h, rx, rz, JOG, dt, 0.25, this.dir);
+      h.style = CELEB.armsUp;
+      h.t = t;
+      h.prog = 0;
+      if (there && t > 0.5 && (ready || t > 1.25)) this.windAt = t;
+    }
+    const rel = this.windAt < 0 ? Infinity : this.windAt + BOWL_WIND_S;
+    const hit = rel + (BOWL_PIN0 - BOWL_BALL0) / BOWL_V;
+    if (this.windAt >= 0) {
+      const held = t < hit + BOWL_HOLD_S;
+      this.run(h, h.x, h.z, 0, dt, 0, held ? this.dir : Math.atan2(this.camZ - h.z, this.camX - h.x));
+      h.y = 0;
+      if (t < rel) {
+        // The wind-up: down into a deep crouch, arms swung back.
+        const u = (t - this.windAt) / BOWL_WIND_S;
+        h.style = CELEB.crouch;
+        h.prog = 1 - 0.8 * u * u;
+        h.t = t - this.windAt;
+      } else if (held) {
+        // Let go: the follow-through, laid forward low with the arms reaching after it, held while it runs.
+        if (!(this.cued & 1)) {
+          this.cued |= 1;
+          this.emit('whoosh', h.x, h.z);
+        }
+        h.style = CELEB.dive;
+        h.prog = 0;
+        h.t = t - rel;
+      } else {
+        // A strike: up, round to the lens and leaping, arms high.
+        h.style = CELEB.armsUp;
+        h.prog = 0;
+        h.t = t;
+      }
+    }
+    // The ball: a streak of turf down the lane (the session sprays dust and grass on the cue), then the strike.
+    const bu = BOWL_BALL0 + (t - rel) * BOWL_V;
+    if (t >= rel && bu < BOWL_PIN0 + 2 * BOWL_ROW + 1.2) this.emit('spray', rx + ux * bu, rz + uz * bu);
+    if (t >= hit && !(this.cued & 2)) {
+      this.cued |= 2;
+      this.emit('roar', rx + ux * BOWL_PIN0, rz + uz * BOWL_PIN0);
+    }
+    let freeAt = 0;
+    let j = 0;
+    for (const d of this.dancers) {
+      if (d.role === 0) continue;
+      if (d.slot >= 0) {
+        const k = d.slot;
+        const fall = hit + PIN_ROW[k] * 0.09 + Math.abs(PIN_COL[k]) * 0.04;
+        const up = fall + BOWL_FALL_S + BOWL_DOWN_S;
+        freeAt = Math.max(freeAt, up + BOWL_UP_S);
+        if (t < fall) {
+          // To the spot, then stood straight facing him, arms at the sides (the crouch pose stood up): a pin.
+          if (this.run(d, sp[2 * k], sp[2 * k + 1], SPRINT, dt, 0.15, this.dir + Math.PI)) d.arrived = true;
+          d.style = d.arrived ? CELEB.crouch : CELEB.armsUp;
+          d.prog = 1;
+          d.t = t;
+        } else if (t < up + BOWL_UP_S) {
+          // Down flat on his back (away from the ball, the outside pins a little outwards), then up again.
+          if (d.jumpT < 0) {
+            d.jumpT = t;
+            d.facing = this.dir + Math.PI + PIN_COL[k] * 0.14;
+            d.vx = d.vz = 0;
+            d.speed = 0;
+          }
+          d.style = CELEB.flat;
+          d.t = t - fall;
+          d.prog = t < up ? clamp((t - fall) / BOWL_FALL_S, 0, 1) : 1 - clamp((t - up) / BOWL_UP_S, 0, 1);
+          if (d.prog >= 1 && d.arrived) {
+            d.arrived = false;
+            this.emit('thud', d.x, d.z);
+          }
+        } else {
+          d.slot = -1;
+          d.jumpT = -1;
+          d.free = true;
+        }
+        continue;
+      }
+      if (d.free) {
+        this.mob(d, h, true, 1.3, dt);
+        continue;
+      }
+      // The rest: behind the bowler on the far side from the lens, applauding.
+      const a = this.dir + Math.PI + this.lensSign * (0.5 + 0.3 * j);
+      const r = 4 + (j % 2) * 0.9;
+      j++;
+      const tx = clamp(rx + Math.cos(a) * r, -HALF_L + 1, HALF_L - 1);
+      const tz = clamp(rz + Math.sin(a) * r, -HALF_W + 1, HALF_W - 1);
+      this.run(d, tx, tz, JOG, dt, 0.5, Math.atan2(h.z - d.z, h.x - d.x));
+      d.style = CELEB.clap;
+      d.t = t;
+      d.prog = 0;
+    }
+    const lockEnd = this.pins > 0 ? freeAt : hit + 1.2;
+    const lock = t >= 0.5 && t < lockEnd;
+    this.camLock = lock ? this.side + this.lensSign * 0.45 : undefined;
+    this.camFacing = undefined;
+    const along = !lock ? -1 : this.wide ? 4.6 : t < rel || t > hit + 0.9 ? -1 : Math.min(bu, BOWL_PIN0 + BOWL_ROW);
+    if (along < 0) this.aimX = this.aimZ = NaN;
+    else {
+      this.aimX = rx + ux * along;
+      this.aimZ = rz + uz * along;
+    }
+  }
+
+  /**
+   * LEAPFROG: the mob squats low in a line ahead of him (the crouch, sunk so the legs fold into the grass), backs
+   * to him; he springs over each in turn, upright with his arms out like wings and his legs split (the
+   * aeroplane's pose), sticks the landing and throws his arms up; the frogs stand, then mob him. Filmed side-on
+   * (camLock), the lens leading him down the line.
+   */
+  private leapfrog(dt: number): void {
+    const h = this.dancers[0];
+    const t = this.t;
+    const ux = this.ux;
+    const uz = this.uz;
+    const sp = this.spots;
+    const n = Math.max(1, this.pins);
+    // Take-off FROG_IN m short of frog 0; each landing is the next take-off.
+    const ox = this.sx + ux * (FROG_GAP - FROG_IN);
+    const oz = this.sz + uz * (FROG_GAP - FROG_IN);
+    if (this.vaultK < 0) {
+      const there = this.run(h, ox, oz, JOG, dt, 0.2, this.dir);
+      h.style = CELEB.armsUp;
+      h.t = t;
+      h.prog = 0;
+      h.y = 0;
+      if (there && t > 0.55 && (this.frogReady(0) || t > 1.3)) this.vault(0, h);
+    } else if (this.vaultK < n) {
+      const k = this.vaultK;
+      const u = (t - this.vaultAt) / VAULT_S;
+      if (u < 1) {
+        const at = (k + u) * FROG_GAP;
+        h.x = ox + ux * at;
+        h.z = oz + uz * at;
+        h.vx = (ux * FROG_GAP) / VAULT_S;
+        h.vz = (uz * FROG_GAP) / VAULT_S;
+        h.y = VAULT_H * Math.sin(Math.PI * u);
+        // (The aeroplane runs his legs: held at the stride's widest, the split of a leap.)
+        h.speed = 5;
+        h.runPhase = 0.25;
+        h.facing = this.dir;
+        h.style = CELEB.plane;
+        h.prog = Math.sin(Math.PI * u) * (k % 2 ? 0.3 : -0.3);
+        h.t = t;
+      } else {
+        // Down between two frogs: straight on over the next once he is set (a squat until then), or the end.
+        const at = (k + 1) * FROG_GAP;
+        h.x = ox + ux * at;
+        h.z = oz + uz * at;
+        h.y = 0;
+        h.vx = h.vz = 0;
+        h.speed = 0;
+        h.style = CELEB.crouch;
+        h.prog = 0.55;
+        h.t = 0;
+        if (k + 1 >= n) {
+          this.vaultK = n;
+          this.landAt = t;
+          h.jumpT = -1;
+          this.emit('land', h.x, h.z);
+        } else if (this.frogReady(k + 1) || t - this.vaultAt - VAULT_S > 0.5) this.vault(k + 1, h);
+      }
+    } else {
+      // Landed: up out of the squat, then round to the lens, arms up.
+      const st = t - this.landAt;
+      this.run(h, h.x, h.z, 0, dt, 0, st < 0.35 ? this.dir : Math.atan2(this.camZ - h.z, this.camX - h.x));
+      h.y = 0;
+      h.style = st < 0.35 ? CELEB.crouch : CELEB.armsUp;
+      h.prog = st < 0.35 ? 0.55 + (0.45 * st) / 0.35 : 0;
+      h.t = st;
+    }
+    let j = 0;
+    for (const d of this.dancers) {
+      if (d.role === 0) continue;
+      if (d.slot >= 0) {
+        const k = d.slot;
+        const over = this.vaultK > k || (this.vaultK === k && t - this.vaultAt > VAULT_S * 0.8);
+        if (!over) {
+          if (this.run(d, sp[2 * k], sp[2 * k + 1], SPRINT, dt, 0.15, this.dir)) d.arrived = true;
+          if (d.arrived) {
+            d.style = CELEB.crouch;
+            d.prog = Math.max(0, d.prog - dt * 4);
+          } else {
+            d.style = CELEB.armsUp;
+            d.prog = 1;
+          }
+        } else if (this.landAt >= 0 && t > this.landAt + 0.2) {
+          d.slot = -1;
+          d.free = true;
+        } else {
+          // Up again once he is over, turning to watch him go.
+          this.run(d, d.x, d.z, 0, dt, 0, Math.atan2(h.z - d.z, h.x - d.x));
+          d.style = CELEB.crouch;
+          d.prog = Math.min(1, d.prog + dt * 3.5);
+        }
+        d.y = d.style === CELEB.crouch ? -FROG_SINK * (1 - d.prog) : 0;
+        d.t = t;
+        continue;
+      }
+      d.y = 0;
+      if (d.free) this.mob(d, h, true, 1.3, dt);
+      else {
+        // The rest: watching from across the line (behind the frogs from the lens), spread along it, clapping.
+        const along = 2 + 2.6 * j;
+        const tx = clamp(this.sx + ux * along + uz * this.lensSign * 4.2, -HALF_L + 1, HALF_L - 1);
+        const tz = clamp(this.sz + uz * along - ux * this.lensSign * 4.2, -HALF_W + 1, HALF_W - 1);
+        j++;
+        this.run(d, tx, tz, JOG, dt, 0.5, Math.atan2(h.z - d.z, h.x - d.x));
+        d.style = CELEB.clap;
+        d.t = t;
+        d.prog = 0;
+      }
+    }
+    const lock = t >= 0.5 && (this.landAt < 0 || t < this.landAt + 0.6);
+    this.camLock = lock ? this.side : undefined;
+    this.camFacing = undefined;
+    if (lock) {
+      this.aimX = h.x + ux * 1.6;
+      this.aimZ = h.z + uz * 1.6;
+    } else this.aimX = this.aimZ = NaN;
+  }
+
+  /** Over frog k: the take-off (he is airborne, out of the shoving, until the last landing). */
+  private vault(k: number, h: Dancer): void {
+    this.vaultK = k;
+    this.vaultAt = this.t;
+    h.jumpT = this.t;
+    this.emit('whoosh', h.x, h.z);
+  }
+
+  /** Frog k is down in his squat (or there is no frog k: nothing to wait for). */
+  private frogReady(k: number): boolean {
+    for (const d of this.dancers) if (d.slot === k) return d.arrived && d.prog < 0.25;
+    return true;
+  }
+
+  /**
+   * SHOULDER HIGH: two steps and a stop; his two nearest mates run in either side of him and hoist him up level
+   * with their shoulders, both his arms thrown high (the trophy lift); they carry him slowly at the lens, arms up
+   * holding him there, while the rest applaud behind. (Without two mates near enough he celebrates arms up.)
+   */
+  private shoulders(dt: number): void {
+    const h = this.dancers[0];
+    const t = this.t;
+    const qx = clamp(this.sx + this.ux * 1.8, -HALF_L + 2, HALF_L - 2);
+    const qz = clamp(this.sz + this.uz * 1.8, -HALF_W + 2, HALF_W - 2);
+    // The lens's bearing once the cut to him has come: they face it and walk at it (lensFor: from the side
+    // the others are not on, so nobody crosses the shot on the way round behind).
+    if (Number.isNaN(this.rowFace) && t > 0.75) this.rowFace = this.lensFor(h);
+    const face = Number.isNaN(this.rowFace) ? Math.atan2(this.camZ - h.z, this.camX - h.x) : this.rowFace;
+    const ax = Math.cos(face + Math.PI / 2);
+    const az = Math.sin(face + Math.PI / 2);
+    let ready = this.pins >= 2;
+    for (const d of this.dancers) if (d.slot >= 0 && !d.arrived) ready = false;
+    if (this.windAt < 0 && ready && t > 0.8) this.windAt = t;
+    const lift = this.windAt < 0 ? 0 : clamp((t - this.windAt) / LIFT_S, 0, 1);
+    if (this.windAt < 0) {
+      this.run(h, qx, qz, JOG, dt, 0.3, face);
+      h.style = CELEB.armsUp;
+      h.t = t;
+      h.prog = 0;
+      h.y = 0;
+    } else {
+      // Hoisted (out of the shoving from here), then carried: walking at the lens while the way is clear.
+      h.jumpT = this.windAt;
+      const v = lift >= 1 && this.walkable(h) ? CARRY_V : 0;
+      h.vx = Math.cos(face) * v;
+      h.vz = Math.sin(face) * v;
+      h.x += h.vx * dt;
+      h.z += h.vz * dt;
+      h.speed = 0;
+      h.facing = wrapAngle(h.facing + wrapAngle(face - h.facing) * Math.min(1, dt * 8));
+      const e = 1 - (1 - lift) * (1 - lift);
+      h.y = SHOULDER_Y * e + (v > 0 ? 0.025 * Math.abs(Math.sin(t * 5.5)) : 0);
+      h.style = CELEB.award;
+      h.prog = 0.25 + 0.75 * lift;
+      h.t = t - this.windAt;
+    }
+    for (const d of this.dancers) {
+      if (d.role === 0) continue;
+      if (d.slot >= 0) {
+        const s = d.slot === 0 ? 1 : -1;
+        const tx = h.x + ax * s * CARRY_GAP;
+        const tz = h.z + az * s * CARRY_GAP;
+        if (this.windAt < 0) {
+          if (this.run(d, tx, tz, SPRINT, dt, 0.12, face)) d.arrived = true;
+          d.style = d.arrived ? CELEB.award : CELEB.armsUp;
+          d.prog = 0;
+        } else {
+          // At his side: arms going up as he rises, then walking him at the lens (arms up, holding him there).
+          d.x = tx;
+          d.z = tz;
+          d.vx = h.vx;
+          d.vz = h.vz;
+          d.speed = Math.hypot(h.vx, h.vz);
+          d.facing = h.facing;
+          d.runPhase = (d.runPhase + (d.speed * dt) / (STRIDE * 2)) % 1;
+          d.style = CELEB.award;
+          d.prog = 0.35 + 0.65 * lift;
+        }
+        d.t = t;
+        continue;
+      }
+      if (this.pins < 2 && d.role > 0) this.mob(d, h, t > 1, 1.3, dt);
+      // (Well behind them: the three walk at the lens, so anyone level with him would soon be nearer it.)
+      else this.hangBack(d, h, 4.5, CELEB.clap, dt, face, -0.4);
+    }
+    // Once he is going up, the lens held square in front of the three (where they carry him): the usual close
+    // shot of your own scorer frames a man 1.9 m tall, and up there his raised arms reach 3.4 m.
+    const up = this.windAt >= 0 && this.pins >= 2;
+    this.camFacing = this.windAt >= 0 ? face : undefined;
+    this.camLock = up ? face : undefined;
+  }
+
   // ---------------------------------------------------------------- helpers
+
+  /**
+   * Turn the move's heading (this.dir) until a run `len` m on from the scorer, `half` m either side, stays
+   * inside the boards: his own way if it fits, else the nearest turn that does, else straight at the centre spot.
+   */
+  private fitLane(len: number, half: number): void {
+    const inside = (x: number, z: number) => Math.abs(x) < HALF_L - 3 && Math.abs(z) < HALF_W - 3;
+    const base = this.dir;
+    this.dir = Math.atan2(-this.sz, -this.sx);
+    for (let i = 0; i < 18; i++) {
+      const a = base + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.35;
+      const ux = Math.cos(a);
+      const uz = Math.sin(a);
+      const ex = this.sx + ux * len;
+      const ez = this.sz + uz * len;
+      if (inside(ex - uz * half, ez + ux * half) && inside(ex + uz * half, ez - ux * half)) {
+        this.dir = a;
+        break;
+      }
+    }
+  }
+
+  /**
+   * The mates an award move stands somewhere (pins, frogs, carriers): its spots, then front first the nearest
+   * free mate among the six nearest the scorer that can get there in time (slot = which spot). Carriers come as
+   * a pair or not at all.
+   */
+  private castSpots(id: CelebrationLookId): void {
+    const sp = this.spots;
+    const n = id === 'bowling' ? PIN_ROW.length : id === 'leapfrog' ? FROG_N : 2;
+    for (let k = 0; k < n; k++) {
+      let along = 1.8;
+      let across = 0;
+      if (id === 'bowling') {
+        along = BOWL_RUN_M + BOWL_PIN0 + PIN_ROW[k] * BOWL_ROW;
+        across = PIN_COL[k] * BOWL_SPREAD;
+      } else if (id === 'leapfrog') along = FROG_GAP * (k + 1);
+      sp[2 * k] = this.sx + this.ux * along - this.uz * across;
+      sp[2 * k + 1] = this.sz + this.uz * along + this.ux * across;
+    }
+    const reach = id === 'bowling' ? 16 : id === 'leapfrog' ? 13 : 20;
+    this.pins = 0;
+    for (let k = 0; k < n; k++) {
+      let best: Dancer | null = null;
+      let bd = reach;
+      for (let i = 1; i < Math.min(this.dancers.length, 7); i++) {
+        const d = this.dancers[i];
+        if (d.slot >= 0) continue;
+        const dd = Math.hypot(d.x - sp[2 * k], d.z - sp[2 * k + 1]);
+        if (dd < bd) {
+          bd = dd;
+          best = d;
+        }
+      }
+      if (!best) break;
+      best.slot = k;
+      this.pins++;
+    }
+    if (id === 'shoulders' && this.pins < 2) {
+      for (const d of this.dancers) d.slot = -1;
+      this.pins = 0;
+    }
+  }
+
+  /**
+   * SHOULDER HIGH's lens bearing from him: the camera's own, or a quarter or half turn from it (the shot cuts to
+   * it as he goes up), whichever has the fewest of the rest in front of him (they would cross the shot on their
+   * way round behind) with the lens over the pitch; the camera's own on a tie.
+   */
+  private lensFor(h: Dancer): number {
+    const b0 = Math.atan2(this.camZ - h.z, this.camX - h.x);
+    let best = b0;
+    let bestScore = Infinity;
+    for (let k = 0; k < 4; k++) {
+      const c = b0 + (k * Math.PI) / 2;
+      const cx = Math.cos(c);
+      const cz = Math.sin(c);
+      const off = Math.max(0, Math.abs(h.x + cx * 10) - HALF_L - 2) + Math.max(0, Math.abs(h.z + cz * 10) - HALF_W - 2);
+      let n = 0;
+      for (const d of this.dancers) if (d.role !== 0 && d.slot < 0 && (d.x - h.x) * cx + (d.z - h.z) * cz > 0.5) n++;
+      const score = n * 4 + off * 2 + (k === 0 ? 0 : 1);
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /** The carriers can walk on: the lens still a way off and the boards not close. */
+  private walkable(h: Dancer): boolean {
+    return Math.hypot(this.camX - h.x, this.camZ - h.z) > 7.5 && Math.abs(h.x) < HALF_L - 3 && Math.abs(h.z) < HALF_W - 3;
+  }
 
   /**
    * Run towards (tx, tz) at up to `vmax`, braking into it; face the way he runs (or `face` once there).
@@ -609,11 +1135,15 @@ export class CelebrationRig {
 
   /**
    * The rest: a jog to `r` m off the scorer, keeping their own bearing (mirrored to the far side when it lies
-   * towards `awayFrom`: nobody between the lens and the move), then `style` facing him.
+   * towards `awayFrom`: nobody between the lens and the move), then `style` facing him. With `rear` (a cosine)
+   * the bearing goes further round, into the arc behind him (cos to `awayFrom` at most `rear`), on its own side.
    */
-  private hangBack(d: Dancer, h: Dancer, r: number, style: number, dt: number, awayFrom?: number): void {
+  private hangBack(d: Dancer, h: Dancer, r: number, style: number, dt: number, awayFrom?: number, rear?: number): void {
     let a = Math.atan2(d.z - h.z, d.x - h.x);
     if (awayFrom !== undefined && Math.cos(a - awayFrom) > 0.1) a = 2 * awayFrom + Math.PI - a;
+    if (awayFrom !== undefined && rear !== undefined && Math.cos(a - awayFrom) > rear) {
+      a = awayFrom + (Math.sin(a - awayFrom) >= 0 ? 1 : -1) * Math.acos(rear);
+    }
     const tx = h.x + Math.cos(a) * r;
     const tz = h.z + Math.sin(a) * r;
     this.run(d, tx, tz, JOG, dt, 0.6, Math.atan2(h.z - d.z, h.x - d.x));
@@ -622,15 +1152,18 @@ export class CelebrationRig {
     d.prog = 0;
   }
 
-  /** Nobody stands inside anybody else (the stack and anyone airborne excepted). */
+  /**
+   * Nobody stands inside anybody else (anyone off the ground, on the stack or lying flat excepted). The scorer
+   * and anyone stood on his spot (a pin, a frog, a carrier there) hold their ground: the others give way round.
+   */
   private separate(): void {
     const ds = this.dancers;
     for (let i = 0; i < ds.length; i++) {
       const a = ds[i];
-      if (a.slot >= 0 || a.jumpT >= 0 || a.style === CELEB.flat) continue;
+      if (this.offGround(a)) continue;
       for (let j = i + 1; j < ds.length; j++) {
         const b = ds[j];
-        if (b.slot >= 0 || b.jumpT >= 0 || b.style === CELEB.flat) continue;
+        if (this.offGround(b)) continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
@@ -640,8 +1173,8 @@ export class CelebrationRig {
         const nx = dx / d;
         const nz = dz / d;
         // The scorer holds his line: the others give way.
-        const wa = a.role === 0 ? 0 : 1;
-        const wb = b.role === 0 ? 0 : 1;
+        const wa = a.role === 0 || (a.slot >= 0 && a.arrived) ? 0 : 1;
+        const wb = b.role === 0 || (b.slot >= 0 && b.arrived) ? 0 : 1;
         const s = wa + wb || 1;
         a.x -= nx * push * (2 * wa) / s;
         a.z -= nz * push * (2 * wa) / s;
@@ -649,6 +1182,11 @@ export class CelebrationRig {
         b.z += nz * push * (2 * wb) / s;
       }
     }
+  }
+
+  /** Out of the shoving: off the ground (up on the stack, a pair of shoulders), leaping on, or lying flat. */
+  private offGround(d: Dancer): boolean {
+    return d.y > 0.05 || d.style === CELEB.flat || (d.jumpT >= 0 && d.role !== 0);
   }
 
   private emit(kind: CelebCue['kind'], x: number, z: number): void {

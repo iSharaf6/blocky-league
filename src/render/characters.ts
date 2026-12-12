@@ -222,6 +222,29 @@ export function setCharacterHemiFill(intensity: number): void {
 }
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
+/** How many footballers wear each cached part (counted in when one is made, out when it is disposed). */
+const geoWorn = new Map<THREE.BufferGeometry, number>();
+/**
+ * Parts kept cached (a match wears about 100: two squads and the referee). Past this, the oldest parts nobody wears
+ * are freed as footballers are disposed, so a long session against many clubs never piles them up on the GPU.
+ */
+export const GEO_KEEP = 400;
+
+/** Cached part geometries (tests: the cache stays bounded). */
+export function cachedPartCount(): number {
+  return geoCache.size;
+}
+
+function trimGeoCache(): void {
+  if (geoCache.size <= GEO_KEEP) return;
+  for (const [key, g] of geoCache) {
+    if (geoCache.size <= GEO_KEEP * 0.75) break;
+    if ((geoWorn.get(g) ?? 0) > 0) continue;
+    geoCache.delete(key);
+    geoWorn.delete(g);
+    g.dispose();
+  }
+}
 
 function cached(key: string, build: () => THREE.BufferGeometry): THREE.BufferGeometry {
   let g = geoCache.get(key);
@@ -740,6 +763,8 @@ export class Footballer {
   private casting = true;
   /** Extra draw scale on top of CHAR_SCALE (phones: see screenCharK). */
   scaleK = 1;
+  /** The cached part geometries he wears (counted in geoWorn until he is disposed). */
+  private worn: THREE.BufferGeometry[] | null;
   /** Own see-through copy of the voxel material, made the first time this player is faded. */
   private fadeMat: THREE.MeshLambertMaterial | null = null;
   private alpha = 1;
@@ -782,6 +807,8 @@ export class Footballer {
     const armLG = band ? cached(`a-${kitKey}-${skin}-c${band}-w${wrist ?? ''}`, () => buildArm(o, skin, band, wrist)) : armG;
     const legG = cached(`l-${kitKey}-${skin}-${def.look.boots}`, () => buildLeg(o, skin, def.look.boots));
     const headG = cached(`h-${JSON.stringify(def.look)}${hairLook ? `-${hairLook}` : ''}`, () => buildHead(def.look, hairLook));
+    this.worn = [...new Set([torsoG, armG, armLG, legG, headG])];
+    for (const g of this.worn) geoWorn.set(g, (geoWorn.get(g) ?? 0) + 1);
 
     const mk = (g: THREE.BufferGeometry) => {
       const m = new THREE.Mesh(g, charMaterialFor(g));
@@ -801,6 +828,9 @@ export class Footballer {
     const hg = this.isCaptain && looks?.head && isHeadgear(looks.head) ? headgearGeometry(looks.head, VU) : null;
     if (hg) {
       this.headgear = mk(hg);
+      // (A hair look's own cells can sit where the headgear's do, a crown over a premium cut: drawn 2% proud of the head
+      // so the two never share a face and flicker.)
+      this.headgear.scale.setScalar(1.02);
       this.head.add(this.headgear);
       this.parts.push(this.headgear);
     }
@@ -1772,6 +1802,12 @@ export class Footballer {
     this.group.removeFromParent();
     this.fadeMat?.dispose();
     this.tintMat?.dispose();
+    // (Once only: his parts are no longer worn by him, and the cache may free the oldest nobody wears.)
+    if (this.worn) {
+      for (const g of this.worn) geoWorn.set(g, Math.max(0, (geoWorn.get(g) ?? 1) - 1));
+      this.worn = null;
+      trimGeoCache();
+    }
   }
 }
 
@@ -1782,7 +1818,11 @@ export class Footballer {
  * pentagons. Ids are saved and owned: add new ones at the end, never rename or remove one (core/save.ts
  * BALL_SKIN_IDS lists the same ids).
  */
-export const BALL_SKINS = ['classic', 'retro', 'blaze', 'ice', 'neon', 'gold', 'diamond', 'beach', 'melon', 'hoops', 'eight', 'moon', 'disco', 'planet', 'winter'] as const;
+export const BALL_SKINS = [
+  'classic', 'retro', 'blaze', 'ice', 'neon', 'gold', 'diamond', 'beach', 'melon', 'hoops', 'eight', 'moon', 'disco', 'planet', 'winter',
+  // Club Pass awards (meta/passAwards.ts; core/save.ts AWARD_BALL_IDS).
+  'puffer', 'ladybird', 'yarn', 'peppermint', 'robo', 'monster',
+] as const;
 export type BallSkin = (typeof BALL_SKINS)[number];
 
 /** The 12 pentagon centres of a football (icosahedron vertices, unit length). */
@@ -1835,6 +1875,22 @@ const sphere = (fn: BallLook['paint']): BallLook['paint'] => (ux, uy, uz, d, r, 
 /** The football: `base` with pentagon patches of `patch` (dot threshold `size`: lower = bigger patches). */
 const panels = (base: number, patch: number, size: number): BallLook['paint'] =>
   sphere((ux, uy, uz) => (icoDots(ux, uy, uz)[0] > size ? patch : base));
+
+/** Unit directions (a few dozen, spread round the ball) for the pass award balls' spines, spots and windings. */
+const unitDirs = (list: readonly (readonly [number, number, number])[]): readonly (readonly [number, number, number])[] =>
+  list.map(([a, b, c]) => {
+    const l = Math.hypot(a, b, c);
+    return [a / l, b / l, c / l] as const;
+  });
+const PUFF_SPINES = unitDirs([
+  [0, 1, 0], [0, -1, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [-1, 1, 1], [-1, 1, -1], [-1, -1, 1], [-1, -1, -1], [0.3, 1, 1], [0.3, 1, -1],
+  [0.3, -1, 1], [0.3, -1, -1], [-1, 0.2, 0.9], [-1, 0.2, -0.9], [-0.5, 1, 0], [-0.5, -1, 0], [0.4, 0.2, 1], [0.4, 0.2, -1], [-0.3, 0.6, 1.2],
+]);
+const LADY_SPOTS = unitDirs([[0.1, 0.8, 0.55], [0.1, 0.8, -0.55], [-0.55, 0.55, 0.5], [-0.55, 0.55, -0.5], [-0.9, 0.3, 0.25], [-0.9, 0.3, -0.25], [0.3, 0.1, 0.95], [0.3, 0.1, -0.95]]);
+const YARN_PATCH = unitDirs([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1], [-1, 1, 1], [1, -1, 1]]);
+const YARN_WIND = unitDirs([[0, 1, 0.3], [0.3, 0, 1], [1, 0.3, 0], [1, -1, 0], [1, 0, 1], [0, 1, 1]]);
+/** The yarn's loose end (cell centres in the 14-cell grid: half steps from its middle). */
+const YARN_END: ReadonlySet<string> = new Set(['4.5,-2.5,0.5', '5.5,-2.5,0.5', '5.5,-3.5,0.5', '6.5,-3.5,0.5', '6.5,-4.5,0.5', '6.5,-5.5,0.5', '5.5,-6.5,0.5']);
 
 export const BALL_LOOK: { readonly [k in BallSkin]: BallLook } = {
   classic: { n: 8, pad: 0, paint: panels(0xfbfbf6, 0x26262e, 0.9) },
@@ -2000,6 +2056,116 @@ export const BALL_LOOK: { readonly [k in BallSkin]: BallLook } = {
       if (icoDots(ux, uy, uz)[0] > 0.9) return 0x8fd8f7;
       return cellHash(x, y, z) < 0.1 ? 0xe6f6ff : 0xfbfbf6;
     }),
+  },
+  // ---- Club Pass awards (meta/passAwards.ts): earned only on the 30-day pass.
+  // Puffer fish: a round yellow puffer, spines all over, big eyes and a little pout, fins at its sides.
+  puffer: {
+    n: 10, pad: 2, paint: (ux, uy, uz, d, r, x, y, z) => {
+      const eye = Math.max(ux * 0.72 + uy * 0.4 + uz * 0.56, ux * 0.72 + uy * 0.4 - uz * 0.56);
+      if (d <= r - 0.05) {
+        if (eye > 0.975) return 0x15151a;
+        if (eye > 0.92) return 0xfbfbf4;
+        if (ux * 0.95 - uy * 0.31 > 0.97) return 0xff7a4a;
+        if (uy < -0.45) return 0xfff4d6;
+        return cellHash(x, y, z) < 0.14 ? 0xe09a1a : 0xffd23a;
+      }
+      // Fins (flat, either side) and the spines (short, pale, off the face and the eyes).
+      if (Math.abs(uz) > 0.9 && Math.abs(y) < 1 && d <= r + 1.6 && x < 1) return 0xff9a3a;
+      if (d > r + 1.25 || eye > 0.8 || ux > 0.85) return null;
+      return PUFF_SPINES.some(([a, b, c]) => ux * a + uy * b + uz * c > 0.985) ? (d > r + 0.6 ? 0xfffaf0 : 0xf0c860) : null;
+    },
+  },
+  // Ladybird: a glossy red shell with black spots and the split down its back, a black head with white eyes and two
+  // feelers sticking up.
+  ladybird: {
+    n: 10, pad: 2, paint: (ux, uy, uz, d, r, x, y, z) => {
+      if (d <= r - 0.05) {
+        if (ux > 0.6) {
+          const eye = Math.max(ux * 0.8 + uy * 0.35 + uz * 0.48, ux * 0.8 + uy * 0.35 - uz * 0.48);
+          return eye > 0.975 ? 0xfbfbf4 : 0x1c1c22;
+        }
+        if (Math.abs(uz) < 0.1 && uy > -0.2) return 0x1c1c22;
+        if (LADY_SPOTS.some(([a, b, c]) => ux * a + uy * b + uz * c > 0.94)) return 0x1c1c22;
+        if (uy < -0.55) return 0x26262e;
+        return (-ux + uy + uz) / Math.sqrt(3) > 0.82 ? 0xff7a6a : cellHash(x, y, z) < 0.12 ? 0xc81a14 : 0xe8241a;
+      }
+      // The feelers: two thin black stalks up and forward off the head, a blob at each tip.
+      if (d > r + 2) return null;
+      return Math.max(ux * 0.62 + uy * 0.74 + uz * 0.26, ux * 0.62 + uy * 0.74 - uz * 0.26) > 0.992 ? 0x1c1c22 : null;
+    },
+  },
+  // Ball of yarn: patches of strands wound every which way in bright pink wool, a loose end trailing off it.
+  yarn: {
+    n: 10, pad: 2, paint: (ux, uy, uz, d, r, x, y, z) => {
+      if (d <= r - 0.05) {
+        // The strand direction is whichever winding is on top here; the grooves between strands run along it.
+        let k = 0;
+        let best = -2;
+        for (let i = 0; i < YARN_PATCH.length; i++) {
+          const [a, b, c] = YARN_PATCH[i];
+          const t = Math.abs(ux * a + uy * b + uz * c);
+          if (t > best) {
+            best = t;
+            k = i;
+          }
+        }
+        const [a, b, c] = YARN_WIND[k];
+        const groove = Math.abs(Math.sin((ux * a + uy * b + uz * c) * 11)) < 0.34;
+        return groove ? 0xc83c86 : cellHash(x, y, z) < 0.15 ? 0xff8ac4 : 0xff5ca8;
+      }
+      // The loose end: a strand off the side, curling down.
+      return YARN_END.has(`${x},${y},${z}`) ? 0xff5ca8 : null;
+    },
+  },
+  // Peppermint: a red and white swirl winding round from pole to pole, wrapped in clear twists at both ends.
+  peppermint: {
+    n: 10, pad: 2, paint: (ux, uy, uz, d, r, x, y, z) => {
+      if (d <= r - 0.05) {
+        if (Math.abs(uy) > 0.9) return 0xfbfbf4;
+        const sw = Math.sin(Math.atan2(uz, ux) * 3 + uy * 5.5);
+        return sw > 0.25 ? 0xe8241a : sw > 0 ? 0xffb8b8 : 0xfbfbf4;
+      }
+      // The wrapper's twists: a short neck then a frilly fan, top and bottom.
+      const ay = Math.abs(y);
+      const rr = Math.hypot(x, z);
+      if (ay < r - 0.2 || ay > r + 2.1) return null;
+      if (ay < r + 0.9) return rr < 0.8 ? 0xe6f2ff : null;
+      return rr < 1.9 && (Math.round(x * 2 + z * 3) & 1) === 0 ? 0xd6ecff : rr < 1.9 ? 0xf6fbff : null;
+    },
+  },
+  // Robo ball: steel panels with dark seams and rivets, one big glowing eye, and an antenna with a red tip.
+  robo: {
+    n: 10, pad: 2, paint: (ux, uy, uz, d, r, x, y, z) => {
+      if (d <= r - 0.05) {
+        if (ux > 0.88) return ux > 0.95 ? 0x3cf7ff : 0x15181e;
+        const ax = Math.abs(ux), ay = Math.abs(uy), az = Math.abs(uz);
+        const m = Math.max(ax, ay, az);
+        const p = m === ax ? ay : ax, q = m === az ? ay : az;
+        if (m - Math.max(p, q) < 0.08) return 0x5a6270;
+        if (Math.abs(p - 0.5) < 0.07 && Math.abs(q - 0.5) < 0.07) return 0x3a414c;
+        return m === ay ? 0xd6dde6 : (-ux + uy + uz) / Math.sqrt(3) > 0.7 ? 0xe6ecf2 : 0xb8c0cc;
+      }
+      // The antenna, straight up, a red tip on top.
+      if (Math.abs(x) > 0.6 || Math.abs(z) > 0.6 || y < 0) return null;
+      return y > r + 1.2 ? 0xff3c2a : y > r - 0.4 ? 0x8a93a3 : null;
+    },
+  },
+  // Fuzzy monster: shaggy purple fur, two big googly eyes, a wide grin with two teeth and little horns.
+  monster: {
+    n: 10, pad: 2, paint: (ux, uy, uz, d, r, x, y, z) => {
+      const eye = Math.max(ux * 0.78 + uy * 0.45 + uz * 0.43, ux * 0.78 + uy * 0.45 - uz * 0.43);
+      if (d <= r - 0.05) {
+        if (eye > 0.975) return 0x15151a;
+        if (eye > 0.91) return 0xfbfbf4;
+        // The grin: a band under the eyes across the front, two teeth hanging from its top.
+        if (ux > 0.7 && uy < -0.08 && uy > -0.42 && Math.abs(uz) < 0.5) return uy > -0.2 && Math.abs(Math.abs(uz) - 0.16) < 0.09 ? 0xfbfbf4 : 0x3a1030;
+        return cellHash(x, y, z) < 0.25 ? 0x6a3cd6 : 0x8a5cf6;
+      }
+      // Horns, then tufts of fur sticking out all over (never over the face).
+      if (Math.max(uy * 0.9 + uz * 0.44, uy * 0.9 - uz * 0.44) > 0.985 && d <= r + 1.9) return d > r + 1.1 ? 0xfff0b0 : 0xffd23a;
+      if (d > r + 0.95 || ux > 0.55) return null;
+      return cellHash(x, y, z) > 0.52 ? (cellHash(z, x, y) < 0.4 ? 0x6a3cd6 : 0xa47cff) : null;
+    },
   },
 };
 

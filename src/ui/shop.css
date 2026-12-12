@@ -385,6 +385,9 @@
 .sh-tier.t-epic { background: #8a55d8; box-shadow: 0 3px 0 #5e3499; }
 .sh-tier.t-legendary { color: var(--ink); background: var(--yellow); box-shadow: 0 3px 0 var(--yellow-d); }
 .sh-tier.t-season { background: #ff3c9e; box-shadow: 0 3px 0 #b81f6c; }
+/* PASS AWARD (meta/passAwards.ts): the 30-day pass's headline prizes, teal with a gold edge, unlike any coin tier. */
+.sh-tier.t-award { background: #128a83; box-shadow: 0 3px 0 #ffc23a; }
+.sh-tile:has(.t-award):not(.sel) { border-color: #128a83; }
 .sh-tile:has(.t-legendary):not(.sel) { border-color: var(--yellow-d); }
 
 /* The detail pane: the stage takes what the name and the button leave. */
@@ -408,6 +411,7 @@
 .sh-kind b.t-epic { color: #8a55d8; }
 .sh-kind b.t-legendary { color: var(--yellow-d); }
 .sh-kind b.t-season { color: #d42b80; }
+.sh-kind b.t-award { color: #0f7c76; }
 .panel.mc .sh-name { margin: 0; font: 400 clamp(22px, calc(2.8 * var(--vw)), 32px) / 1 var(--round); letter-spacing: 1px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sh-blurb {
   margin: 0;

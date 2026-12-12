@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IAP_APPLIED_MAX, defaultSave, importSave, loadSave, normalizeIap, type SaveData } from '../src/core/save';
 import { localDay } from '../src/core/day';
 import { selectJourney } from '../src/meta/season';
-import { buyPassWithGems } from '../src/meta/pass';
+import { buyPassWithGems, passActive } from '../src/meta/pass';
 import { WELCOME_GEMS, gems } from '../src/meta/gems';
 import { owns, FREE_AD_COINS, FREE_AD_DAILY_CAP, claimFreeAd, freeAdsLeft } from '../src/meta/shop';
 import { gemPackBadge } from '../src/ui/storeOffers';
@@ -686,28 +686,44 @@ describe('the shelf in the app', () => {
 });
 
 describe('permanent Journey payment targeting', () => {
-  it('pays a delayed approval into the Journey selected at checkout, even after switching and restarting', async () => {
+  it('pays a delayed approval into the 30-day pass season open at checkout, even after switching and restarting', async () => {
     const { iap, save, persist } = await devStore('?iap=dev&iapresult=pending');
     save.season = { id: '2026-10', xp: 900, claimed: [1, 2], titles: [], carry: null, pass: false, passClaimed: [], carryItems: [] };
     expect(await iap.buy(PRODUCT_PASS)).toBe('pending');
-    expect(save.iap!.pendingPass).toBe('2026-10');
+    // (The checkout opened the pass season first: the order is for it, never for an old Journey.)
+    expect(save.iap!.pendingPass).toBe('cycle-0');
     expect(persist).toHaveBeenCalled();
     expect(selectJourney(save.season, 'pass11')).toBe(true);
     expect(await iap.buy(PRODUCT_PASS)).toBe('pending');
     expect(buyPassWithGems(save)).toEqual({ ok: false, reason: 'pending', short: 0 });
     const imported = importSave(JSON.stringify(save))!;
-    expect(imported.iap!.pendingPass).toBe('2026-10');
+    expect(imported.iap!.pendingPass).toBe('cycle-0');
     const restarted = new Iap(); restarted.bind({ save: imported, persist: () => persist() });
     expect(restarted.deliver(PRODUCT_PASS, 'approved-later', false)).toBe('applied');
+    expect(imported.season!.cycle!.pass).toBe(true);
+    expect(imported.gems!.claimed).toContain('cyclepass:0');
     expect(imported.season!.id).toBe('journey-11');
     expect(imported.season!.pass).toBe(false);
-    expect(imported.season!.journeys!.pass10.pass).toBe(true);
+    expect(imported.season!.journeys!.pass10.pass).toBe(false);
     expect(imported.season!.journeys!.pass10.id).toBe('2026-10');
     expect(imported.season!.journeys!.pass10.xp).toBe(900);
     expect(imported.iap!.pendingPass).toBeUndefined();
+    expect(restarted.deliver(PRODUCT_PASS, 'approved-later', false)).toBe('duplicate');
+  });
+
+  it('still pays an order placed for a Journey before the update into that Journey', async () => {
+    const { save, persist } = await devStore('?iap=dev&iapresult=pending');
+    save.season = { id: '2026-10', xp: 900, claimed: [1, 2], titles: [], carry: null, pass: false, passClaimed: [], carryItems: [] };
+    save.iap = { ...save.iap!, pendingPass: '2026-10' };
+    expect(selectJourney(save.season, 'pass11')).toBe(true);
+    const imported = importSave(JSON.stringify(save))!;
+    expect(imported.iap!.pendingPass).toBe('2026-10');
+    const restarted = new Iap(); restarted.bind({ save: imported, persist: () => persist() });
+    expect(restarted.deliver(PRODUCT_PASS, 'approved-old', false)).toBe('applied');
+    expect(imported.season!.journeys!.pass10.pass).toBe(true);
+    expect(imported.season!.pass).toBe(false);
     expect(imported.shop!.owned).toContain('decor:kickpass10');
     expect(imported.shop!.owned).not.toContain('decor:kickpass11');
-    expect(restarted.deliver(PRODUCT_PASS, 'approved-later', false)).toBe('duplicate');
   });
 
   it.each(['cancelled', 'failed'] as const)('clears a confirmed %s order so a later upgrade remains possible', async (result) => {
@@ -722,9 +738,10 @@ describe('permanent Journey payment targeting', () => {
     const iap = new Iap(); iap.bind({ save, persist: vi.fn() });
     (iap as unknown as { impl: unknown }).impl = { buy: async () => { throw new Error('connection lost'); } };
     expect(await iap.buy(PRODUCT_PASS)).toBe('pending');
-    expect(save.iap!.pendingPass).toBe(save.season!.id);
-    for (const id of ['pass99', 'journey-13', '<script>', '', '2026-00']) expect(normalizeIap({ pendingPass: id }).pendingPass).toBeUndefined();
+    expect(save.iap!.pendingPass).toBe(save.season!.cycle!.id);
+    for (const id of ['pass99', 'journey-13', '<script>', '', '2026-00', 'cycle-', 'cycle-123456', 'cycle-x']) expect(normalizeIap({ pendingPass: id }).pendingPass).toBeUndefined();
     expect(normalizeIap({ pendingPass: 'journey-01' }).pendingPass).toBe('journey-01');
+    expect(normalizeIap({ pendingPass: 'cycle-12' }).pendingPass).toBe('cycle-12');
   });
 });
 
@@ -742,7 +759,7 @@ describe('late native pass declines', () => {
     const update = vi.fn(); const off = restarted.onStateChange(update);
     const error = cdv.store.error.mock.calls.at(-1)![0] as (e: { code: number; productId: string }) => void;
     error({ code, productId: PRODUCT_PASS });
-    expect(reloaded.iap!.pendingPass).toBeUndefined(); expect(reloaded.season!.pass).toBe(false);
+    expect(reloaded.iap!.pendingPass).toBeUndefined(); expect(passActive(reloaded)).toBe(false);
     expect(update).toHaveBeenCalledTimes(1);
     off(); error({ code, productId: PRODUCT_PASS }); expect(update).toHaveBeenCalledTimes(1);
     const retry = restarted.buy(PRODUCT_PASS);
@@ -763,7 +780,7 @@ describe('late native pass declines', () => {
     error({ code: 6777014, productId: PRODUCT_PASS });
     expect(save.iap!.pendingPass).toBe(target);
     expect(iap.deliver(PRODUCT_PASS, 'connection-recovered', false)).toBe('applied');
-    expect(save.season!.pass).toBe(true); expect(save.iap!.pendingPass).toBeUndefined();
+    expect(save.season!.cycle!.pass).toBe(true); expect(save.iap!.pendingPass).toBeUndefined();
   });
 });
 
@@ -784,7 +801,7 @@ describe('durable StoreKit rejection delivery', () => {
     const update = vi.fn(); iap.onStateChange(update);
     const rejected: PurchaseRejection = { id: 'A8A96679-2678-4EAE-B87E-C174B9B1E702', productId: PRODUCT_PASS, result: 'cancelled' };
     expect(receiver!(rejected)).toBe(true);
-    expect(save.iap!.pendingPass).toBeUndefined(); expect(save.season!.pass).toBe(false);
+    expect(save.iap!.pendingPass).toBeUndefined(); expect(passActive(save)).toBe(false);
     expect(update).toHaveBeenCalledTimes(1);
     expect(save.iap!.applied).toContain(`native-rejection:${rejected.id}|${PRODUCT_PASS}`);
     // Persisted receipt survives death between save and native ACK. Replayed A must not clear the new order B.
@@ -795,7 +812,7 @@ describe('durable StoreKit rejection delivery', () => {
     const target = imported.iap!.pendingPass;
     expect(receiver!(rejected)).toBe(true); expect(imported.iap!.pendingPass).toBe(target);
     expect(restarted.deliver(PRODUCT_PASS, 'retry-approved', false)).toBe('applied');
-    expect(imported.season!.pass).toBe(true);
+    expect(imported.season!.cycle!.pass).toBe(true);
   });
 
   it('settles a live deferred checkout, saves before ACK, and keeps unrelated or malformed events isolated', async () => {
@@ -969,7 +986,8 @@ describe('paid native save failures', () => {
     expect(changed).toHaveBeenCalledTimes(1);
     selectJourney(save.season!, 'pass12');
     const retry = iap.buy(PRODUCT_PASS); await Promise.resolve(); const targetB = save.iap!.pendingPass;
-    expect(targetB).toBe('journey-12'); expect(order).toHaveBeenCalledTimes(2);
+    // (Switching to an old Journey changes nothing: the order is still for the pass season.)
+    expect(targetB).toBe(save.season!.cycle!.id); expect(order).toHaveBeenCalledTimes(2);
     expect(receive!(event)).toBe(true); expect(save.iap!.pendingPass).toBe(targetB);
     error({ code: 6777006, productId: PRODUCT_PASS }); expect(await retry).toBe('pending');
     expect(save.iap!.pendingPass).toBe(targetB);

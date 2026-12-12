@@ -9,7 +9,10 @@ import { FxKit, TrailState } from '../render/fx/kit';
 import { BEAR_DRUM, DRAGON_BREATH, ROBOT_SPARK, STAGE_SHOWS } from '../render/fx/stadiumFx';
 import { BOOT_STEP_M, bootStep, emitTrail, trailDef } from '../render/fx/trails';
 import { designKit, type LookSet, type StyledKit } from '../render/kitDesigns';
-import { Mascot, cornerFlagGeometry, crestLawnGeometry, flagTexture, mascotKind, mowColor, nameBitmap, netAlpha, netColor, sheet, tifoTexture } from '../render/stadiumStyle';
+import {
+  BeachBalls, FairyLights, HotAirBalloons, Mascot, PINWHEEL_SPAN, cornerFlagGeometry, crestLawnGeometry, flagTexture, mascotKind, mowColor, nameBitmap,
+  netAlpha, netColor, netWebAlpha, sheet, tifoTexture, webNetUV, type FairySpan,
+} from '../render/stadiumStyle';
 import { crestFor, type CrestDesign } from '../core/crest';
 import { stripeSafeSecond } from '../core/noStripeClash';
 import { BoxBuilder, voxelMaterial } from '../render/voxel';
@@ -81,7 +84,11 @@ interface Rig {
 const makeRig = (): Rig => ({ fx: new Effects(520), kit: new FxKit(), ts: new TrailState(), acc: 0, burstAt: -1, ceremonyAt: -1 });
 
 /** Seconds each move's loop lasts on the stage. */
-const LOOP: { readonly [k: string]: number } = { classic: 3, knee: 3.8, shush: 3.6, plane: 4, robot: 3, backflip: 3.4, pile: 4.4 };
+const LOOP: { readonly [k: string]: number } = {
+  classic: 3, knee: 3.8, shush: 3.6, plane: 4, robot: 3, backflip: 3.4, pile: 4.4,
+  // Club Pass awards (meta/passAwards.ts).
+  bowling: 4.6, leapfrog: 4.2, shoulders: 4.6,
+};
 
 const BASE: PoseInput = {
   state: PSTATE.celebrate, stateT: 0, speed: 0, runPhase: 0, kickT: 0, kickLeg: 1, lean: 0, diveDir: 0, headerT: 0,
@@ -145,6 +152,52 @@ function heroBeat(id: string, t: number): Beat {
       if (t < 2.1) return beat({ celebrate: CELEB.crouch, kickT: (t - 1.7) / 0.4 }, 0, 0, PROFILE);
       return beat({ celebrate: CELEB.armsUp, stateT: t }, 0, 0, FACE);
     }
+    case 'bowling': {
+      // A short run-up, the wind-up crouch, let go and held low in the follow-through; a leap for joy at the strike.
+      if (t < 0.45) {
+        const [x, z] = lane(BW_AT - 0.6 + (t / 0.45) * 0.6);
+        return beat({ state: PSTATE.move, speed: 4.5, runPhase: t * 1.7 }, x, z, LANE_YAW);
+      }
+      const [x, z] = lane(BW_AT);
+      if (t < 0.75) return beat({ celebrate: CELEB.crouch, kickT: 1 - 0.8 * clamp01((t - 0.45) / 0.3) ** 2 }, x, z, LANE_YAW);
+      if (t < BW_HIT + 0.35) return beat({ celebrate: CELEB.dive, kickT: 0 }, x, z, LANE_YAW);
+      return beat({ celebrate: CELEB.armsUp, stateT: t }, x, z, FACE);
+    }
+    case 'leapfrog': {
+      // A jog to the take-off, then over each frog in turn, upright, arms out, legs split; stick it, arms up.
+      if (t < LF_T0) {
+        // (In from the lens side, across into the line: a run along it would need a wider shot.)
+        const [ax, az] = lane(LF_RUN[0], LF_RUN[1]);
+        const [bx, bz] = lane(LF_FROG[0] - LF_IN);
+        const u = easeOut(t / LF_T0);
+        const yaw = Math.atan2(-(bz - az), bx - ax) * (1 - u * u) + LANE_YAW * u * u;
+        return beat({ state: PSTATE.move, speed: 4, runPhase: t * 1.6 }, ax + (bx - ax) * u, az + (bz - az) * u, yaw);
+      }
+      const k = Math.floor((t - LF_T0) / LF_VAULT);
+      const from = LF_FROG[0] - LF_IN;
+      if (k < LF_FROG.length) {
+        const u = (t - LF_T0) / LF_VAULT - k;
+        const [x, z] = lane(from + (k + u) * LF_GAP);
+        const h = Math.sin(Math.PI * u);
+        return beat({ celebrate: CELEB.plane, speed: 5, runPhase: 0.25, kickT: h * (k % 2 ? 0.3 : -0.3), y: LF_H * h }, x, z, LANE_YAW);
+      }
+      const s = t - LF_T0 - LF_FROG.length * LF_VAULT;
+      const [x, z] = lane(from + LF_FROG.length * LF_GAP);
+      if (s < 0.35) return beat({ celebrate: CELEB.crouch, kickT: 0.55 + (0.45 * s) / 0.35 }, x, z, LANE_YAW);
+      return beat({ celebrate: CELEB.armsUp, stateT: t }, x, z, FACE);
+    }
+    case 'shoulders': {
+      // Hopping while his two mates run in, hoisted level with their shoulders (both arms high), carried at the
+      // lens, then set down.
+      const [x, z] = carryAt(t);
+      if (t < SH_LIFT) return beat({ celebrate: CELEB.armsUp, stateT: t }, x, z, FACE);
+      if (t >= SH_DOWN + 0.4) return beat({ celebrate: CELEB.armsUp, stateT: t }, x, z, FACE);
+      const up = clamp01((t - SH_LIFT) / 0.45);
+      const down = clamp01((t - SH_DOWN) / 0.4);
+      const walking = t > SH_WALK0 && t < SH_WALK1;
+      const y = SH_Y * easeOut(up) * (1 - down * down) + (walking ? 0.025 * Math.abs(Math.sin(t * 5.5)) : 0);
+      return beat({ celebrate: CELEB.award, kickT: 0.25 + 0.75 * up - 0.5 * down, y }, x, z, FACE);
+    }
     case 'pile': {
       if (t < 0.55) return beat({ celebrate: CELEB.armsUp });
       return beat({ celebrate: CELEB.flat, kickT: (t - 0.55) / 0.35 }, 0, 0, FACE + 0.5);
@@ -177,6 +230,107 @@ function mateBeat(k: number, t: number): Beat {
   return beat({ celebrate: CELEB.dive, kickT: u, y }, x, z, yaw);
 }
 
+// ---------------------------------------------------------------- Club Pass award moves (meta/passAwards.ts)
+
+/** How many team-mates a move brings on (the pile's two divers, the pins, the frogs, the carriers and two clapping). */
+const STAGE_MATES: { readonly [k: string]: number } = { pile: 2, bowling: 3, leapfrog: 2, shoulders: 4 };
+
+/**
+ * The big block's diagonal, nearly square to the lens and its longest straight run: `d` along it (+ to the right
+ * of the picture), `e` across it (+ towards the lens). LANE_YAW faces a player along +d.
+ */
+const lane = (d: number, e = 0): [number, number] => [Math.SQRT1_2 * (d + e), Math.SQRT1_2 * (e - d)];
+const LANE_YAW = Math.PI / 4;
+/** The axis a ball rolling along +d turns about (backwards: it rolls forwards). */
+const LANE_ROLL = new THREE.Vector3(Math.SQRT1_2, 0, Math.SQRT1_2);
+
+/**
+ * BOWLING STRIKE on the stage (render/celebration.ts plays it full size): the ball reaches the front pin's boots
+ * at BW_HIT; the three pins (front, then two behind either side) go down one after another, lie a moment, get up
+ * and run to mob him (BW_RING: round him, on the block).
+ */
+const BW_AT = -2;
+const BW_HIT = 1.15;
+const BW_PIN: readonly (readonly [number, number])[] = [[0.1, 0], [0.7, -0.65], [0.7, 0.65]];
+const BW_FALL = [0, 0.09, 0.13] as const;
+/** How long each pin lies there (staggered, so their runs in never cross close). */
+const BW_LIE = [1.2, 1, 1.1] as const;
+const BW_RING: readonly (readonly [number, number])[] = [[-1.25, -0.25], [-1.95, -0.95], [-1.2, 0.55]];
+
+/**
+ * LEAPFROG on the stage: a run in from LF_RUN (along the lane, across it), two frogs LF_GAP apart, a take-off
+ * LF_IN short of each, LF_H high, a vault every LF_VAULT s from LF_T0.
+ */
+const LF_RUN = [-2, 0.9] as const;
+const LF_FROG = [-1.5, 0.9] as const;
+const LF_GAP = 2.4;
+const LF_IN = 0.6;
+const LF_H = 1.8;
+const LF_T0 = 0.7;
+const LF_VAULT = 0.6;
+
+/** SHOULDER HIGH on the stage: the lift, his height, the walk at the lens (at SH_V m/s), the set-down. */
+const SH_LIFT = 0.55;
+const SH_Y = 1;
+const SH_WALK0 = 1;
+const SH_WALK1 = 3.6;
+const SH_V = 0.3;
+const SH_DOWN = 3.9;
+
+/** Where the carried trio's middle is `t` s in: walking at the lens between SH_WALK0 and SH_WALK1. */
+function carryAt(t: number): [number, number] {
+  return fwd(FACE, SH_V * (Math.min(t, SH_WALK1) - SH_WALK0) * (t > SH_WALK0 ? 1 : 0));
+}
+
+/** Team-mate k's beat in an award move (STAGE_MATES of them). */
+function awardMateBeat(id: string, k: number, t: number): Beat {
+  if (id === 'bowling') {
+    const [pd, pe] = BW_PIN[k];
+    const fall = BW_HIT + BW_FALL[k];
+    const up = fall + BW_LIE[k];
+    const [px, pz] = lane(pd, pe);
+    // Stood straight as a pin facing him (the crouch pose stood up); the outside pins fall a little outwards.
+    const yaw = LANE_YAW + Math.PI - Math.sign(pe) * 0.3;
+    if (t < fall) return beat({ celebrate: CELEB.crouch, kickT: 1 }, px, pz, yaw);
+    if (t < up + 0.3) return beat({ celebrate: CELEB.flat, kickT: t < up ? clamp01((t - fall) / 0.35) : 1 - clamp01((t - up) / 0.3) }, px, pz, yaw);
+    // Up and off to mob him: a run in, then hopping round him.
+    const [rx, rz] = lane(BW_RING[k][0], BW_RING[k][1]);
+    const u = clamp01((t - up - 0.3) / 0.65);
+    const x = px + (rx - px) * u;
+    const z = pz + (rz - pz) * u;
+    if (u < 1) return beat({ state: PSTATE.move, speed: 4.5, runPhase: t * 1.7 }, x, z, Math.atan2(-(rz - pz), rx - px));
+    const [hx, hz] = lane(BW_AT);
+    return beat({ celebrate: CELEB.armsUp, stateT: t, runPhase: 0.3 * k }, x, z, Math.atan2(-(hz - z), hx - x));
+  }
+  if (id === 'leapfrog') {
+    const [x, z] = lane(LF_FROG[k]);
+    if (t > LF_T0 + LF_FROG.length * LF_VAULT + 0.5) return beat({ celebrate: CELEB.armsUp, stateT: t, runPhase: 0.4 + 0.3 * k }, x, z, FACE);
+    // Down into a low squat as the loop starts (sunk: the legs fold into the grass), up once he is over.
+    const over = LF_T0 + (k + 0.8) * LF_VAULT;
+    const kick = t < over ? 1 - clamp01(t / 0.3) : clamp01((t - over) / 0.3);
+    return beat({ celebrate: CELEB.crouch, kickT: kick, y: -0.22 * (1 - kick) }, x, z, LANE_YAW);
+  }
+  // Shoulder high: the carriers either side of him (screen left and right), then two applauding behind.
+  const [cx, cz] = carryAt(t);
+  if (k >= 2) {
+    // (Behind and out to the sides, so they show either side of the trio.)
+    const [bx, bz] = fwd(FACE, -1);
+    const [sx, sz] = fwd(PROFILE, k === 2 ? 1.35 : -1.35);
+    return beat({ celebrate: CELEB.clap, stateT: t, runPhase: 0.3 * k }, bx + sx, bz + sz, FACE);
+  }
+  const s = k === 0 ? 1 : -1;
+  if (t < 0.45) {
+    const [x, z] = fwd(PROFILE, s * (1.55 - 0.77 * easeOut(t / 0.45)));
+    return beat({ state: PSTATE.move, speed: 5, runPhase: t * 1.8 }, x, z, s > 0 ? PROFILE + Math.PI : PROFILE);
+  }
+  const [ox, oz] = fwd(PROFILE, s * 0.78);
+  if (t >= SH_DOWN + 0.4) return beat({ celebrate: CELEB.clap, stateT: t, runPhase: 0.3 * k }, cx + ox, cz + oz, FACE);
+  const up = clamp01((t - SH_LIFT) / 0.45);
+  const down = clamp01((t - SH_DOWN) / 0.4);
+  const walking = t > SH_WALK0 && t < SH_WALK1;
+  return beat({ celebrate: CELEB.award, kickT: 0.35 + 0.65 * up - 0.5 * down, speed: walking ? 1.3 : 0, runPhase: t * 0.62 }, cx + ox, cz + oz, FACE);
+}
+
 export interface StageShow {
   cat: StageCat;
   id: string;
@@ -200,6 +354,11 @@ interface Props {
   surfer: { mesh: THREE.Mesh; reach: number } | null;
   net: GoalNet | null;
   netHitN: number;
+  /** Pass award decor: pinwheels spinning, fairy lights, beach balls over the stand, hot air balloons. */
+  spins: THREE.Object3D[];
+  fairy: FairyLights | null;
+  beach: BeachBalls | null;
+  hab: HotAirBalloons | null;
 }
 
 const WHITE = 0xfbfbf4;
@@ -466,13 +625,13 @@ export class ShopStage {
     const kind = this.sceneOf(show);
     const slot = cat === 'decor' ? decorSlot(show.id) : cat === 'look' ? LOOK_SLOT_OF[show.id as LookId] : undefined;
     const lineup = kind === 'lineup' || (kind === 'decor' && (slot === 'pitch' || slot === 'kickoff' || slot === 'lights'));
-    const bigBlock = lineup || (kind === 'decor' && (slot === 'seats' || slot === 'tifo'));
+    const bigBlock = lineup || (kind === 'decor' && (slot === 'seats' || slot === 'tifo')) || (cat === 'celebration' && (show.id === 'bowling' || show.id === 'leapfrog'));
     this.block.visible = !bigBlock;
     this.big.visible = bigBlock;
     // The people.
     const keeperShow = slot === 'gloves';
     this.hero.group.visible = !keeperShow && (kind !== 'decor' || lineup || slot === 'flags' || slot === 'net') && cat !== 'ball' && cat !== 'goalfx';
-    for (const [k, m] of this.mates.entries()) m.group.visible = lineup || (cat === 'celebration' && show.id === 'pile' && k < 2);
+    for (const [k, m] of this.mates.entries()) m.group.visible = lineup || (cat === 'celebration' && k < (STAGE_MATES[show.id] ?? 0));
     this.keeper.group.visible = keeperShow;
     this.hero.group.position.set(0, 0, 0);
     this.hero.group.rotation.set(0, FACE, 0);
@@ -486,9 +645,11 @@ export class ShopStage {
     }
     if (kind === 'decor' && (slot === 'flags' || slot === 'net')) {
       this.hero.group.position.set(0.9, 0, 0.7);
+      // (Off the line from the lens to the pinwheel: it spins over his shoulder, not behind his head.)
+      if (show.id === 'flagpinwheel') this.hero.group.position.set(1.0, 0, -0.55);
     }
     // The ball and the goal.
-    const ballOn = cat === 'ball' || cat === 'goalfx' || lineup || (kind === 'decor' && (slot === 'net' || slot === 'flags'));
+    const ballOn = cat === 'ball' || cat === 'goalfx' || lineup || (kind === 'decor' && (slot === 'net' || slot === 'flags')) || (cat === 'celebration' && show.id === 'bowling');
     this.ball.visible = ballOn;
     if (cat === 'ball') this.ball.geometry = buildBallGeometry(0.42, ballSkinOf(show.id));
     else if (cat === 'goalfx' || (kind === 'decor' && slot === 'net')) this.ball.geometry = buildBallGeometry(0.16, ballSkinOf(w.ball));
@@ -519,6 +680,15 @@ export class ShopStage {
     } else if (cat === 'goalfx') {
       // (Wide enough for a show's sky: fireworks, a rainbow, a meteor coming in.)
       L.back = 2.15; L.look = 1.6;
+    } else if (cat === 'celebration' && (id === 'bowling' || id === 'leapfrog')) {
+      // The big block's diagonal end to end (wide: a square tile has to hold it all): the run-up, the lane and
+      // the pins lying where they fell; the line of frogs and the leaps 3.6 m up over them.
+      const [cx, cz] = lane(id === 'leapfrog' ? 0.2 : -0.2);
+      L.back = id === 'leapfrog' ? 3.25 : 3.35; L.look = id === 'leapfrog' ? 1.25 : 0.85; L.lx = cx; L.lz = cz;
+    } else if (cat === 'celebration' && id === 'shoulders') {
+      // Up on their shoulders his raised arms reach over 3 m; the shot a little forward, where they carry him.
+      const [cx, cz] = fwd(FACE, 0.6);
+      L.back = 2; L.look = 1.7; L.lx = cx; L.lz = cz;
     } else if (cat === 'celebration' && (id === 'pile' || id === 'knee' || id === 'backflip')) {
       L.back = 1.85; L.look = id === 'backflip' ? 1.3 : 0.85;
     } else if (kind === 'solo') {
@@ -529,6 +699,8 @@ export class ShopStage {
       if (cat === 'bundle' || cat === 'tryon') { L.back = 2.45; L.look = 1.15; }
     } else if (kind === 'look') {
       if (slot === 'hair' || slot === 'head' || slot === 'shades') { L.back = 0.85; L.look = slot === 'hair' || slot === 'head' ? 1.65 : 1.5; }
+      // (The PROPELLER CAP stands tallest: a touch higher, so its blades stay in the frame.)
+      if (id === 'propeller') L.look = 1.72;
       else if (slot === 'arm') { L.back = 0.85; L.look = 1.25; }
       else if (slot === 'boots') { L.back = 1.05; L.look = 0.3; L.up = -0.2; L.lx = -Math.cos(-PROFILE) * 0.6; L.lz = -Math.sin(-PROFILE) * 0.6; }
       else { L.back = 1.05; L.look = 1.3; }
@@ -588,7 +760,10 @@ export class ShopStage {
     const key = `${focus}|${big}|${JSON.stringify(decor)}`;
     if (this.props?.key === key) return;
     this.freeProps();
-    const P: Props = { key, group: new THREE.Group(), free: [], flags: [], beams: [], leds: [], mascot: null, danceN: -1, tifo: null, surfer: null, net: null, netHitN: -1 };
+    const P: Props = {
+      key, group: new THREE.Group(), free: [], flags: [], beams: [], leds: [], mascot: null, danceN: -1, tifo: null, surfer: null, net: null, netHitN: -1,
+      spins: [], fairy: null, beach: null, hab: null,
+    };
     this.props = P;
     this.scene.add(P.group);
     const { shirt } = this.club.kit;
@@ -598,10 +773,14 @@ export class ShopStage {
     // Nets: the goal's net panels in the style (the match's own colours and strand tile).
     {
       const netId = decor.net ?? '';
-      const alpha = netAlpha(netId === 'nethex', netId.startsWith('netpass'));
+      const web = netId === 'netweb';
+      const shape = { goalX: -1.12, width: 2.5, height: 1.55, depth: 0.76 };
+      const alpha = web ? netWebAlpha(shape.width, shape.height, shape.depth) : netAlpha(netId === 'nethex', netId.startsWith('netpass'));
       P.free.push(alpha);
-      const net = new GoalNet(-1, alpha, 0.045, { goalX: -1.12, width: 2.5, height: 1.55, depth: 0.76 });
+      const net = new GoalNet(-1, alpha, 0.045, shape);
       const geo = net.mesh.geometry;
+      // (The web is one picture over the whole net, read through its own uv set: the match's own layout.)
+      if (web) webNetUV(geo, shape.goalX, shape.width, shape.height, shape.depth);
       const pos = geo.getAttribute('position');
       const col: number[] = [];
       const c = new THREE.Color();
@@ -638,7 +817,12 @@ export class ShopStage {
       flag.scale.setScalar(0.75);
       flag.castShadow = true;
       pole.add(flag);
-      P.flags.push(flag);
+      if (decor.flags === 'flagpinwheel') {
+        // The pinwheel faces the lens, spinning just in front of the pole's top.
+        flag.position.set(0, 1.5 - PINWHEEL_SPAN * 0.75 * 0.3, 0.05);
+        pole.rotation.y = Math.atan2(CAM.x + edge, CAM.z + edge);
+        P.spins.push(flag);
+      } else P.flags.push(flag);
       P.group.add(pole);
     }
     // A stand behind the block: your name in the seats, the tifo or the flag wave.
@@ -702,11 +886,46 @@ export class ShopStage {
         flag.position.set(x0 - 3.2 * stepD, 3.2 * stepH + 0.75, 0);
         P.surfer = { mesh: flag, reach: edge - 1.1 };
         P.group.add(flag);
+      } else if (decor.tifo === 'tifobeach') {
+        // Giant beach balls bounced along over the stand (the match's own balls and hops, at the stand's size).
+        const balls = new BeachBalls(shirt, shirt2, 0.3, 3, { a0: -edge + 0.6, a1: edge - 0.6, d0: 1, d1: rows - 2 },
+          (a, d, out) => void out.set(x0 - d * stepD - stepD * 0.6, (d + 1) * stepH + 0.15, a), 0.75);
+        P.beach = balls;
+        P.free.push(balls);
+        P.group.add(balls.mesh);
       }
     }
     // The floodlights: a lamp tower at each back corner with a searchlight into the sky, and the LED strip on a low
     // board along the block's two back edges (the match's own design: no light is thrown on the grass).
-    if (decor.lights) {
+    if (decor.lights === 'lightfairy') {
+      // Fairy lights: strung in swags between festoon poles along the block's two back edges.
+      const pb = new BoxBuilder();
+      const lines = [
+        [[-edge - 0.3, edge + 0.3], [-edge - 0.3, 0], [-edge - 0.3, -edge - 0.3]],
+        [[-edge - 0.3, -edge - 0.3], [0, -edge - 0.3], [edge + 0.3, -edge - 0.3]],
+      ] as const;
+      const spans: FairySpan[] = [];
+      for (const line of lines) {
+        for (const [x, z] of line) {
+          pb.box(x, 0.95, z, 0.07, 1.9, 0.07, 0x8a5a36);
+          pb.box(x, 1.92, z, 0.12, 0.05, 0.12, WHITE);
+        }
+        for (let i = 1; i < line.length; i++) {
+          const [x0, z0] = line[i - 1], [x1, z1] = line[i];
+          spans.push({ x0, y0: 1.85, z0, x1: (x0 + x1) / 2, y1: 1.85, z1: (z0 + z1) / 2, sag: 0.32 });
+          spans.push({ x0: (x0 + x1) / 2, y0: 1.85, z0: (z0 + z1) / 2, x1, y1: 1.85, z1, sag: 0.32 });
+        }
+      }
+      const pg = pb.build();
+      P.free.push(pg);
+      P.group.add(new THREE.Mesh(pg, voxelMaterial));
+      const fairy = new FairyLights(spans, 0.09, 0.17);
+      // (Their glow comes up in the dark: the lights' own diorama is a night scene.)
+      fairy.setNight(focus === 'lights' || this.nightOn);
+      P.fairy = fairy;
+      P.free.push(fairy);
+      P.group.add(fairy.group);
+    } else if (decor.lights) {
       const tb = new BoxBuilder();
       const spots = [[-edge - 0.4, -edge - 0.4], [-edge - 0.4, edge + 0.4]] as const;
       for (const [x, z] of spots) {
@@ -752,6 +971,13 @@ export class ShopStage {
         P.group.add(mesh);
       });
     }
+    // HOT AIR BALLOONS: three in club colours rise from behind the block, again and again (updateProps).
+    if (decor.kickoff === 'kickballoons') {
+      const hab = new HotAirBalloons([[shirt, shirt2], [shirt2, shirt], [shirt, 0xffc23a]], 0.065);
+      P.hab = hab;
+      P.free.push(hab);
+      P.group.add(hab.group);
+    }
     // The mascot, on its own block or beside the line-up.
     if (decor.mascot) {
       const m = new Mascot(mascotKind(decor.mascot), shirt, shirt2, focus === 'mascot' ? 0 : 0.6, focus === 'mascot' ? 0 : -edge + 0.7, FACE);
@@ -796,6 +1022,8 @@ export class ShopStage {
       const b = heroBeat(id, u);
       this.placeDancer(this.hero, b, t, dt);
       if (id === 'pile') this.mates.slice(0, 2).forEach((m, k) => this.placeDancer(m, mateBeat(k, u), t, dt));
+      else for (let k = 0; k < (STAGE_MATES[id] ?? 0); k++) this.placeDancer(this.mates[k], awardMateBeat(id, k, u), t, dt);
+      if (id === 'bowling') this.bowlBall(u);
     } else if (cat === 'ball') {
       const k = Math.abs(Math.sin(t * 2.6));
       this.ball.position.set(0, 0.42 + k * 0.7, 0);
@@ -987,6 +1215,18 @@ export class ShopStage {
     if (!P) return;
     if (dt > 0) P.net?.update(dt);
     for (let i = 0; i < P.flags.length; i++) P.flags[i].rotation.y = (P.flags[i].userData.y0 ?? (P.flags[i].userData.y0 = P.flags[i].rotation.y)) + Math.sin(t * 3 + i * 1.3) * 0.4;
+    for (const sp of P.spins) sp.rotation.z = -t * 4.5;
+    P.fairy?.update(t);
+    P.beach?.update(t, 0);
+    if (P.hab) {
+      // Each rises from behind the block's back edge and drifts up out of the frame, one after another.
+      const edge = this.big.visible ? BIG : SMALL;
+      const at = [[-edge - 0.9, 0.2], [-edge - 1.6, -edge - 1.6], [0.6, -edge - 1]] as const;
+      for (let i = 0; i < P.hab.count; i++) {
+        const u = (((t - i * 1.7) % 5.4) + 5.4) % 5.4;
+        P.hab.pose(i, at[i][0] - u * 0.08, -1.4 + u * 1.0, at[i][1] - u * 0.08, u + i);
+      }
+    }
     if (P.tifo) {
       const pos = P.tifo.geometry.getAttribute('position') as THREE.BufferAttribute;
       const base = (P.tifo.userData.base ??= Float32Array.from(pos.array as Float32Array)) as Float32Array;
@@ -1036,6 +1276,19 @@ export class ShopStage {
       }
       P.mascot.update(dt, t);
     }
+  }
+
+  /** BOWLING STRIKE's ball: let go at 0.75 s, rolling down the lane into the front pin's boots, a little rebound. */
+  private bowlBall(t: number): void {
+    const b = this.ball;
+    b.visible = t > 0.75 && t < 2.3;
+    if (!b.visible) return;
+    const from = BW_AT + 0.4;
+    const to = BW_PIN[0][0] - 0.25;
+    const d = t < BW_HIT ? from + ((t - 0.75) * (to - from)) / (BW_HIT - 0.75) : to - 0.3 * (1 - Math.exp(-(t - BW_HIT) * 5));
+    const [x, z] = lane(d);
+    b.position.set(x, 0.13, z);
+    b.quaternion.setFromAxisAngle(LANE_ROLL, -d / 0.13);
   }
 
   private placeDancer(p: Footballer, b: Beat, t: number, dt: number): void {

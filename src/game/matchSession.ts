@@ -2,7 +2,7 @@ import { sfx } from '../audio/sfx';
 import { matchAudio } from '../audio/director';
 import { freeKey, freePadButton, reclaimKeyboard, type Input } from '../core/input';
 import { LiveEdge, kickPrompt, pageHasFocus } from './kickoffNudge';
-import { CAM_ZOOMS, CELEBRATION_IDS, type CamZoom, type CelebrationId } from '../core/save';
+import { CAM_ZOOMS, CELEBRATION_LOOK_IDS, type CamZoom, type CelebrationLookId } from '../core/save';
 import { clamp, damp, smoothstep } from '../core/math';
 import { crestFor, crestPixels } from '../core/crest';
 import { BlitzFx, POWER_COLOR, POWER_LIGHT } from '../render/blitz';
@@ -1003,6 +1003,8 @@ export class MatchSession {
       flashes: (n) => this.stadium.flashBurst(n),
     });
     this.stadium.group.add(show.display.group);
+    // (The fans under it keep still and lower their own flags and cards while it is up: nothing pokes through it.)
+    this.stadium.watchTifo(show.display);
     return show;
   }
 
@@ -2382,7 +2384,7 @@ export class MatchSession {
     rig.end();
     if (m.phase !== 'goal' || m.celebHero < 0) return;
     const chosen = this.opt.celebration;
-    const mine = side === m.cfg.humanSide && chosen && (CELEBRATION_IDS as readonly string[]).includes(chosen) ? (chosen as CelebrationId) : null;
+    const mine = side === m.cfg.humanSide && chosen && (CELEBRATION_LOOK_IDS as readonly string[]).includes(chosen) ? (chosen as CelebrationLookId) : null;
     const id = mine ?? AI_CELEBRATIONS[Math.floor(Math.random() * AI_CELEBRATIONS.length)];
     if (id === 'classic') return;
     const hero = m.players[m.celebHero];
@@ -4668,6 +4670,9 @@ export class MatchSession {
     this.gaspUi?.dispose();
     this.stadium.dispose();
     this.fxKit.dispose();
+    // (Its rings, labels, markers, aim arrows and particles: freed, never left on the GPU match after match.)
+    this.view.dispose();
+    this.effects.dispose();
   }
 }
 

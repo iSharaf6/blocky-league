@@ -6,6 +6,12 @@
 .bd-journeys button { flex: 0 0 auto; display: grid; gap: 3px; min-height: 42px; padding: 6px 10px; color: var(--ink); background: var(--cream); border: 2px solid var(--ink); border-top: 4px solid var(--journey); cursor: pointer; font: 400 12px var(--round); }
 .bd-journeys button.on { color: #fff; background: #3a1f78; }
 .bd-journeys small { font-size: max(10px, var(--fs-floor, 0px)); }
+/* This 30-day pass season leads the strip (its colour, its days left); OLD JOURNEYS opens the twelve after it. */
+.bd-journeys .bd-cyc { border-width: 3px 3px 3px 3px; border-color: var(--ink); border-left: 8px solid var(--journey); background: #fff5c4; }
+.bd-journeys .bd-cyc.on { color: var(--ink); background: var(--yellow); box-shadow: inset 0 -3px 0 var(--yellow-d); }
+.bd-journeys .bd-oldbtn { color: var(--ink); background: var(--cream-2); border-top: 4px solid var(--ink-2); }
+.bd-journeys .bd-oldbtn[aria-expanded='true'] { color: #fff; background: #5b2bc4; }
+.bd-journeys .bd-oldbtn:disabled { cursor: default; opacity: 1; }
 .bd-screen .bd-passoffer { overflow-y: auto; justify-content: flex-start; }
 .bd-screen .bd-passoffer > * { flex-shrink: 0; }
 .bd-screen .bd-head { flex-wrap: wrap; }
@@ -68,6 +74,7 @@
 .bd-season .bd-bar { flex: 1 1 auto; min-width: 110px; --c: var(--yellow); background: rgba(255, 255, 255, 0.9); }
 .bd-days, .bd-passon { flex: none; font: 400 13px var(--round); letter-spacing: 1px; padding: 4px 8px 3px; border: 2px solid var(--ink); white-space: nowrap; }
 .bd-days { color: var(--ink); background: #fff; }
+.bd-days.left { color: #fff; background: var(--red); }
 .bd-passon { color: var(--ink); background: var(--yellow); }
 
 /* ---- SEASON: the body (the pass card, the track) */
@@ -106,6 +113,80 @@
 .bd-po-gembuy { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
 
 .bd-trackpane .pane-h { min-height: 32px; gap: 8px; }
+/* The legend gives way to PASS BOOST and the chips on the right: it takes a second line, never runs under them. */
+.bd-trackpane .pane-h .bd-legend { flex: 0 1 auto; min-width: 0; display: block; white-space: normal; line-height: 1.15; }
+.bd-trackpane .pane-h .bd-legend svg { vertical-align: -2px; margin-right: 6px; }
+
+/* PASS BOOST: a rewarded ad for double pass XP on the next match (its film icon, its count left today). */
+.bd-boost {
+  appearance: none;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 3px 8px 2px;
+  font: 400 13px var(--round);
+  letter-spacing: 1px;
+  color: var(--ink);
+  background: var(--yellow);
+  border: 3px solid var(--ink);
+  box-shadow: 0 3px 0 var(--yellow-d);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bd-boost small { font: 400 max(10px, var(--fs-floor, 0px)) var(--round); letter-spacing: 0.5px; color: #fff; background: var(--ink); padding: 3px 5px 2px; }
+.bd-boost.on { color: #fff; background: var(--go-d); box-shadow: 0 3px 0 #17602a; cursor: default; }
+.bd-boost.on small { color: var(--ink); background: #fff; }
+.bd-boost.done { color: var(--ink-2); background: var(--cream-2); border-color: var(--cream-2); box-shadow: none; cursor: default; }
+.bd-boost.done small { background: var(--ink-2); }
+.bd-boost:disabled { opacity: 0.75; cursor: default; }
+.bd-boost:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+/* ---- the CLUB PASS card of a 30-day season: its two PASS AWARDS big, side by side, then both prices */
+
+.mc-body.bd-sbody.with-offer.awards { grid-template-columns: 236px minmax(0, 1fr); }
+.bd-awardcard { gap: 5px; }
+.bd-po-sub { font: 400 max(10px, var(--fs-floor, 0px)) / 1 var(--round); letter-spacing: 1px; color: #f1eaff; }
+.bd-aws { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.bd-aw {
+  appearance: none;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 4px 5px;
+  font: inherit;
+  color: #fff;
+  background: #3a1f78;
+  border: 3px solid var(--yellow);
+  box-shadow: 0 3px 0 var(--yellow-d);
+  cursor: pointer;
+}
+.bd-aw:active { transform: translateY(3px); box-shadow: none; }
+.bd-aw:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.bd-aw-art { display: grid; place-items: center; width: 48px; height: 48px; }
+.bd-aw-art svg { width: 100%; height: 100%; }
+.bd-aw b { max-width: 100%; font: 400 12px / 1.1 var(--round); letter-spacing: 0.5px; color: var(--yellow); overflow-wrap: anywhere; }
+.bd-aw small { font: 400 max(10px, var(--fs-floor, 0px)) / 1 var(--round); letter-spacing: 0.5px; color: #f1eaff; }
+.bd-aw em { font: 400 max(10px, var(--fs-floor, 0px)) / 1 var(--round); font-style: normal; letter-spacing: 0.5px; color: var(--ink); background: var(--yellow); padding: 3px 5px 2px; }
+.bd-po-facts.row { display: flex; gap: 4px; }
+.bd-po-facts.row li { flex: 1 1 0; min-width: 0; }
+/* (The two prices side by side under the awards, so the card fits without a scroll at every size.) */
+.bd-po-buys { display: flex; gap: 5px; width: 100%; }
+.panel .bd-po-buys > .btn { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.1; }
+.panel .bd-po-buys > .btn.bd-po-buy { min-height: 46px; padding: 6px 3px 5px; font-size: 16px; }
+.panel .bd-po-buys > .btn.bd-po-gembuy { min-height: 46px; padding: 6px 3px 5px; font-size: 12px; letter-spacing: 0.5px; }
+/* (No store: the gem price is the one button, as big as GET IT.) */
+.panel .bd-po-buys > .btn.btn-yellow.bd-po-gembuy:only-child { min-height: 46px; font-size: 16px; }
+
+/* A PASS AWARD on the pass track: gold, as the card's. */
+.bd-tile.ptile.award { background: #fff0b8; border-color: var(--yellow-d); }
+.bd-railgrid:not(.pass-on) .bd-tile.ptile.award { background: #f3e3a6; }
+.bd-tile.ptile.award.ready { background: var(--yellow); }
+.bd-tile.ptile.award.got { background: #e6f6e9; border-color: var(--go-d); }
 .bd-legend { display: inline-flex; align-items: center; gap: 6px; font: 400 13px var(--round); letter-spacing: 1px; color: var(--ink-2); white-space: nowrap; }
 .bd-chip {
   appearance: none;
@@ -137,11 +218,11 @@
   width: max-content;
 }
 .bd-railgrid.with-pass { grid-template-rows: 24px minmax(52px, 110px) minmax(52px, 110px); }
-/* The labels stay put as the tiers slide under them. */
+/* The labels stay put beside the rail, in their own column, as the tiers slide by. */
+.bd-railwrap { flex: 1 1 auto; min-height: 0; display: flex; gap: 6px; }
+.bd-labcol { flex: none; padding: 0 0 10px; }
+.bd-railwrap > .bd-rail { flex: 1 1 auto; min-width: 0; }
 .bd-lab {
-  position: sticky;
-  left: 0;
-  z-index: 2;
   display: grid;
   place-items: center;
   align-content: center;
@@ -150,7 +231,6 @@
   letter-spacing: 1px;
   color: var(--ink-2);
   background: var(--cream);
-  box-shadow: 6px 0 0 var(--cream);
 }
 .bd-lab.free { color: var(--ink); background: var(--cream-2); border: 2px solid var(--ink); }
 .bd-lab.pass { color: var(--yellow); background: #5b2bc4; border: 2px solid var(--ink); }
@@ -237,6 +317,17 @@
   .bd-po-facts b { font-size: 22px; }
   .bd-po-note { font-size: 13px; }
   .panel .btn.bd-po-buy { min-height: 64px; font-size: 22px; }
+  .mc-body.bd-sbody.with-offer.awards { grid-template-columns: 340px minmax(0, 1fr); }
+  .bd-awardcard { gap: 8px; padding: 12px 12px; }
+  .bd-po-sub { font-size: 14px; }
+  .bd-aws { gap: 10px; }
+  .bd-aw { gap: 5px; padding: 10px 8px 9px; }
+  .bd-aw-art { width: 84px; height: 84px; }
+  .panel .bd-po-buys > .btn.bd-po-buy, .panel .bd-po-buys > .btn.bd-po-gembuy { min-height: 58px; }
+  .panel .bd-po-buys > .btn.bd-po-gembuy { font-size: 15px; }
+  .bd-aw b { font-size: 16px; }
+  .bd-aw small, .bd-aw em { font-size: 13px; }
+  .bd-boost { min-height: 40px; font-size: 15px; }
 }
 
 /* A laptop or a tablet held wide (561 to 760 tall: 1080x607, 1180x760): the tall layout's pass card without its icon
@@ -251,6 +342,11 @@
   .bd-po-facts li { font-size: 12px; padding: 1px 6px 0; }
   .bd-po-facts b { font-size: 17px; }
   .panel .bd-passoffer > .btn[data-a='passPreview'], .panel .bd-passoffer > .btn.bd-po-gembuy { min-height: 36px; padding: 6px 4px 5px; }
+  .mc-body.bd-sbody.with-offer.awards { grid-template-columns: 280px minmax(0, 1fr); }
+  .bd-awardcard { gap: 5px; }
+  .bd-aw { gap: 3px; padding: 6px 6px 5px; }
+  .bd-aw-art { width: 56px; height: 56px; }
+  .bd-aw b { font-size: 14px; }
 }
 
 /* ---- short screens (landscape phones, portal frames) */
@@ -272,6 +368,11 @@
   .bd-po-facts b { font-size: 15px; }
   .panel .btn.bd-po-buy { min-height: 46px; padding: 7px 4px 6px; font-size: 16px; }
   .bd-trackpane .pane-h { min-height: 30px; }
+  .mc-body.bd-sbody.with-offer.awards { grid-template-columns: 226px minmax(0, 1fr); }
+  .bd-awardcard { gap: 4px; }
+  .panel .bd-po-buys > .btn.bd-po-buy, .panel .bd-po-buys > .btn.bd-po-gembuy { min-height: 42px; padding: 5px 3px 4px; font-size: 14px; }
+  .panel .bd-po-buys > .btn.bd-po-gembuy { font-size: 12px; }
+  .bd-boost { min-height: 30px; font-size: 12px; padding: 2px 6px 1px; }
   .bd-railgrid { grid-auto-columns: 64px; gap: 5px; grid-template-rows: 22px minmax(52px, 1fr); }
   .bd-railgrid.with-pass { grid-template-rows: 22px minmax(48px, 1fr) minmax(48px, 1fr); }
   .bd-track { grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 6px 8px; }
@@ -296,12 +397,31 @@
   .bd-po-facts { gap: 2px; }
   .bd-po-facts li { padding: 0 4px; }
   .panel .bd-passoffer > .btn[data-a='passPreview'], .panel .bd-passoffer > .btn.bd-po-gembuy { min-height: 36px; padding: 5px 4px 4px; }
+  /* (The phone on its side: the two awards, their tiers and both prices, nothing else, so it all shows at once. The
+     season's name is in the top bar and its coins on the rail.) */
+  .bd-awardcard { gap: 4px; padding: 5px 6px 6px; }
+  .bd-awardcard .bd-po-name { font-size: 15px; }
+  .bd-awardcard .bd-po-sub { display: none; }
+  .bd-po-facts.row li { padding: 1px 3px 0; font-size: 11px; }
+  .bd-po-facts.row b { font-size: 13px; }
+  .bd-aw { gap: 2px; padding: 4px 3px 4px; }
+  .bd-aw-art { width: 38px; height: 38px; }
+  .bd-aw b { font-size: 11px; }
+  .bd-aw em { display: none; }
+  .panel .bd-po-buys > .btn.bd-po-buy, .panel .bd-po-buys > .btn.bd-po-gembuy { min-height: 38px; }
+}
+
+/* The smallest frames (a portal's 745 by 290 lays out at 963 by 375): the award card without its coin line. */
+@container app (max-height: 385px) {
+  .bd-awardcard .bd-po-facts { display: none; }
+  .bd-aw-art { width: 32px; height: 32px; }
 }
 
 /* Narrow: the theme name gives way to the bar, the pass card narrows. */
 @container app (max-width: 720px) {
   .bd-theme { max-width: 150px; font-size: 15px; }
   .mc-body.bd-sbody.with-offer { grid-template-columns: 136px minmax(0, 1fr); }
+  .mc-body.bd-sbody.with-offer.awards { grid-template-columns: 206px minmax(0, 1fr); }
   .bd-po-note { display: none; }
   .bd-list { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 }

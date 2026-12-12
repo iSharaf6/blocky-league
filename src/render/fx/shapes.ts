@@ -18,6 +18,9 @@ export const SH = {
   ring: 10, disc: 11, splat: 12, rocket: 13, leaf: 14, flower: 15, bubble: 16, blob: 17, cloud: 18, cone: 19,
   gift: 20, candy: 21, trophy: 22, sun: 23, mirror: 24, beam: 25, pinata: 26, lava: 27, rock: 28, shard: 29,
   print: 30, volcano: 31, pumpkin: 32, football: 33, beachball: 34, cannon: 35, bucket: 36, glow: 37,
+  // Club Pass awards (meta/passAwards.ts): goal explosions, then trails.
+  ufo: 38, domino: 39, jackbox: 40, paperplane: 41, vine: 42, whale: 43, ghost: 44,
+  butterfly: 45, bee: 46, feather: 47,
 } as const;
 export type ShapeId = (typeof SH)[keyof typeof SH];
 
@@ -312,6 +315,156 @@ const SHAPES: readonly ShapeDef[] = [
       const g = new THREE.IcosahedronGeometry(0.5, 2);
       g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(1), 3));
       return g;
+    },
+  },
+
+  // ---------------------------------------------------------------- Club Pass awards (meta/passAwards.ts)
+
+  // ufo: a flying saucer (real colours): a glass dome on a silver hull, a band of rim lights round its widest
+  // part (they turn as it spins) and the tractor lamp underneath.
+  {
+    cap: 3, mat: 'solid', build: () => solid(15, 7, 15, (x, y, z) => {
+      const dx = x - 7, dz = z - 7;
+      const r = Math.hypot(dx, dz);
+      switch (y) {
+        case 0: return r <= 1.6 ? 0xd8ffb0 : r <= 2.7 ? 0x8a93a3 : null;
+        case 1: return r <= 1.6 ? 0x9cff6a : r <= 5 ? 0x9aa3b2 : null;
+        case 2: {
+          if (r > 7.3) return null;
+          if (r <= 6.2) return 0xb4bcc8;
+          const sector = Math.floor(((Math.atan2(dz, dx) + Math.PI) / (Math.PI * 2)) * 12) % 12;
+          return sector % 2 ? 0xdde3ec : [0xfff23c, 0x3cf7ff, 0xff3cf0][(sector / 2) % 3];
+        }
+        case 3: return r <= 6.3 ? (r > 5.3 ? 0xc8d0dc : 0xe6ebf2) : null;
+        case 4: return r <= 3.2 ? 0x8fe3ff : r <= 4.6 ? 0xf2f5fa : null;
+        case 5: return r <= 3 ? (dx < -0.5 && dz > 0.5 ? 0xe6fbff : 0x8fe3ff) : null;
+        default: return r <= 2 ? 0xb8f0ff : null;
+      }
+    }),
+  },
+  // domino: a giant domino (real colours), four and five, standing on its foot (pivot at its base) and toppling
+  // along its +z.
+  {
+    cap: 40, mat: 'solid', build: () => {
+      const rows = ['.WWW.', 'WKWKW', 'WWWWW', 'WKWKW', 'WWWWW', 'WKKKW', 'WWWWW', 'WKWKW', 'WWKWW', 'WKWKW', '.WWW.'];
+      return solid(5, 11, 2, (x, y) => {
+        const c = rows[10 - y][x];
+        return c === '.' ? null : c === 'K' ? 0x26262e : 0xfbfbf4;
+      }, true);
+    },
+  },
+  // jackbox: the jack-in-the-box's spring buddy (real colours): a round green head with big googly eyes, rosy
+  // cheeks and a grin on a silver coil. Pivot at the coil's foot; the face looks along +z.
+  {
+    cap: 3, mat: 'solid', build: () => solid(11, 19, 11, (x, y, z) => {
+      const dx = x - 5, dz = z - 5;
+      const r = Math.hypot(dx, dz);
+      if (y <= 8) {
+        if (y === 0) return r <= 2.6 ? 0x8a93a3 : null;
+        if (y === 8) return r <= 1.5 ? 0xaab2c0 : null;
+        if (y % 3 === 0) return null;
+        return r >= 1.6 && r <= 2.9 ? (y % 3 === 1 ? 0xe4e8f0 : 0xb4bcc8) : null;
+      }
+      // Googly eyes: white ovals standing proud of the face, the pupils rolled different ways.
+      for (const ex of [3, 7]) {
+        if (z >= 9 && Math.hypot(x - ex, y - 14.5) <= 1.6) return (x === 2 && y === 14) || (x === 8 && y === 15) ? 0x26262e : 0xffffff;
+      }
+      const dy = y - 13.4;
+      if (Math.hypot(dx, dy, dz) > 4.9) return null;
+      if (dz > 0 && Math.hypot(dx, dy, dz + 1.2) > 4.9) {
+        if ((y === 11 && x >= 3 && x <= 7) || (y === 12 && (x === 2 || x === 8))) return 0x26262e;
+        if (y === 10 && x >= 4 && x <= 6) return 0xff6a9a;
+        if (y === 12 && (x === 1 || x === 9)) return 0xff9ab8;
+      }
+      return dy > 2.5 && dx < 0 ? 0xa8f07a : dy < -3 ? 0x5cc84a : 0x7ae05a;
+    }, true),
+  },
+  // paperplane: a folded paper dart (tinted), nose along +z (it flies nose first), the fold under it and the
+  // wing tips turned up.
+  {
+    cap: 40, mat: 'solid', build: () => solid(9, 3, 12, (x, y, z) => {
+      const ax = Math.abs(x - 4);
+      if (ax > (4.6 * (11 - z)) / 11 + 0.01) return null;
+      if (y === 0) return ax === 0 && z >= 1 && z <= 9 ? M : null;
+      if (y === 1) return ax >= 3 ? null : ax === 0 ? L : W;
+      return ax >= 3 ? W : null;
+    }),
+  },
+  // vine: a length of beanstalk (real colours), a fat stem twisted with lighter stripes; stacked turning, a stalk.
+  {
+    cap: 80, mat: 'solid', build: () => solid(6, 4, 6, (x, y, z) => {
+      const dx = x - 2.5, dz = z - 2.5;
+      if (Math.hypot(dx, dz) > 2.9) return null;
+      const band = (Math.floor(((Math.atan2(dz, dx) + Math.PI) / (Math.PI * 2)) * 6) + y) % 3;
+      return band === 0 ? 0x5cd870 : band === 1 ? 0x3cc15a : 0x2a8a3a;
+    }),
+  },
+  // whale: a big friendly whale (real colours), nose along +z: a blue back, a pale grooved belly, a smile, a
+  // blowhole, flippers, and its tail swept up into the flukes.
+  {
+    cap: 3, mat: 'solid', build: () => solid(11, 10, 22, (x, y, z) => {
+      const dx = x - 5, ax = Math.abs(dx);
+      const FIN = 0x2a6ad0;
+      if (z <= 2) {
+        const fy = 7.5 + (2 - z) * 0.9;
+        if (Math.abs(y - fy) > 0.6) return null;
+        return z === 2 ? (ax <= 2.5 ? FIN : null) : z === 1 ? (ax <= 4 ? FIN : null) : ax >= 2 && ax <= 5 ? FIN : null;
+      }
+      const body = (dx / 4.4) ** 2 + ((y - 4.5) / 4.2) ** 2 + ((z - 13.5) / 8.5) ** 2 <= 1;
+      const ty = 4.6 + (6 - z) * 0.7;
+      const tail = z <= 6 && Math.hypot(dx, y - ty) <= 0.9 + (z - 2) * 0.4;
+      const fin = ax >= 3 && (y === 1 || y === 2) && z >= 11 && z <= 13 && !(z === 13 && ax === 5);
+      if (!body && !tail && !fin) return null;
+      if (fin && !body) return FIN;
+      if (z >= 17 && y === 3) return 0x1c3f86;
+      if (z === 16 && y === 4 && ax >= 3) return 0x1c3f86;
+      if (ax >= 3 && (z === 17 || z === 18) && (y === 5 || y === 6)) return z === 18 && y === 5 ? 0x1a1a2a : 0xffffff;
+      if (ax >= 3 && (z === 14 || z === 15) && y === 4) return 0xff9ab8;
+      if (dx === 0 && y === 8 && z === 15) return 0x1c3f86;
+      if (y <= 2 && z >= 8) return z >= 12 && y <= 1 && z % 2 === 0 ? 0x86c9ef : 0xa8e4ff;
+      return y >= 7 && z >= 12 ? 0x4f95f2 : 0x2f7be8;
+    }),
+  },
+  // ghost: a friendly little ghost (tinted, drawn facing the lens): a round head, big dark eyes, rosy cheeks, a
+  // tiny smile and a wavy hem.
+  {
+    cap: 24, mat: 'solid', build: () => sprite(
+      ['...XXX...', '.XXXXXXX.', 'XXXXXXXXX', 'XXKKXKKXX', 'XXKKXKKXX', 'XXKKXKKXX', 'XpXXXXXpX', 'XXXKXKXXX', 'xxxxKxxxx', 'xxxxxxxxx', 'xx.xxx.xx', 'x...x...x'],
+      { X: W, x: L, K: 0x26262e, p: 0xffb4c8 }, 2),
+  },
+  // butterfly: ONE wing (tinted), flat, its root on the pivot (the grid's left half is empty) so a pair of them
+  // flaps about the body: the forewing ahead (+z), the hindwing behind, a dark spot on each and the body down the root.
+  {
+    cap: 60, mat: 'solid', build: () => {
+      const rows = ['.EEEE', 'BFFFE', 'BFSFE', 'BFFE.', 'BEE..', 'BFFE.', 'BFSE.', '.EE..'];
+      const col: { readonly [c: string]: number } = { E: M, F: W, S: 0x5a5068, B: 0x34303c };
+      return solid(10, 1, 8, (x, _y, z) => (x < 5 ? null : col[rows[7 - z][x - 5]] ?? null));
+    },
+  },
+  // bee: a chunky striped bee (real colours), nose along +z, two little white wings up top and a sting.
+  {
+    cap: 40, mat: 'solid', build: () => solid(7, 6, 8, (x, y, z) => {
+      const K = 0x26262e, Y = 0xffd23a, WING = 0xeef6ff;
+      if (y === 4) return (z === 3 || z === 4) && (x === 1 || x === 2 || x === 4 || x === 5) ? WING : null;
+      if (y === 5) return z >= 2 && z <= 4 && (x <= 1 || x >= 5) ? WING : null;
+      if (z === 0) return x === 3 && y === 1 ? K : null;
+      if (z === 7) {
+        if (x < 2 || x > 4 || y < 1) return null;
+        return y === 3 && x !== 3 ? W : K;
+      }
+      if (x < 1 || x > 5 || ((x === 1 || x === 5) && (y === 0 || y === 3))) return null;
+      return z % 2 ? K : Y;
+    }),
+  },
+  // feather: a soft vane (tinted) round a darker quill, tip along +x, two little splits in the vane.
+  {
+    cap: 60, mat: 'solid', build: () => {
+      const hw = [0, 0, 0.6, 1.2, 1.7, 2, 2, 2, 1.8, 1.4, 1, 0.5];
+      return solid(12, 1, 5, (x, _y, z) => {
+        const d = Math.abs(z - 2);
+        if (d > hw[x] || (x === 6 && z === 0) || (x === 8 && z === 4)) return null;
+        return d === 0 ? M : d >= Math.floor(hw[x]) ? L : W;
+      });
     },
   },
 ];

@@ -1,9 +1,11 @@
 /**
  * The SEASON and BADGES screen (the hub's SEASON tile), an app shell screen (docs/UX.md: one screen, only a list
  * scrolls, inside its own pane) with three tabs and CLAIM ALL pinned beside them whenever anything is waiting:
- * - SEASON: one strip with selected Journey, its tier, XP bar and permanent pass state; then the
- *   30-tier track as one sideways list (opened on the current tier), the FREE row over the PASS row, column by
- *   column; and, where the app sells it and it isn't on yet, a compact CLUB PASS card beside the track.
+ * - CLUB PASS: the tracks (this 30-day PASS SEASON first, the OLD JOURNEYS behind one tap), one strip with the
+ *   selected track, its tier, XP bar, days left and pass state; then the 30-tier track as one sideways list (opened
+ *   on the current tier), the FREE row over the PASS row, column by column; and, while this season's pass isn't on,
+ *   the CLUB PASS card beside the track: its two PASS AWARDS, big, and both prices. PASS BOOST (a rewarded ad: the
+ *   next match's pass XP doubled) sits on the track's header where there are ads.
  * - BADGES: the five mastery tracks (meta/mastery.ts) as cards, the claimable and the nearest to a tier first.
  * - TITLES: the title worn, then every title earned, then the next ones to earn, nearest first; tap one to wear it.
  * The free track, badges and titles are earned by playing; the pass track needs the Club Pass.
@@ -16,11 +18,17 @@ import {
   earnedTitles, masteryLook, syncMasteryRewards, wornTitleDetails, tierReward, trackProgress, wearTitle, wornTitle, type MasteryState, type MasteryTrack,
 } from '../meta/mastery';
 import {
-  PASS_BIG_COINS, SEASON_TIERS, claimCarry, claimSeasonTier, passReward, rollSeason, seasonOf, journeyList, selectJourney, seasonName,
-  seasonProgress, seasonReward, seasonTheme, seasonTier, type SeasonState,
+  AWARD_TIERS, BOOST_DAILY, PASS_BIG_COINS, SEASON_TIERS, activeTrack, armBoost, boostArmed, boostLeft, claimCarry, claimSeasonTier, cycleLabel,
+  passDaysLeft, passReward, seasonOf, journeyList, selectCycle, selectJourney, seasonName, seasonProgress, seasonReward, seasonTheme, seasonTier,
+  type JourneyProgress, type SeasonState,
 } from '../meta/season';
-import { buyPassWithGems, claimAllPass, claimCarryItems, claimPassTier, passTotals, syncSeasonGems, syncSignatureEntitlements } from '../meta/pass';
-import { equipItem, owns } from '../meta/shop';
+import { buyPassWithGems, claimAllPass, claimCarryItems, claimPassTier, passTotals, syncSeasonGems, syncSignatureEntitlements, tickPassSeason } from '../meta/pass';
+import { cycleAwards } from '../meta/passAwards';
+import { equipItem, owns, shopItem, type ShopCat } from '../meta/shop';
+import { localDay } from '../core/day';
+import { ADBLOCKER_NOTE, ads } from '../platform/ads';
+import { itemArt } from './comeback';
+import { NO_AD_TEXT, adIcon } from './pixelIcons';
 import { GEM_PRICES, PASS_GEMS, SEASON_GEMS, gems } from '../meta/gems';
 import { confirmGems, gemArt, gemPrice } from './gemUi';
 import { gameCenterReady, showGameCenterAchievements, showGameCenterLeaderboards } from '../platform/gameCenter';
@@ -49,6 +57,10 @@ function season(app: AppContext): SeasonState {
 
 // This session's memory (docs/UX.md 8): each list's scroll, kept across claims and tab switches.
 const scrolls = new Map<string, number>();
+/** The OLD JOURNEYS are shown in the track strip (this session; always while one of them is selected). */
+let oldOpen = false;
+/** A PASS BOOST ad is up. */
+let boostBusy = false;
 
 function keepScrolls(panel: HTMLElement): void {
   panel.querySelectorAll<HTMLElement>('[data-scroll-key]').forEach((el) => {
@@ -66,7 +78,7 @@ function restoreScrolls(panel: HTMLElement): void {
 }
 
 /** The season track opens on the tier that matters: the first one waiting to be claimed, else the next to reach. */
-function aimTrack(panel: HTMLElement, s: SeasonState): void {
+function aimTrack(panel: HTMLElement, s: JourneyProgress): void {
   const rail = panel.querySelector<HTMLElement>('.bd-rail');
   if (!rail) return;
   const reached = seasonTier(s.xp);
@@ -78,11 +90,11 @@ function aimTrack(panel: HTMLElement, s: SeasonState): void {
     }
   }
   const col = rail.querySelector<HTMLElement>(`.bd-tn[data-t="${t}"]`);
-  const lab = rail.querySelector<HTMLElement>('.bd-lab');
   if (!col) return;
-  // (Layout offsets, not client rects: the panel may still be mid entrance animation. Past the sticky labels,
-  // one column of the tiers before it still showing.)
-  rail.scrollLeft = Math.max(0, col.offsetLeft - (lab?.offsetWidth ?? 0) - col.offsetWidth - 14);
+  // (Layout offsets, not client rects: the panel may still be mid entrance animation. One whole column of the tiers
+  // before it still showing, the ones before that scrolled out of the rail: the labels sit beside it, over nothing.)
+  const gap = parseFloat(getComputedStyle(col.parentElement ?? col).columnGap) || 0;
+  rail.scrollLeft = Math.max(0, col.offsetLeft - col.offsetWidth - gap);
 }
 
 /** The BADGES screen (mastery badges, the season track, titles). `tab` picks the first tab shown. */
@@ -93,8 +105,8 @@ export function openBadges(app: AppContext, onBack: () => void, tab: BadgesTab =
     onBack();
   };
   // (Esc: mountMeta sends it to BACK.)
-  // The legacy API is kept for callers; permanent Journeys never expire.
-  if (rollSeason(season(app))) app.persist();
+  // The 30-day pass season opens, or rolls if its days are up; permanent Journeys never expire.
+  if (tickPassSeason(app.save)) app.persist();
   render(app, scr, back, tab, true);
   const refreshStore = (): void => {
     if (!scr.root.isConnected) return;
@@ -115,10 +127,11 @@ function render(app: AppContext, scr: MetaScreen, back: () => void, tab: BadgesT
   const m = mastery(app);
   const s = season(app);
   const tiers = MASTERY_TRACKS.reduce((n, k) => n + trackProgress(m, k).tier, 0);
-  const sub = tab === 'season' ? seasonName(s.id) : tab === 'badges' ? `${tiers}/${MASTERY_TRACKS.length * MASTERY_TIERS} TIERS` : `${earnedTitles(app.save).length} EARNED`;
+  const track = activeTrack(s);
+  const sub = tab === 'season' ? seasonName(track.id) : tab === 'badges' ? `${tiers}/${MASTERY_TRACKS.length * MASTERY_TIERS} TIERS` : `${earnedTitles(app.save).length} EARNED`;
   // SEASON first: the hub's SEASON tile opens here.
-  const tabs: [BadgesTab, string][] = [['season', 'JOURNEYS'], ['badges', 'BADGES'], ['titles', 'TITLES']];
-  const title = tab === 'season' ? 'JOURNEYS' : tab === 'titles' ? 'TITLES' : 'BADGES';
+  const tabs: [BadgesTab, string][] = [['season', 'CLUB PASS'], ['badges', 'BADGES'], ['titles', 'TITLES']];
+  const title = tab === 'season' ? 'CLUB PASS' : tab === 'titles' ? 'TITLES' : 'BADGES';
   const badgeClaims = MASTERY_TRACKS.reduce((x, t) => x + trackProgress(m, t).claimable, 0);
   const dot = (k: BadgesTab): string => {
     const n = k === 'badges' ? badgeClaims : k === 'season' ? pending - badgeClaims : 0;
@@ -139,6 +152,45 @@ function render(app: AppContext, scr: MetaScreen, back: () => void, tab: BadgesT
       journey: (el) => {
         if (selectJourney(s, el.dataset.id ?? '')) { app.persist(); render(app, scr, back, 'season', true); }
       },
+      // The 30-day pass season takes the XP again (the player's tap).
+      cycle: () => {
+        if (selectCycle(s)) { app.persist(); render(app, scr, back, 'season', true); }
+        else app.persist();
+      },
+      oldJourneys: () => {
+        oldOpen = !oldOpen;
+        redraw('season');
+      },
+      // A PASS AWARD on the shop's stage, as it will look (the shop's BACK comes here).
+      awardPreview: (el) => {
+        const cat = el.dataset.cat as ShopCat | undefined;
+        const id = el.dataset.id ?? '';
+        if (!cat || !shopItem(cat, id)) return;
+        openShop(app, { tab: cat, pick: id, onBack: () => openBadges(app, back, 'season'), backLabel: 'CLUB PASS' });
+      },
+      // PASS BOOST: one rewarded ad, the player's own tap, for double pass XP on his next match (BOOST_DAILY a day).
+      boost: async () => {
+        if (boostBusy) return;
+        const day = localDay();
+        if (boostArmed(s)) { scr.toast('PASS BOOST READY: PLAY A MATCH FOR DOUBLE PASS XP', 'info'); return; }
+        if (boostLeft(s, day) <= 0) { scr.toast('NO PASS BOOSTS LEFT TODAY. BACK TOMORROW', 'info'); return; }
+        if (!ads.rewardedAvailable) { scr.toast(NO_AD_TEXT, 'info'); redraw('season'); return; }
+        boostBusy = true;
+        redraw('season');
+        const watched = await ads.rewarded().catch(() => false);
+        boostBusy = false;
+        // (Only an ad that played through arms it: one that did not grants nothing, and says so.)
+        const armed = watched && armBoost(s, day);
+        if (armed) {
+          app.persist();
+          sfx.powerup();
+          buzz('success');
+        }
+        if (scr.root.isConnected) {
+          redraw('season');
+          scr.toast(armed ? 'PASS BOOST READY: YOUR NEXT MATCH GIVES DOUBLE PASS XP' : NO_AD_TEXT, armed ? 'good' : 'info');
+        }
+      },
       passPreview: () => openShop(app, { tab: 'signature', onBack: () => openBadges(app, back, 'season'), backLabel: 'SEASON' }),
       gc: () => void showGameCenterAchievements(),
       gcBoards: () => void showGameCenterLeaderboards(),
@@ -157,18 +209,18 @@ function render(app: AppContext, scr: MetaScreen, back: () => void, tab: BadgesT
         const t = Number(el.dataset.t);
         const coins = claimSeasonTier(s, t);
         if (coins > 0) {
-          const name = seasonReward(t, s.id).title;
+          const name = seasonReward(t, track.id).title;
           paid(app, scr, coins, name ? `TITLE: ${name.toUpperCase()}` : `TIER ${t}`);
           redraw();
         } else {
-          const rw = seasonReward(t, s.id);
-          const state = s.claimed.includes(t) ? 'CLAIMED' : `${fmt(rw.coins)} COINS`;
+          const rw = seasonReward(t, track.id);
+          const state = track.claimed.includes(t) ? 'CLAIMED' : `${fmt(rw.coins)} COINS`;
           scr.toast(`TIER ${t}: ${rw.title ? `${rw.title.toUpperCase()}, ` : ''}${state}`);
         }
       },
       ptier: (el) => {
         const t = Number(el.dataset.t);
-        if (!s.pass) {
+        if (!track.pass) {
           scr.toast('GET THE CLUB PASS TO CLAIM THIS TIER', 'info');
           return;
         }
@@ -178,9 +230,9 @@ function render(app: AppContext, scr: MetaScreen, back: () => void, tab: BadgesT
           app.persist();
           sfx.coin();
           buzz('success');
-          scr.toast('NEW LOOK: EQUIP IT IN THE SHOP', 'good');
+          scr.toast(passReward(t, track.id).award ? 'PASS AWARD: EQUIP IT IN THE SHOP' : 'NEW LOOK: EQUIP IT IN THE SHOP', 'good');
         }
-        if (!got.coins && !got.items.length) scr.toast(t > seasonTier(s.xp) ? `REACH TIER ${t} TO CLAIM IT` : `PASS TIER ${t} CLAIMED`, 'info');
+        if (!got.coins && !got.items.length) scr.toast(t > seasonTier(track.xp) ? `REACH TIER ${t} TO CLAIM IT` : `PASS TIER ${t} CLAIMED`, 'info');
         redraw();
       },
       // The Club Pass, bought here: the store's own sheet confirms it; a store not ready yet says so (nothing charged).
@@ -195,19 +247,24 @@ function render(app: AppContext, scr: MetaScreen, back: () => void, tab: BadgesT
           sfx.coin();
           buzz('success');
           scr.toast('CLUB PASS ON: CLAIM YOUR PASS TIERS', 'good');
+          // (Bought while an old Journey was selected: this season's track, with its pass, comes up to claim.)
+          if (selectCycle(s)) app.persist();
         } else if (r === 'pending') scr.toast('WAITING FOR THE STORE. THE PASS SWITCHES ON WHEN IT CONFIRMS', 'info');
         else if (r === 'failed') scr.toast('THAT DID NOT GO THROUGH. TRY AGAIN IN A MOMENT', 'bad');
         if (scr.root.isConnected) redraw('season');
       },
       // The Club Pass for gems (earned by playing, or bought): asked once, with the price.
       passGems: () => {
-        if (app.save.iap?.pendingPass) { scr.toast('STORE PAYMENT PENDING. YOUR JOURNEY WILL UNLOCK WHEN IT CONFIRMS', 'info'); return; }
+        if (app.save.iap?.pendingPass) { scr.toast('STORE PAYMENT PENDING. YOUR PASS SWITCHES ON WHEN IT CONFIRMS', 'info'); return; }
+        tickPassSeason(app.save);
+        const c = seasonOf(app.save).cycle;
         confirmGems(scr.root, {
-          title: 'GET THE CLUB PASS?', text: 'PERMANENT FOR THIS JOURNEY. REACHED TIERS UNLOCK AT ONCE', price: GEM_PRICES.clubPass, have: gems(app.save), yes: 'GET IT',
-          getGems: iap.storefront ? () => openShop(app, { tab: 'coins', section: 'gems', backLabel: 'SEASON', onBack: () => openBadges(app, back, 'season') }) : undefined,
+          title: 'GET THE CLUB PASS?', text: `${c ? `FOR ${cycleLabel(c.id)}, ${passDaysLeft(s)} DAYS LEFT` : 'FOR THIS SEASON'}. REACHED TIERS UNLOCK AT ONCE`, price: GEM_PRICES.clubPass, have: gems(app.save), yes: 'GET IT',
+          getGems: iap.storefront ? () => openShop(app, { tab: 'coins', section: 'gems', backLabel: 'CLUB PASS', onBack: () => openBadges(app, back, 'season') }) : undefined,
           free: 'THE FREE TRACK PAYS EVERY TIER WITHOUT IT',
           onYes: () => {
             if (!buyPassWithGems(app.save).ok) return;
+            selectCycle(s);
             app.persist();
             sfx.coin();
             buzz('success');
@@ -265,7 +322,7 @@ function render(app: AppContext, scr: MetaScreen, back: () => void, tab: BadgesT
     },
   );
   restoreScrolls(scr.panel);
-  if (tab === 'season' && fresh) aimTrack(scr.panel, s);
+  if (tab === 'season' && fresh) aimTrack(scr.panel, track);
   // (After the claim's own line: the gems that came with it.)
   if (gemsPaid > 0) window.setTimeout(() => scr.root.isConnected && scr.toast(`+${gemsPaid} GEMS FROM THE SEASON`, 'good'), 900);
 }
@@ -334,57 +391,116 @@ function claimCoins(k: MasteryTrack, m: MasteryState): number {
 // ------------------------------------------------------------------ season
 
 /**
- * The SEASON tab: one purple strip (the selected Journey, TIER n/30, its XP bar and permanent pass state), then the
- * track as one sideways list beside the compact CLUB PASS card (where the app sells it and it isn't on). Last
- * season's leftovers are chips over the track; CLAIM ALL (beside the tabs) takes them too.
+ * The CLUB PASS tab: the tracks (this 30-day pass season, then the OLD JOURNEYS behind one tap), one purple strip
+ * (the selected track, TIER n/30, its XP bar, its days left and pass state), then the track as one sideways list
+ * beside the CLUB PASS card (while this season's pass isn't on). Last season's leftovers are chips over the track;
+ * CLAIM ALL (beside the tabs) takes them too.
  */
 function seasonHtml(app: AppContext): string {
   const s = season(app);
-  const th = seasonTheme(s.id);
-  const p = seasonProgress(s);
+  const track = activeTrack(s);
+  const c = s.cycle;
+  const onCycle = !!c && track === c;
+  const th = seasonTheme(track.id);
+  const p = seasonProgress(track);
+  const days = onCycle ? passDaysLeft(s) : 0;
   const pct = p.need ? (p.into / p.need) * 100 : 100;
-  const bar = `<div class="bd-bar big" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="Selected Journey XP"><i style="width:${pct.toFixed(1)}%"></i><span>${p.need ? `${fmt(p.into)} / ${fmt(p.need)} XP` : 'COMPLETE. SELECT ANOTHER JOURNEY'}</span></div>`;
+  const done = onCycle ? 'COMPLETE. A NEW SEASON SOON' : 'COMPLETE. SELECT ANOTHER TRACK';
+  const bar = `<div class="bd-bar big" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="Selected track XP"><i style="width:${pct.toFixed(1)}%"></i><span>${p.need ? `${fmt(p.into)} / ${fmt(p.need)} XP` : done}</span></div>`;
   const chips = [
     s.carry ? `<button class="bd-chip" data-a="carry">LAST SEASON<b><i class="bd-coin"></i>${fmt(s.carry.coins)}</b><em>CLAIM</em></button>` : '',
     s.carryItems.length ? `<button class="bd-chip" data-a="pcarry">LAST PASS<b>${s.carryItems.length} ${s.carryItems.length === 1 ? 'LOOK' : 'LOOKS'}</b><em>CLAIM</em></button>` : '',
   ].join('');
-  // (The pass is for sale everywhere now: for gems, and for money where a store sells it.)
-  const offer = !s.pass ? passOfferHtml(app) : '';
+  // This season's pass is for sale everywhere: for gems, and for money where a store sells it. (An old Journey's
+  // pass was a one off, kept for good by those who bought it; it is no longer sold.)
+  const offer = onCycle && !c.pass ? passOfferHtml(app) : !c && !s.pass ? legacyOfferHtml(app) : '';
+  const showOld = oldOpen || !onCycle || !c;
   const journeys = journeyList(s).map(j => `<button class="${j.active ? 'on' : ''}" data-a="journey" data-id="${j.key}" aria-pressed="${j.active}" style="--journey:${j.color}"><b>${esc(j.name.toUpperCase())}</b><small>${j.tier}/30${j.pass ? `${sep()}PASS OWNED` : ''}</small></button>`).join('');
-  return `<nav class="bd-journeys x" aria-label="Choose a permanent Club Journey" data-scroll-key="bd-journeys">${journeys}</nav><div class="bd-season" style="--c:${th.color}">
+  const cth = c ? seasonTheme(c.id) : null;
+  const cDays = c ? passDaysLeft(s) : 0;
+  const cycleBtn = c && cth
+    ? `<button class="bd-cyc ${onCycle ? 'on' : ''}" data-a="cycle" aria-pressed="${onCycle}" style="--journey:${cth.color}"><b>${cycleLabel(c.id)} ${esc(cth.name.toUpperCase())}</b><small>${cDays} ${cDays === 1 ? 'DAY' : 'DAYS'} LEFT${c.pass ? `${sep()}PASS ON` : ''}</small></button>`
+    : '';
+  const oldBtn = c
+    ? `<button class="bd-oldbtn" data-a="oldJourneys" aria-expanded="${showOld}" ${onCycle ? '' : 'disabled'}><b>OLD JOURNEYS</b><small>${showOld ? (onCycle ? 'HIDE' : 'ONE SELECTED') : 'NO EXPIRY'}</small></button>`
+    : '';
+  return `<nav class="bd-journeys x" aria-label="Choose a track" data-scroll-key="bd-journeys">${cycleBtn}${oldBtn}${showOld ? journeys : ''}</nav><div class="bd-season" style="--c:${th.color}">
       <i class="bd-swatch" aria-hidden="true"></i>
-      <b class="bd-theme">${esc(th.name.toUpperCase())}</b>
+      <b class="bd-theme">${onCycle ? `${cycleLabel(track.id)} ` : ''}${esc(th.name.toUpperCase())}</b>
       <div class="bd-stier" aria-label="Tier ${p.tier} of ${SEASON_TIERS}"><small>TIER</small><b>${p.tier}</b><small>/${SEASON_TIERS}</small></div>
       ${bar}
-      <small class="bd-days">NO EXPIRY</small>
-      ${s.pass ? '<small class="bd-passon">PASS ON</small>' : ''}
+      <small class="bd-days ${onCycle ? 'left' : ''}">${onCycle ? `${days} ${days === 1 ? 'DAY' : 'DAYS'} LEFT` : 'NO EXPIRY'}</small>
+      ${track.pass ? '<small class="bd-passon">PASS ON</small>' : ''}
     </div>
-    <div class="mc-body bd-sbody ${offer ? 'with-offer' : ''}">
+    <div class="mc-body bd-sbody ${offer ? `with-offer ${onCycle ? 'awards' : ''}` : ''}">
       ${offer}
       <section class="pane bd-trackpane">
-        <div class="pane-h"><span class="bd-legend">${pixelIcon('star', '#c7970f', 1.4)}XP GOES TO YOUR SELECTED JOURNEY${sep()}SWITCH ANY TIME</span><span class="grow"></span>${chips}</div>
-        <div class="pane-scroll x bd-rail" data-scroll-key="bd-season">${trackHtml(app, true)}</div>
+        <div class="pane-h"><span class="bd-legend">${pixelIcon('star', '#c7970f', 1.4)}${onCycle ? `NEW SEASON EVERY 30 DAYS${sep()}REACHED REWARDS ARE KEPT` : `XP GOES TO THIS JOURNEY${sep()}SWITCH ANY TIME`}</span><span class="grow"></span>${onCycle ? boostHtml(s) : ''}${chips}</div>
+        ${trackHtml(app, onCycle || track.pass)}
       </section>
     </div>`;
 }
 
-/** The CLUB PASS offer, compact: its numbers, and its price on the button (the store's own sheet confirms). */
+/**
+ * PASS BOOST on the track's header: a rewarded ad, the player's own tap, for double pass XP on his next match. Shown
+ * where a rewarded ad can play now (as full time's offers); once watched, BOOST READY until the match uses it.
+ */
+function boostHtml(s: SeasonState): string {
+  if (boostArmed(s)) return `<span class="bd-boost on" role="status">${pixelIcon('bolt', '#26262e', 1.4)}BOOST READY<small>NEXT MATCH X2</small></span>`;
+  const left = boostLeft(s, localDay());
+  if (left <= 0) return `<span class="bd-boost done">${pixelIcon('bolt', '#8a8578', 1.4)}BOOSTS<small>BACK TOMORROW</small></span>`;
+  if (!ads.rewardedAvailable) return ads.adBlocked ? `<span class="bd-boost done">${ADBLOCKER_NOTE}</span>` : '';
+  return `<button class="bd-boost" data-a="boost" ${boostBusy ? 'disabled' : ''} aria-label="Watch an ad for double pass XP on your next match, ${left} of ${BOOST_DAILY} left today">${adIcon()}${boostBusy ? 'ONE MOMENT' : 'PASS BOOST'}<small>X2 XP${sep()}${left} LEFT</small></button>`;
+}
+
+/**
+ * The CLUB PASS card for this 30-day season: its two PASS AWARDS, big, each opening on the shop's stage; what else
+ * it pays; and its price on the button (the store's own sheet confirms), or gems.
+ */
 function passOfferHtml(app: AppContext): string {
+  const s = season(app);
+  const c = s.cycle!;
+  const totals = passTotals(c.id);
+  const pending = !!app.save.iap?.pendingPass;
+  const price = iap.shelf().find((x) => x.id === PRODUCT_PASS)?.price ?? '';
+  const awards = cycleAwards(c.n).map((a, i) => {
+    const it = shopItem(a.cat, a.id);
+    const own = !!it && owns(app.save, a.cat, a.id);
+    const name = (a.name || it?.name || '').toUpperCase();
+    return `<button class="bd-aw" data-a="awardPreview" data-cat="${a.cat}" data-id="${esc(a.id)}" ${it ? '' : 'disabled'} aria-label="${esc(name)}, pass tier ${AWARD_TIERS[i]}${own ? ', owned' : ''}. Preview">
+        <span class="bd-aw-art" aria-hidden="true">${it ? itemArt(it) : pixelIcon('trophy', '#ffd23a', 3)}</span>
+        <b>${esc(name)}</b>
+        <small>TIER ${AWARD_TIERS[i]}${own ? `${sep()}OWNED` : ''}</small>
+        <em>PREVIEW</em>
+      </button>`;
+  }).join('');
+  return `<aside class="bd-passoffer bd-awardcard">
+      <b class="bd-po-name">CLUB PASS</b>
+      <small class="bd-po-sub">${cycleLabel(c.id)} PASS AWARDS</small>
+      <div class="bd-aws">${awards}</div>
+      <ul class="bd-po-facts row"><li><b>+${fmt(totals.coins)}</b>COINS</li><li><b class="bd-po-gems">+${fmt(totals.gems)}</b>GEMS</li></ul>
+      <div class="bd-po-buys">
+        ${price ? `<button class="btn btn-yellow bd-po-buy" data-a="passBuy" ${pending ? 'disabled' : ''} aria-label="Get the Club Pass for this season, ${esc(price)}"><small>GET IT</small><b>${esc(price)}</b></button>` : ''}
+        <button class="btn ${price ? 'btn-white' : 'btn-yellow'} bd-po-gembuy" data-a="passGems" ${pending ? 'disabled' : ''} aria-label="Get the Club Pass for this season for ${GEM_PRICES.clubPass} gems">${price ? 'OR' : 'GET IT'} ${gemPrice(GEM_PRICES.clubPass)}</button>
+      </div>
+      ${pending ? '<small class="bd-po-note">STORE PAYMENT PENDING. NO NEED TO BUY AGAIN</small>' : ''}
+    </aside>`;
+}
+
+/** A save without a 30-day season yet (never shown once one opens): the selected Journey's pass, as before. */
+function legacyOfferHtml(app: AppContext): string {
   const s = season(app);
   const totals = passTotals(s.id);
   const newLooks = totals.items.filter(it => !owns(app.save, it.cat, it.id)).length;
   const pending = !!app.save.iap?.pendingPass;
   const price = iap.shelf().find((x) => x.id === PRODUCT_PASS)?.price ?? '';
-  // Everything it pays, in real numbers, and both prices: the store's (where there is one) and gems.
   return `<aside class="bd-passoffer">
       <span class="bd-po-ic" aria-hidden="true">${pixelIcon('crown', '#ffd23a', 3)}</span>
       <b class="bd-po-name">CLUB PASS</b>
       <ul class="bd-po-facts"><li><b>+${fmt(totals.coins)}</b>COINS</li><li><b class="bd-po-gems">+${fmt(totals.gems)}</b>GEMS</li><li><b>${newLooks}</b>NEW LOOKS</li></ul>
-      <small class="bd-po-note">THIS JOURNEY IS YOURS FOR GOOD. CEREMONY NOW. SIX PIECES, COINS AND GEMS ON ITS TIERS</small>
       <button class="btn btn-white" data-a="passPreview">PREVIEW COLLECTION</button>
       ${price ? `<button class="btn btn-yellow bd-po-buy" data-a="passBuy" ${pending ? 'disabled' : ''} aria-label="Get the Club Pass, ${esc(price)}"><small>GET IT</small><b>${esc(price)}</b></button>` : ''}
       <button class="btn btn-white bd-po-gembuy" data-a="passGems" ${pending ? 'disabled' : ''} aria-label="Get the Club Pass for ${GEM_PRICES.clubPass} gems">${price ? 'OR' : 'GET IT'} ${gemPrice(GEM_PRICES.clubPass)}</button>
-      ${pending ? '<small class="bd-po-note">STORE PAYMENT PENDING. NO NEED TO BUY AGAIN</small>' : ''}
     </aside>`;
 }
 
@@ -393,8 +509,11 @@ function passOfferHtml(app: AppContext): string {
  * (where the pass exists) the pass prize, so the two rows always line up.
  */
 
+/** A 30-day season's PASS AWARD on the pass track. */
+const AWARD_KIND = { short: 'AWARD', long: 'pass award', icon: 'trophy' } as const;
+
 /** How each Club Pass look reads on the pass track (its tile word, its spoken name, its icon). */
-const PASS_KIND: { readonly [k in 'goalfx' | 'trail' | 'kit' | 'look' | 'decor']: { short: string; long: string; icon: 'bolt' | 'star' | 'shirt' | 'crown' } } = {
+const PASS_KIND: { readonly [k in 'goalfx' | 'trail' | 'kit' | 'look' | 'decor']: { short: string; long: string; icon: 'bolt' | 'star' | 'shirt' | 'crown' | 'trophy' } } = {
   trail: { short: 'TRAIL', long: 'sprint trail', icon: 'bolt' },
   goalfx: { short: 'GOAL FX', long: 'goal explosion', icon: 'star' },
   kit: { short: 'KIT', long: 'premium kit', icon: 'shirt' },
@@ -403,12 +522,11 @@ const PASS_KIND: { readonly [k in 'goalfx' | 'trail' | 'kit' | 'look' | 'decor']
 };
 
 function trackHtml(app: AppContext, withPass: boolean): string {
-  const s = season(app);
+  const s = activeTrack(season(app));
   const th = seasonTheme(s.id);
   const reached = seasonTier(s.xp);
-  const cells: string[] = [
-    `<span class="bd-lab num">TIER</span><span class="bd-lab free">FREE</span>${withPass ? `<span class="bd-lab pass">${s.pass ? 'PASS' : `${pixelIcon('lock', '#ffd23a', 1.4)}PASS`}</span>` : ''}`,
-  ];
+  const labels = `<span class="bd-lab num">TIER</span><span class="bd-lab free">FREE</span>${withPass ? `<span class="bd-lab pass">${s.pass ? 'PASS' : `${pixelIcon('lock', '#ffd23a', 1.4)}PASS`}</span>` : ''}`;
+  const cells: string[] = [];
   for (let t = 1; t <= SEASON_TIERS; t++) {
     const rw = seasonReward(t, s.id);
     const got = s.claimed.includes(t);
@@ -429,20 +547,30 @@ function trackHtml(app: AppContext, withPass: boolean): string {
     const pr = passReward(t, s.id);
     const pGot = s.passClaimed.includes(t);
     const pReady = s.pass && !pGot && t <= reached;
-    const kind = pr.item ? pr.item.cat === 'decor' ? { ...PASS_KIND.decor, short: t === 1 ? 'CEREMONY' : 'NETS', long: t === 1 ? 'star ceremony' : 'signature nets' } : PASS_KIND[pr.item.cat] : null;
-    const what = pr.item && kind ? `the ${th.name} ${kind.long}${pr.coins ? ` and ${pr.coins} coins` : ''}${pGems ? ` and ${pGems} gems` : ''}` : `${pr.coins} coins${pGems ? ` and ${pGems} gems` : ''}`;
+    // (A 30-day season's PASS AWARD reads as one: its name in words, AWARD on the tile.)
+    const award = pr.award && pr.item ? shopItem(pr.item.cat, pr.item.id) : undefined;
+    const kind = pr.award ? AWARD_KIND
+      : pr.item ? pr.item.cat === 'decor' ? { ...PASS_KIND.decor, short: t === 1 ? 'CEREMONY' : 'NETS', long: t === 1 ? 'star ceremony' : 'signature nets' } : PASS_KIND[pr.item.cat as keyof typeof PASS_KIND] ?? AWARD_KIND : null;
+    const what = pr.award ? `the pass award ${award?.name ?? ''}${pr.coins ? ` and ${pr.coins} coins` : ''}${pGems ? ` and ${pGems} gems` : ''}`
+      : pr.item && kind ? `the ${th.name} ${kind.long}${pr.coins ? ` and ${pr.coins} coins` : ''}${pGems ? ` and ${pGems} gems` : ''}` : `${pr.coins} coins${pGems ? ` and ${pGems} gems` : ''}`;
     const pLabel = `Club Pass tier ${t}: ${what}${pGot ? ', claimed' : pReady ? ', ready to claim' : s.pass ? '' : ', with the pass'}`;
     const prize = pr.item
       ? `<span class="bd-coins bd-item">${kind!.short}${pr.coins ? `<small>+${pr.coins} COINS</small>` : ''}</span>`
       : `<span class="bd-coins">${pGot ? maskIcon('tick', '#238a3b', 1.6) : `<i class="bd-coin"></i>${pr.coins}`}</span>`;
-    cells.push(`<button class="bd-tile ptile ${pGot ? 'got' : pReady ? 'ready' : 'lock'} ${pr.item || PASS_BIG_COINS[t] ? 'big' : ''}" data-a="ptier" data-t="${t}" aria-label="${esc(pLabel)}">
+    cells.push(`<button class="bd-tile ptile ${pGot ? 'got' : pReady ? 'ready' : 'lock'} ${pr.item || PASS_BIG_COINS[t] ? 'big' : ''} ${pr.award ? 'award' : ''}" data-a="ptier" data-t="${t}" aria-label="${esc(pLabel)}">
         ${pr.item ? `<span class="bd-star">${pixelIcon(kind!.icon, pGot ? '#26262e' : '#ffd23a', 1.4)}</span>` : ''}
         ${prize}
         ${gemTag(pGems, pGot)}
         ${pReady ? '<em>CLAIM</em>' : ''}
       </button>`);
   }
-  return `<div class="bd-railgrid ${withPass ? 'with-pass' : ''} ${s.pass ? 'pass-on' : ''}">${cells.join('')}</div>`;
+  // (The labels in their own column beside the rail, not stuck over it: a tier scrolled past goes out of the rail,
+  // never under a label.)
+  const grid = `bd-railgrid ${withPass ? 'with-pass' : ''} ${s.pass ? 'pass-on' : ''}`;
+  return `<div class="bd-railwrap">
+      <div class="bd-labcol" aria-hidden="true"><div class="${grid}">${labels}</div></div>
+      <div class="pane-scroll x bd-rail" data-scroll-key="bd-season"><div class="${grid}">${cells.join('')}</div></div>
+    </div>`;
 }
 
 // ------------------------------------------------------------------ titles

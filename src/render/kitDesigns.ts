@@ -289,6 +289,91 @@ const D: KitDesign[] = [
     body: art(['WWWWWWWW', '.W.W.W.W', 'W.W.W.W.', '...G....', 'WWWWWWWW'], { '.': 0xd8241a, W: WHITE, G: [GOLD, FX.metal] }),
     collar: { style: 'crew', c: WHITE }, cuff: WHITE, sock: [0xd8241a, WHITE],
   },
+  // ---- Club Pass awards (meta/passAwards.ts): two headline each 30-day pass, earned only there.
+  // CIRCUIT BOARD: deep teal, gold tracks turning corners between solder pads and a black chip, its pin lit (glowing
+  // at night).
+  {
+    id: 'circuit', shirt: 0x137a7f, shirt2: 0xffc23a, shorts: 0x0e4f54, socks: 0x137a7f, pattern: 'plain', ink: 0xffd23a,
+    body: art(
+      ['o..G..o.', 'G..GGGG.', 'GCCl...o', '.CC..G..', '.G.GGGo.'],
+      { '.': 0x137a7f, G: [GOLD, FX.metal], o: [0xfff0b0, FX.metal], C: 0x1c2426, l: [0x3cf7ff, FX.glow] },
+      ['.G..o..G', '.GGGG..G', 'o...lCCG', '..G..CC.', '.oGGG.G.'],
+    ),
+    sleeve: (_x, v, z) => (v === 1 ? [GOLD, FX.metal] : v === 2 && z === 1 ? [0x3cf7ff, FX.glow] : 0x137a7f),
+    collar: { style: 'crew', c: [GOLD, FX.metal] }, cuff: 0x1c2426, stripe: [GOLD, FX.metal], sock: [0x137a7f, [GOLD, FX.metal]],
+  },
+  // PAINT SPLAT: white, splats of pink, yellow, cyan and orange with drips running down (never a blue and red pair).
+  {
+    id: 'paintsplat', shirt: WHITE, shirt2: 0xff3c9e, shorts: 0x26262e, socks: WHITE, pattern: 'plain', ink: 0x26262e,
+    body: art(
+      ['.PP..YY.', 'PPP..YYY', '.P.C..Y.', '.PCCC...', '...C..O.'],
+      { '.': WHITE, P: 0xff3c9e, Y: 0xffd23a, C: 0x3cc8ff, O: 0xff8a2b },
+      ['O....CC.', 'OO..CCC.', '.O...C.P', '.Y..PPP.', 'YYY..P..'],
+    ),
+    sleeve: (_x, v, z) => (v === 2 && z === 0 ? 0xffd23a : v === 1 && z === 1 ? 0x3cc8ff : WHITE),
+    shortsCell: (x, y, z) => (cellHash(x, y, z) > 0.8 ? 0xff3c9e : cellHash(z, y, x) > 0.85 ? 0xffd23a : 0x26262e),
+    collar: { style: 'crew', c: 0xff3c9e }, cuff: 0x3cc8ff, sock: [WHITE, 0xffd23a],
+  },
+  // DRAGON SCALES: violet scales in offset rows, their rims shimmering as he turns, a gold belly plate at the hem.
+  {
+    id: 'scales', shirt: 0x6a2ec8, shirt2: 0xc07cff, shorts: 0x3a1a6e, socks: 0x6a2ec8, pattern: 'plain', ink: 0xffd23a,
+    body: (x, v, z) => {
+      const u = x === 0 || x === 4 ? z : x * 2;
+      const k = (u + (((v + 1) >> 1) % 2) * 2) % 4;
+      if (x === 4 && v === 0 && z >= 2 && z <= 5) return [0xffc23a, FX.metal];
+      const rim = v % 2 === 0 ? k === 0 || k === 3 : k === 1 || k === 2;
+      return rim ? [0xc07cff, FX.iri] : v >= 3 ? 0x7a3ad8 : 0x6a2ec8;
+    },
+    sleeve: (x, v) => ((x + v) % 2 === 0 ? [0xc07cff, FX.iri] : 0x6a2ec8),
+    collar: { style: 'vee', c: [0xffc23a, FX.metal] }, cuff: [0xc07cff, FX.iri], sock: [0x6a2ec8, [0xc07cff, FX.iri]],
+  },
+  // HALFTONE: comic book yellow, pink dots growing from a sprinkle at the collar to solid at the hem.
+  {
+    id: 'halftone', shirt: 0xffe14a, shirt2: 0xff3c9e, shorts: 0xff3c9e, socks: 0xffe14a, pattern: 'plain', ink: 0x26262e,
+    body: art(['.P....P.', '...P...P', 'P.P.P.P.', 'PP.PP.PP', 'PPPPPPPP'], { '.': 0xffe14a, P: 0xff3c9e }),
+    sleeve: (x, v, z) => ((x + z + v) % 3 === 0 ? 0xff3c9e : 0xffe14a),
+    collar: { style: 'crew', c: 0x26262e }, cuff: 0x26262e, stripe: 0x26262e, sock: [0xffe14a, 0x26262e],
+  },
+  // ARGYLE: mustard with teal and pink diamonds and a cream thread crossing between them, argyle socks to match.
+  {
+    id: 'argyle', shirt: 0xf2b134, shirt2: 0x2bb5a8, shorts: 0x1f7d74, socks: 0xf2b134, pattern: 'plain', ink: 0x1f5a54,
+    body: art(
+      ['.T.c.P.c', 'TTT.PPP.', 'TTTcPPPc', 'TTT.PPP.', '.T.c.P.c'],
+      { '.': 0xf2b134, T: 0x2bb5a8, P: 0xff7ad9, c: 0xfff4d6 },
+    ),
+    sleeve: (_x, v, z) => (v === 1 ? (z === 0 ? 0x2bb5a8 : 0xff7ad9) : 0xf2b134),
+    collar: { style: 'polo', c: 0xfff4d6 }, cuff: 0x2bb5a8, sock: [0x2bb5a8, 0xff7ad9],
+  },
+  // PATCHWORK: a quilt of four patches (orange polka dots, plain teal, pink gingham, yellow cord), a button on each.
+  {
+    id: 'patchwork', shirt: 0xff8a2b, shirt2: 0x2bb5a8, shorts: 0x8a5a36, socks: 0xffd23a, pattern: 'plain', ink: WHITE,
+    body: (x, v, z) => {
+      const u = x === 0 || x === 4 ? (x === 0 ? 7 - z : z) : x === 2 ? 3 : x < 2 ? 2 : 5;
+      const q = (u >= 4 ? 1 : 0) + (v >= 3 ? 2 : 0) + (x === 0 ? 1 : 0);
+      switch (q % 4) {
+        case 0: return (u + v) % 3 === 0 ? WHITE : 0xff8a2b;
+        case 1: return u === 5 && v === 1 ? 0xfff4d6 : 0x2bb5a8;
+        case 2: return (u + v) % 2 === 0 ? 0xff7ad9 : 0xffc2ee;
+        default: return v % 2 === 0 ? 0xffd23a : 0xe8b01a;
+      }
+    },
+    sleeve: (x, v) => [0xff8a2b, 0x2bb5a8, 0xffd23a][(x + v) % 3],
+    shortsCell: (x, y, z) => ((x + z) % 4 === 0 && y === 0 ? 0xfff4d6 : 0x8a5a36),
+    collar: { style: 'polo', c: 0xfff4d6 }, cuff: 0xff7ad9, sock: [0xffd23a, 0x2bb5a8],
+  },
+  // CONTOUR MAP: sandy paper with orange contour rings round a summit on the chest, a little gold peak flag at the top.
+  {
+    id: 'topo', shirt: 0xf3e2b6, shirt2: 0xd2772e, shorts: 0x6e4a2e, socks: 0xf3e2b6, pattern: 'plain', ink: 0x6e4a2e,
+    body: (x, v, z) => {
+      const u = x === 0 || x === 4 ? z : x * 2.5;
+      if (x === 4 && v === 3 && (z === 2 || z === 3)) return [0xffc23a, FX.metal];
+      const r = Math.hypot((u - 2.5) * 0.75, (v - 3) * 1.1) + 0.45 * Math.sin(u * 1.3 + v * 0.7 + (x === 0 ? 2 : 0));
+      const f = (((r / 1.45) % 1) + 1) % 1;
+      return f < 0.3 ? (r > 3.2 ? 0x8a5a36 : 0xd2772e) : 0xf3e2b6;
+    },
+    sleeve: (_x, v, z) => (v === 1 || (v === 2 && z === 0) ? 0xd2772e : 0xf3e2b6),
+    collar: { style: 'crew', c: 0x6e4a2e }, cuff: 0xd2772e, stripe: 0xd2772e, sock: [0xf3e2b6, 0xd2772e],
+  },
 ];
 
 /** Every premium kit design by id (the club's own kit, 'club', is not a design: it is drawn as ever). */

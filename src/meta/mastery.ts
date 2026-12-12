@@ -13,7 +13,7 @@
 import type { SaveData } from '../core/save';
 import { runTitles } from './run';
 import type { ShopCat } from './shop';
-import { claimAllSeason, seasonAdvance, seasonOf, seasonPending, seasonTitles, type SeasonState } from './season';
+import { claimAllSeason, matchAdvance, seasonAdvance, seasonOf, seasonPending, seasonTitles, type SeasonState } from './season';
 
 export const MASTERY_TRACKS = ['finisher', 'playmaker', 'wall', 'magician', 'keeper'] as const;
 export type MasteryTrack = (typeof MASTERY_TRACKS)[number];
@@ -353,10 +353,17 @@ export function recordMatchMeta(
   m: MasteryMatch,
   xp: number,
   now: Date = new Date(),
-): { badgeUps: MasteryTierUp[]; seasonUps: number[] } {
+  /** A real match's full time: a waiting PASS BOOST doubles its pass XP (a drill or a moment never uses one). */
+  match = false,
+): { badgeUps: MasteryTierUp[]; seasonUps: number[]; boosted: boolean } {
   const mastery = masteryOf(save);
   const badgeUps = advanceMastery(mastery, m);
   archiveCareerHonours(mastery, save.career);
   syncMasteryRewards(save);
-  return { badgeUps, seasonUps: seasonAdvance(seasonOf(save, now), xp, now) };
+  const s = seasonOf(save, now);
+  if (match) {
+    const { ups, boosted } = matchAdvance(s, xp, now);
+    return { badgeUps, seasonUps: ups, boosted };
+  }
+  return { badgeUps, seasonUps: seasonAdvance(s, xp, now), boosted: false };
 }

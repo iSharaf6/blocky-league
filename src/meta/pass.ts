@@ -1,16 +1,84 @@
 /** A permanent paid track for one of the twelve selectable Club Journeys. The existing `bl.pass` product and
  * gem price grant the selected identity's welcome ceremony now, with five more pieces, coins and gems on its
- * 30 tiers. All progress waits indefinitely. Legacy monthly receipt IDs and carry rewards remain intact. */
+ * 30 tiers. All progress waits indefinitely. Legacy monthly receipt IDs and carry rewards remain intact.
+ *
+ * From v1.2.0 the same product and gem price buy the 30-day PASS SEASON's pass instead (meta/season.ts cycle), once
+ * per season: its two PASS AWARDS, coins and gems. Journeys bought before keep their passes for good. */
 import type { SaveData } from '../core/save';
 import { GEM_PRICES, PASS_GEMS, SEASON_GEMS, addGems, gems, grantGemsOnce, spendGems, sumGems, type GemBuyResult } from './gems';
-import { SEASON_TIERS, journeyOf, passReward, rollSeason, seasonOf, seasonTier, unclaimedPassTiers } from './season';
-import { equipItem, grantItem, itemKey, owns, seasonPassItems, shopItem, shopOf, type ShopItem } from './shop';
+import {
+  SEASON_TIERS, activeTrack, cycleNumber, journeyOf, openCycle, passReward, rollSeason, seasonOf, seasonTier, unclaimedPassTiers,
+  type JourneyProgress, type SeasonState,
+} from './season';
+import { SHOP_CATS, equipItem, grantItem, itemKey, owns, seasonPassItems, shopItem, shopOf, type ShopCat, type ShopItem } from './shop';
 import { SEASON_THEMES, passItemId } from './season';
 
-/** Unlock the selected or captured Journey permanently (a purchase). False if it was already on. */
-export function activatePass(save: Pick<SaveData, 'season'> & Partial<Pick<SaveData, 'shop'>>, now: Date = new Date(), target?: string): boolean {
-  if (target && !/^(?:pass(?:0[1-9]|1[0-2])|journey-(?:0[1-9]|1[0-2])|\d{4}-(?:0[1-9]|1[0-2]))$/.test(target)) return false;
+type ReceiptSave = Partial<Pick<SaveData, 'gems'>>;
+
+/** A durable receipt in the gem ledger (which every build keeps): the pass season's clock, a season's paid pass. */
+function hasReceipt(save: ReceiptSave, key: string): boolean {
+  return !!save.gems && Array.isArray(save.gems.claimed) && save.gems.claimed.includes(key);
+}
+function writeReceipt(save: ReceiptSave, key: string): void {
+  if (save.gems) grantGemsOnce(save as Pick<SaveData, 'gems'>, key, 0, 'pass');
+}
+/** The clock a save recorded before (a build that dropped the season kept its gem ledger), earliest first. */
+function clockReceipt(save: ReceiptSave): number | undefined {
+  let best: number | undefined;
+  for (const k of save.gems?.claimed ?? []) {
+    const m = /^passclock:(\d{10,15})$/.exec(k);
+    const t = m ? Number(m[1]) : NaN;
+    if (Number.isFinite(t) && t > 0 && (best === undefined || t < best)) best = t;
+  }
+  return best;
+}
+
+/**
+ * The 30-day PASS SEASON, kept current: opened on the first load of v1.2.0 (its clock starts then and is written to
+ * the gem ledger, so even a save an older build rewrote finds it again), rolled once its 30 days are up, and a pass
+ * paid for this season switched back on from its receipt. Main calls it on load, at the hub and at full time
+ * (seasonAdvance rolls too). True when the save changed (persist it).
+ */
+export function tickPassSeason(save: Pick<SaveData, 'season'> & ReceiptSave, now: Date = new Date()): boolean {
+  const s = seasonOf(save, now);
+  let changed = s.cycle ? rollSeason(s, now) : openCycle(s, now, clockReceipt(save));
+  const c = s.cycle!;
+  if (save.gems && !hasReceipt(save, `passclock:${c.start}`) && clockReceipt(save) === undefined) { writeReceipt(save, `passclock:${c.start}`); changed = true; }
+  if (!c.pass && hasReceipt(save, `cyclepass:${c.n}`)) { c.pass = true; changed = true; }
+  return changed;
+}
+
+/** What a Club Pass bought now is for: the open 30-day season (opened or rolled first: the store's checkout). */
+export function passTarget(save: Pick<SaveData, 'season'> & ReceiptSave, now: Date = new Date()): string {
+  tickPassSeason(save, now);
+  return seasonOf(save, now).cycle!.id;
+}
+
+/**
+ * A paid 30-day pass: on the open season (the one it was bought for, or the one after it if that ended before the
+ * payment landed). A second one paid while this season's is on waits for the next season (passCredit): never lost.
+ */
+function activateCycle(save: Pick<SaveData, 'season'> & ReceiptSave, s: SeasonState, now: Date): boolean {
+  if (!s.cycle) tickPassSeason(save, now);
+  else rollSeason(s, now);
+  const c = s.cycle!;
+  if (c.pass) {
+    s.passCredit = (s.passCredit ?? 0) + 1;
+    return true;
+  }
+  c.pass = true;
+  writeReceipt(save, `cyclepass:${c.n}`);
+  return true;
+}
+
+/**
+ * Unlock a Club Pass (a purchase): the open 30-day pass season's (target `cycle-N`, or none on a save that has one),
+ * else the selected or captured Journey's permanently. False if that Journey's was already on.
+ */
+export function activatePass(save: Pick<SaveData, 'season'> & Partial<Pick<SaveData, 'shop' | 'gems'>>, now: Date = new Date(), target?: string): boolean {
+  if (target && !/^(?:pass(?:0[1-9]|1[0-2])|journey-(?:0[1-9]|1[0-2])|\d{4}-(?:0[1-9]|1[0-2])|cycle-\d{1,5})$/.test(target)) return false;
   const active = seasonOf(save, now);
+  if (target ? cycleNumber(target) !== null : !!active.cycle) return activateCycle(save, active, now);
   const s = target ? journeyOf(active, target.startsWith('pass') ? target : passItemId(target)) : active;
   if (!s) return false;
   if (s.pass) return false;
@@ -20,44 +88,52 @@ export function activatePass(save: Pick<SaveData, 'season'> & Partial<Pick<SaveD
   return true;
 }
 
-/** The selected Journey has its permanent Club Pass unlocked. */
+/** The Club Pass on sale is on: the open 30-day season's, or (a save without one) the selected Journey's. */
 export function passActive(save: Pick<SaveData, 'season'>, now: Date = new Date()): boolean {
   const s = seasonOf(save, now);
   rollSeason(s, now);
-  return s.pass;
+  return s.cycle ? s.cycle.pass : s.pass;
 }
 
 /**
- * The Club Pass for gems instead of money (GEM_PRICES.clubPass): the same permanent pass, for the selected Journey.
- * Gems are earned by playing, so a keen free player can earn the pass and its looks too.
+ * The Club Pass for gems instead of money (GEM_PRICES.clubPass): the open 30-day season's (or, on a save without
+ * one, the selected Journey's permanent pass). Gems are earned by playing, so a keen free player can earn it too.
  */
 export function buyPassWithGems(save: Pick<SaveData, 'season' | 'gems'> & Partial<Pick<SaveData, 'shop' | 'iap'>>, now: Date = new Date()): GemBuyResult | { ok: false; reason: 'pending'; short: number } {
   if (save.iap?.pendingPass) return { ok: false, reason: 'pending', short: 0 };
   if (passActive(save, now)) return { ok: false, reason: 'maxed', short: 0 };
   const price = GEM_PRICES.clubPass;
   if (!spendGems(save, price, 'clubPass')) return { ok: false, reason: 'no-gems', short: price - gems(save) };
-  activatePass(save, now);
+  activatePass(save, now, seasonOf(save, now).cycle?.id);
   return { ok: true, price, gems: gems(save) };
 }
 
 /**
  * The season's gems (economy v3): a few on free tiers 10, 20 and 30 (SEASON_GEMS), more on six pass tiers
  * (PASS_GEMS). Paid once per tier CLAIMED, whichever way it was claimed (one tier, CLAIM ALL), plus what a past
- * season's reached tiers never paid. Returns the gems paid now (0 nearly always): call it after any claim.
+ * season's reached tiers never paid (an ended 30-day season's: every tier it reached). Receipts are per track id
+ * (`cycle-N` is never reused), so nothing pays twice. Returns the gems paid now (0 nearly always): call it after
+ * any claim.
  */
 export function syncSeasonGems(save: Pick<SaveData, 'season' | 'gems'> & Partial<Pick<SaveData, 'shop'>>): number {
   const s = seasonOf(save);
   let paid = 0;
-  for (const track of [s, ...Object.values(s.journeys ?? {})]) {
-    for (const t of track.claimed) {
+  const pay = (id: string, free: Iterable<number>, pass: Iterable<number>) => {
+    for (const t of free) {
       const n = SEASON_GEMS[t];
-      if (n && grantGemsOnce(save, `season:${track.id}:f${t}`, n, 'season')) paid += n;
+      if (n && grantGemsOnce(save, `season:${id}:f${t}`, n, 'season')) paid += n;
     }
-    for (const t of track.passClaimed) {
+    for (const t of pass) {
       const n = PASS_GEMS[t];
-      if (n && grantGemsOnce(save, `season:${track.id}:p${t}`, n, 'pass')) paid += n;
+      if (n && grantGemsOnce(save, `season:${id}:p${t}`, n, 'pass')) paid += n;
     }
+  };
+  for (const track of [s, ...Object.values(s.journeys ?? {}), ...(s.cycle ? [s.cycle] : [])]) pay(track.id, track.claimed, track.passClaimed);
+  for (const e of s.ended ?? []) {
+    const reached = Array.from({ length: Math.min(SEASON_TIERS, e.tier) }, (_, i) => i + 1);
+    pay(e.id, reached, e.pass ? reached : []);
   }
+  delete s.ended;
   const carry = Math.max(0, Math.floor(s.carryGems ?? 0));
   if (carry > 0) {
     addGems(save, carry, 'season');
@@ -88,40 +164,64 @@ export function passTotals(id: string): { coins: number; gems: number; items: Sh
 /** The pass tiers worth calling out on the track (the looks and the big coin prizes). */
 export const PASS_HIGHLIGHTS = [1, 5, 10, 15, 20, 25, 30];
 
-/**
- * Claim pass tier t: its look is handed over now, its coins are returned for the caller to pay (as the free
- * track's claims are). Nothing when the pass is off, the tier isn't reached, or it was claimed.
- */
-export function claimPassTier(save: Pick<SaveData, 'season' | 'shop'>, t: number): { coins: number; items: string[] } {
-  const s = seasonOf(save);
-  if (!s.pass || !Number.isInteger(t) || t < 1 || t > seasonTier(s.xp) || s.passClaimed.includes(t)) return { coins: 0, items: [] };
-  s.passClaimed.push(t);
-  s.passClaimed.sort((a, b) => a - b);
-  const rw = passReward(t, s.id);
-  const items = rw.item && grantItem(save, rw.item.cat, rw.item.id) ? [itemKey(rw.item.cat, rw.item.id)] : [];
-  return { coins: rw.coins, items };
+/** Coins instead of a PASS AWARD the player already owns (one comes round again after 20 seasons). */
+export const AWARD_OWNED_COINS = 500;
+
+/** A pass look handed over; a PASS AWARD already owned pays AWARD_OWNED_COINS instead. */
+function handOver(save: Pick<SaveData, 'shop'>, cat: ShopCat, id: string): { coins: number; items: string[] } {
+  if (grantItem(save, cat, id)) return { coins: 0, items: [itemKey(cat, id)] };
+  return { coins: shopItem(cat, id)?.award ? AWARD_OWNED_COINS : 0, items: [] };
 }
 
-/** A past season's unclaimed pass looks, handed over now. */
-export function claimCarryItems(save: Pick<SaveData, 'season' | 'shop'>): string[] {
+function claimPassOf(save: Pick<SaveData, 'shop'>, track: JourneyProgress, t: number): { coins: number; items: string[] } {
+  if (!track.pass || !Number.isInteger(t) || t < 1 || t > seasonTier(track.xp) || track.passClaimed.includes(t)) return { coins: 0, items: [] };
+  track.passClaimed.push(t);
+  track.passClaimed.sort((a, b) => a - b);
+  const rw = passReward(t, track.id);
+  const got = rw.item ? handOver(save, rw.item.cat, rw.item.id) : { coins: 0, items: [] };
+  return { coins: rw.coins + got.coins, items: got.items };
+}
+
+/**
+ * Claim pass tier t of the selected track: its look is handed over now, its coins are returned for the caller to
+ * pay (as the free track's claims are). Nothing when the pass is off, the tier isn't reached, or it was claimed.
+ */
+export function claimPassTier(save: Pick<SaveData, 'season' | 'shop'>, t: number): { coins: number; items: string[] } {
+  return claimPassOf(save, activeTrack(seasonOf(save)), t);
+}
+
+/** A past season's unclaimed pass looks, handed over now (and coins for a PASS AWARD already owned). */
+function claimCarried(save: Pick<SaveData, 'season' | 'shop'>): { coins: number; items: string[] } {
   const s = seasonOf(save);
-  const out: string[] = [];
+  const out = { coins: 0, items: [] as string[] };
   for (const key of s.carryItems) {
     const [cat, id] = key.split(':');
-    if ((cat === 'goalfx' || cat === 'trail' || cat === 'kit' || cat === 'look' || cat === 'decor') && grantItem(save, cat, id)) out.push(key);
+    if (!(SHOP_CATS as readonly string[]).includes(cat) || !id) continue;
+    const got = handOver(save, cat as ShopCat, id);
+    out.coins += got.coins;
+    out.items.push(...got.items);
   }
   s.carryItems = [];
   return out;
 }
 
-/** Claim every reached pass tier and any carried looks at once. */
+/** A past season's unclaimed pass looks, handed over now. (Coins for an award already owned: claimAllPass.) */
+export function claimCarryItems(save: Pick<SaveData, 'season' | 'shop'>): string[] {
+  return claimCarried(save).items;
+}
+
+/** Claim every reached pass tier (the selected Journey's and the 30-day season's) and any carried looks at once. */
 export function claimAllPass(save: Pick<SaveData, 'season' | 'shop'>): { coins: number; items: string[] } {
-  const items = [...syncSignatureEntitlements(save), ...claimCarryItems(save)];
-  let coins = 0;
-  for (const t of unclaimedPassTiers(seasonOf(save))) {
-    const got = claimPassTier(save, t);
-    coins += got.coins;
-    items.push(...got.items);
+  const carried = claimCarried(save);
+  const items = [...syncSignatureEntitlements(save), ...carried.items];
+  let coins = carried.coins;
+  const s = seasonOf(save);
+  for (const track of s.cycle ? [s.cycle, s] : [s]) {
+    for (const t of unclaimedPassTiers(track)) {
+      const got = claimPassOf(save, track, t);
+      coins += got.coins;
+      items.push(...got.items);
+    }
   }
   return { coins, items };
 }

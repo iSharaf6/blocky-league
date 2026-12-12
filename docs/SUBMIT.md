@@ -17,10 +17,14 @@ Zip: `release/submission/crazygames/upload/blocky-league-crazygames-v1.2.0.zip`.
 > such a kit are changed to a sash in the same colours, and all three thumbnails are new. New: an Awards Night and Season
 > Review at the end of each Road to Glory season (Golden Boot, Top Assists, Golden Glove, Player of the Season, Young
 > Player), a signing unveil for new players, a LAST GASP moment for late winners, a limited Winter Cup inside Road to
-> Glory, a livelier crowd with home club tifos and a pre-match tifo display, and redesigned pitchside boards. Fixed:
-> keyboard control now returns to the game after ads (players could not kick off or pass after half time), menus work
-> with a controller, the squad screen shows on older iPhones, flicker at goals and kick-offs, and the game recovers from
-> a lost graphics context instead of freezing.
+> Glory, a livelier crowd with home club tifos and a pre-match tifo display where the fans raise a giant of their
+> captain, and redesigned pitchside boards. The Club Pass now runs in seasons: every player gets a new season every 30
+> days, each headlined by two of 40 new pass-only awards (kits, celebrations, goal explosions, balls, trails, player
+> looks and stadium decor), rewards already reached are always kept, and owners of the old Journeys keep them. An
+> optional ad can double the pass XP of the next match, up to three times a day. Fixed: keyboard control now returns to
+> the game after ads (players could not kick off or pass after half time), menus work with a controller, the squad
+> screen shows on older iPhones, flicker at goals, kick-offs and in the stands, fans' flags poking through banners,
+> memory that built up over many matches, and the game recovers from a lost graphics context instead of freezing.
 
 **Reply to Christophe (CrazyGames) by 18 December:**
 

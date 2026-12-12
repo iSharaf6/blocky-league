@@ -6,8 +6,8 @@ import { calendarToday, claimCalendar, advanceWeekly, claimSweep, claimDailyGems
 import { addGems, gems, GEM_PRICES, GEM_REWARDS, COIN_OFFERS } from '../src/meta/gems';
 import { syncAchievementGems } from '../src/meta/gemSources';
 import { recordMatchMeta, claimMastery } from '../src/meta/mastery';
-import { claimAllSeason, seasonOf, seasonTier, selectJourney, tierXp, SEASON_THEMES, defaultSeason } from '../src/meta/season';
-import { syncSeasonGems, passTotals } from '../src/meta/pass';
+import { claimAllSeason, seasonOf, seasonTier, selectJourney, tierXp, SEASON_THEMES, defaultSeason, AWARD_TIERS, CYCLE_DAYS, SEASON_TIERS, armBoost, matchAdvance } from '../src/meta/season';
+import { syncSeasonGems, passTotals, tickPassSeason, activatePass, PASS_TRACK_GEMS, FREE_TRACK_GEMS } from '../src/meta/pass';
 import { shopItems, rollPack, earnTokens, scoutTokens, FREE_AD_COINS, FREE_AD_DAILY_CAP } from '../src/meta/shop';
 import { quickSaleValue } from '../src/meta/market';
 import { STAFF, COMMERCIAL_HOME } from '../src/meta/staff';
@@ -217,6 +217,61 @@ export function modelProfile(profile: Profile, horizon = 90, seed = 6102026, opt
   }
   return { profile, seed, rows, coinSources, gemSources };
 }
+/**
+ * The 30-day PASS SEASON (v1.2.0, meta/season.ts cycle), played by a shared profile for `seasons` seasons on its own
+ * clock: the same match outcomes and XP as modelProfile, every reached tier claimed on both tracks (the pass is on from
+ * day one, as if bought), the season's gems paid as the game pays them, and, with `boosts`, every PASS BOOST of the day
+ * taken (BOOST_DAILY ads, each doubling one match's pass XP). What it measures: what one season pays, how soon tier 30
+ * and the first PASS AWARD come, and that a season's gems never pay for the next season's pass.
+ */
+export function modelPassSeasons(profile: Profile, seasons = 3, seed = 6102026, boosts = false) {
+  const rng = new Rng(seed);
+  const save = defaultSave();
+  const start = new Date(2026, 11, 1, 12);
+  save.season = defaultSeason(start);
+  tickPassSeason(save, start);
+  type Row = { n: number; tier: number; coins: number; gems: number; awards: number; tier30Day: number | null; awardDay: number | null; xp: number[] };
+  const out: Row[] = [];
+  const fresh = (n: number): Row => ({ n, tier: 0, coins: 0, gems: 0, awards: 0, tier30Day: null, awardDay: null, xp: [] });
+  let row = fresh(0);
+  for (let day = 0; day < seasons * CYCLE_DAYS; day++) {
+    const date = new Date(start.getTime() + day * 86_400_000);
+    const season = seasonOf(save, date);
+    tickPassSeason(save, date);
+    if (season.cycle!.n !== row.n) { out.push(row); row = fresh(season.cycle!.n); }
+    if (!season.cycle!.pass) activatePass(save, date, season.cycle!.id);
+    // (The season's XP at the end of each of its days: what any tier curve is read against.)
+    const close = () => { row.xp[day - season.cycle!.n * CYCLE_DAYS] = season.cycle!.xp; };
+    if (!profile.weekdays.includes(day % 7)) { close(); continue; }
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    for (let i = 0; i < profile.matches; i++) {
+      const outcome = rng.next();
+      const won = outcome < profile.winRate, drawn = !won && outcome < profile.winRate + profile.drawRate;
+      const goals = won ? (rng.chance(.2) ? 3 : 2) : drawn ? (rng.chance(.75) ? 1 : 0) : (rng.chance(.5) ? 1 : 0);
+      const conceded = won ? (rng.chance(.45) ? 0 : 1) : drawn ? goals : 2;
+      const summary: MatchSummary = {
+        won, drawn, goals, conceded, assists: Math.max(0, goals - (rng.chance(.5) ? 1 : 0)),
+        passes: 12 + rng.int(17), tacklesWon: 2 + rng.int(5), skills: rng.int(4), headers: 0, longGoals: 0, powerups: 0, motm: won && rng.chance(.7), blitz: false,
+        difficulty: profile.difficulty, skillGoals: goals > 0 && rng.chance(.2) ? 1 : 0,
+      };
+      if (boosts) armBoost(season, key);
+      matchAdvance(season, matchXp(summary) + 13, date);
+      const coins = claimAllSeason(season) + claimAllPass(save).coins;
+      const gemsBefore = gems(save);
+      syncSeasonGems(save);
+      row.coins += coins; row.gems += gems(save) - gemsBefore;
+      const c = season.cycle!;
+      row.tier = seasonTier(c.xp);
+      row.awards = AWARD_TIERS.filter(t => c.passClaimed.includes(t)).length;
+      if (row.tier >= SEASON_TIERS && row.tier30Day === null) row.tier30Day = day - c.n * CYCLE_DAYS + 1;
+      if (row.tier >= AWARD_TIERS[0] && row.awardDay === null) row.awardDay = day - c.n * CYCLE_DAYS + 1;
+    }
+    close();
+  }
+  out.push(row);
+  return { profile: profile.id, boosts, seasons: out };
+}
+
 /** The first day a profile's gross total reaches `cost` (every coin or gem saved for it), or null inside the horizon. */
 function dayOf(rows: ReadonlyArray<{ day: number; coins: number; gems: number }>, cur: 'coins' | 'gems', cost: number, share = 1): number | null {
   const start = cur === 'coins' ? 500 : 50;
@@ -977,6 +1032,14 @@ export function buildCareerModel(shared: ReturnType<typeof modelProfile>[], come
   const winterSeason = perMatch(regular) * winterMatchesPerSeason();
   const C = (id: string, area: string, check: string, bar: string, op: '<=' | '>=', limit: number, value: number, unit: string, note: string, before: number | null = BEFORE_V8.checks[id] ?? null): BalanceCheck =>
     ({ id, area, check, bar, op, limit, value, unit, before, pass: op === '<=' ? value <= limit : value >= limit, note });
+  // The 30-day PASS SEASON (v1.2.0): what one season pays a pass holder, how soon it is finished, what a boost does.
+  const pass = (id: string, boosts = false) => modelPassSeasons(PROFILES.find(p => p.id === id)!, 3, 6102026, boosts);
+  const passRegular = pass('regular'), passCasual = pass('casual'), passCasualBoost = pass('casual', true), passKeen = pass('keen');
+  const passGemsMax = Math.max(...[passRegular, passKeen].flatMap(r => r.seasons.map(x => x.gems)));
+  const passFinish = Math.max(...passRegular.seasons.map(x => x.tier30Day ?? CYCLE_DAYS + 1));
+  const passCasualTier = Math.min(...passCasual.seasons.map(x => x.tier));
+  const firstAward = (r: ReturnType<typeof modelPassSeasons>) => Math.max(...r.seasons.map(x => x.awardDay ?? CYCLE_DAYS + 1));
+  const passBoostRatio = firstAward(passCasual) / Math.max(1, firstAward(passCasualBoost));
   const checks: BalanceCheck[] = [
     C('ledger', 'The model', 'Every league matchday settles to the coin against the rules read beforehand', 'No coin unaccounted for', '<=', 0, [...runs, allAds, collector].reduce((n, r) => n + r.residual, 0), 'coins', 'Wages, the wage drain, the sponsor, the commercial manager and the season prize, itemised before the engine settles the matchday.'),
     C('wages-paid', 'Wages', 'Matchdays the staff went unpaid, careful manager, all three profiles, every division', 'Never', '<=', 0, policy.reduce((n, s) => n + s.unpaidMatchdays, 0), 'matchdays', `Lowest balance after spending in any season: ${Math.min(...policy.map(s => s.balanceMin))} coins (the wage reserve of a new club).`),
@@ -1015,6 +1078,10 @@ export function buildCareerModel(shared: ReturnType<typeof modelProfile>[], come
     C('free-card', 'Arbitrage', 'A free pack card sold after its six league starts, at every rating from 50 to 99: coins over what it sold for before', 'Nothing', '<=', 0, freeCardOver, 'coins', `A 95 sells for ${curves.find(c => c.ovr === 95)!.freeCardSale} at once, as before; the market asks ${curves.find(c => c.ovr === 95)!.price.toLocaleString('en-US')} for a 95 and would have paid ${curves.find(c => c.ovr === 95)!.marketWouldPay.toLocaleString('en-US')}. Until six league starts the credit is 75 to 250 by rarity, as before.`),
     C('card-budget', 'Wages', 'A collector who signs every better card: the wage drain against what his league matchdays bring, worst season', 'Under 5% (a card obeys the wage budget)', '<=', 0.05, collectorDrain, 'share', `Before, a card signed past the wage budget and the drain reached ${Math.round(BEFORE_V8.checks['card-budget'] * 100)}% of his league matchday income. Now the card waits until a player is let go, or is sold.`),
     C('relegated-exit', 'Wages', 'Relegated with a full squad of the division above: the most players a club must sell to be back under its wage budget, any division, a park pitch', `${SQUAD_MAX - SQUAD_MIN} at most (the squad never goes under ${SQUAD_MIN})`, '<=', SQUAD_MAX - SQUAD_MIN, Math.max(...divisions.map(d => d.relegatedSales)), 'players', `By division: ${divisions.filter(d => d.stadium === 0 && d.division > 1).map(d => `${d.league} ${d.relegatedSales}`).join(', ')}. Every sale is a quick sale that pays 45% of his value at once; nothing is charged for selling. A player bought for a fee gives back 45% of the fee.`),
+    C('pass-gems', 'Club Pass', 'Gems one 30-day pass season pays a pass holder on both tracks (claimed to the top), against the price of the next season\'s pass, regular and keen', 'Under a third (a season never pays for the next pass)', '<=', 1 / 3, passGemsMax / GEM_PRICES.clubPass, 'share', `${passGemsMax} gems a season against ${GEM_PRICES.clubPass}: the pass track's ${PASS_TRACK_GEMS} and the free track's ${FREE_TRACK_GEMS}. Its coins: ${passTotals('cycle-0').coins.toLocaleString('en-US')} on the pass track (a Journey's ${passTotals('2026-10').coins.toLocaleString('en-US')} and the coins of three tiers whose looks the season has no place for) and the free track's as a Journey's.`),
+    C('pass-finish', 'Club Pass', 'Days a regular player (3 matches a day) needs for tier 30 of a 30-day pass season, slowest of three seasons', 'Inside the season (30 days)', '<=', CYCLE_DAYS, passFinish, 'days', `Days to the first PASS AWARD (tier ${AWARD_TIERS[0]}): regular ${firstAward(passRegular)}, casual ${firstAward(passCasual)}, keen ${firstAward(passKeen)}. After tier 30 an old Journey takes the XP if the player picks one.`),
+    C('pass-casual', 'Club Pass', 'Tier a casual player (2 matches, 4 days a week, no ads) reaches in a 30-day season, lowest of three', `At least the first PASS AWARD (tier ${AWARD_TIERS[0]})`, '>=', AWARD_TIERS[0], passCasualTier, 'tier', `Seasons: ${passCasual.seasons.map(x => x.tier).join(', ')}; with every PASS BOOST: ${passCasualBoost.seasons.map(x => x.tier).join(', ')}.`),
+    C('pass-boost', 'Ads', 'A casual player who takes every PASS BOOST (3 rewarded ads a day) against one who takes none: days to the first PASS AWARD', 'Twice as fast at most', '<=', 2, passBoostRatio, 'ratio', `Day ${firstAward(passCasual)} without, day ${firstAward(passCasualBoost)} with. A boost doubles one match's pass XP, never coins or gems, and never the level.`),
     C('winter-cup', 'Events', 'A Winter Cup won in full (its prizes only, the match fees aside) against what a regular player earns over a season of league matchdays and the four Winter Cup ties', 'Under a tenth', '<=', 0.1, WINTER_PRIZE_TOTAL / Math.max(1, winterSeason), 'share', `Rounds pay ${WINTER_ROUND_COINS.join(', ')} (${WINTER_PRIZE_TOTAL} a cup, one cup a season) as a fixed prize: no streak, boost or ad doubles it. A regular player earns about ${Math.round(perMatch(regular)).toLocaleString('en-US')} coins a match, ${Math.round(winterSeason).toLocaleString('en-US')} over the ${winterMatchesPerSeason()} matches of such a season. Each tie also pays the usual match fee, as any match does. The ball and the kit are earned only, never sold.`),
   ];
   const slim = (r: CareerRun) => ({ profile: r.profile, seed: r.seed, horizon: r.horizon, seasons: r.seasons, promotions: r.promotions, builds: r.builds, goalDays: r.goalDays, ads: r.ads, cards: r.cards,
@@ -1023,6 +1090,7 @@ export function buildCareerModel(shared: ReturnType<typeof modelProfile>[], come
   return {
     horizon: CAREER_HORIZON, seed: CAREER_SEED, assumptions: CAREER, costs: { ground: groundCost, staff: staffCost, catalogue, fullStaffWages: fullStaff },
     runs: [...runs, allAds, collector, cardsOnly, allIn].map(slim), matchLedger: regular.matchRows, stages, sharedPassive, sponsor, arbitrage, divisions, xp, checks,
+    passSeasons: [passRegular, passCasual, passCasualBoost, passKeen],
     // Economy v8: the curves by rating, what a pack draws by division, the climb by profile, what coins buy, who goes up.
     v8: { curves: curveTable(), cards: cardTable(), pace, coinsBuy, odds, goalLeft: { regular: left, cardsOnly: leftFrugal, allIn: leftLavish }, market, before: BEFORE_V8,
       // (What the coins-ahead check reads: every season from the County League to League One, pooled over the three seeds.)

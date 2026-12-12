@@ -18,7 +18,7 @@
  * - Every item is bought with coins earned by playing (meta/shop.ts): no gems and no money needed.
  * Pure rules, no DOM.
  */
-import { DECOR_IDS, DECOR_SLOT_OF, PASS_NET_IDS, PASS_ENTRY_IDS, type DecorId, type DecorSlot, type SaveData } from '../core/save';
+import { AWARD_DECOR_IDS, DECOR_IDS, DECOR_SLOT_OF, PASS_NET_IDS, PASS_ENTRY_IDS, type AwardDecorId, type DecorId, type DecorSlot, type SaveData } from '../core/save';
 import { builtLevel, type GroundState, type PartId } from './ground';
 import { equippedSlots } from './shop';
 
@@ -52,6 +52,8 @@ export const DECOR_BONUS: { readonly [k in DecorId]: AtmoBonus } = {
   mascotbear: { show: 20, chants: 1 }, mascotrobot: { show: 35, chants: 1 }, mascotdragon: { show: 60, chants: 2 },
   // Premium signatures are a visual identity. The ordinary coin pieces already reach every atmosphere cap.
   ...(Object.fromEntries([...PASS_NET_IDS, ...PASS_ENTRY_IDS].map((id) => [id, {}])) as { [id in (typeof PASS_NET_IDS)[number] | (typeof PASS_ENTRY_IDS)[number]]: AtmoBonus }),
+  // Club Pass awards (meta/passAwards.ts) are looks too: no atmosphere a coin piece couldn't already give.
+  ...(Object.fromEntries(AWARD_DECOR_IDS.map((id) => [id, {}])) as { [id in AwardDecorId]: AtmoBonus }),
 };
 
 /** What the built parts of the ground add (on top of what each part does itself: meta/ground.ts). */

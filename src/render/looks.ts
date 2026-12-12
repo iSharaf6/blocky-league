@@ -121,13 +121,41 @@ export function paintHair(id: string, S: HeadSet, hair: number): boolean {
       }
       return true;
     }
+    case 'pompadour': {
+      // Club Pass award: a huge glossy quiff, a smooth roll swept up off the forehead and back over the crown, a shine
+      // along the top of the roll and a curl dropping at the front (his own colour, kept clear of the eyes).
+      const lite = lighten(hair, 0.42);
+      const mid = lighten(hair, 0.16);
+      cap(hair); back(3, hair); sides(6, 4, hair);
+      const cx = F - 0.6, cy = H + 1.7;
+      for (let x = 0; x <= F + 2; x++) {
+        for (let y = H; y <= H + 4; y++) {
+          for (let z = 1; z <= F - 1; z++) {
+            // The ends of the roll are rounded off.
+            const end = z === 1 || z === F - 1 ? 0.72 : 1;
+            const ex = (x - cx) / (2.9 * end), ey = (y - cy) / (2.3 * end);
+            const roll = ex * ex + ey * ey <= 1;
+            // Swept back from the roll over the crown, lower towards the back of the head.
+            const sweep = x >= 1 && x < cx && y <= H + 1 + (x - 1) * 0.55;
+            if (!roll && !sweep) continue;
+            const top = roll && ex > -0.2 && ey > 0.45;
+            S(x, y, z, top ? lite : roll && ey > 0 ? mid : hair);
+          }
+        }
+      }
+      // The curl: off the front of the roll, hanging down to the brow.
+      S(F + 2, H, M, hair);
+      S(F + 2, H - 1, M, hair);
+      S(F + 1, H - 1, M - 1, mid);
+      return true;
+    }
     default:
       return false;
   }
 }
 
 /** Every look id painted as hair. */
-export const HAIR_LOOKS: readonly string[] = ['bun', 'tips', 'mohawk', 'afro', 'spikes', 'flamehair', 'pass09'];
+export const HAIR_LOOKS: readonly string[] = ['bun', 'tips', 'mohawk', 'afro', 'spikes', 'flamehair', 'pass09', 'pompadour'];
 
 // ------------------------------------------------------------------ headgear and shades (meshes in head space)
 
@@ -235,6 +263,29 @@ export function headgearGeometry(id: string, vu: number): THREE.BufferGeometry |
       for (let x = 3; x <= 5; x++) for (let z = 6; z <= 8; z++) v.push({ x, y: 13, z, c: 0xffffff, f: 0 });
       break;
     }
+    case 'propeller': {
+      // Club Pass award: a beanie in four bright panels with a peak at the front, and a two blade propeller on a
+      // little stalk on top. It sits over any hair the game draws (his own reaches row H + 1, inside the band at
+      // r 1), and the mesh is built a touch over size (below) so no face of it lies in a face of the hair under it.
+      const panel = (x: number, z: number): number => [0xffd23a, 0x2bb5a8, 0xff5ca8, 0xff8a2b][(x < M ? 0 : 1) + (z < M ? 0 : 2)];
+      ring(v, H + 1, 1, (x, z) => panel(x, z));
+      for (let x = -1; x <= F + 1; x++) for (let z = -1; z <= F + 1; z++) v.push({ x, y: H + 2, z, c: panel(x, z), f: 0 });
+      for (let x = 0; x <= F; x++) for (let z = 0; z <= F; z++) v.push({ x, y: H + 3, z, c: panel(x, z), f: 0 });
+      // The peak, sticking out over the face.
+      for (let x = F + 2; x <= F + 3; x++) for (let z = 1; z < F; z++) v.push({ x, y: H + 1, z, c: 0x2bb5a8, f: 0 });
+      // Hub and blades on top (each blade two cells wide and five long, twisted a cell at the tip so it reads as a
+      // propeller, not a bar).
+      v.push({ x: M, y: H + 4, z: M, c: 0xffc23a, f: FX.metal });
+      for (let k = 1; k <= 5; k++) {
+        for (const w of [0, 1]) {
+          v.push({ x: M + k, y: H + 4, z: M - w + (k > 3 ? 1 : 0), c: k === 5 ? 0xfff0b0 : 0xffd23a, f: 0 });
+          v.push({ x: M - k, y: H + 4, z: M + w - (k > 3 ? 1 : 0), c: k === 5 ? 0xffd2ee : 0xff5ca8, f: 0 });
+        }
+      }
+      const geo = headMesh(v, vu * 1.03);
+      geoCache.set(key, geo);
+      return geo;
+    }
     default:
       geoCache.set(key, null);
       return null;
@@ -262,6 +313,8 @@ export function shadesGeometry(id: string, vu: number): THREE.BufferGeometry | n
     shadegold: { frame: [0xffc23a, FX.metal], lens: (z, y) => [y === 5 && (z === 1 || z === 5) ? 0xfff0b0 : 0xffd23a, FX.metal] },
     pass04: { frame: 0xfbfbf4, lens: (z) => [0xec4a3e, 0xff8a2a, 0xffd23a, 0xffd23a, 0x3cc15a, 0x2f7be8, 0x8a5cf6][z - 1] ?? 0x2f7be8 },
     pass06: { frame: 0xfbfbf4, lens: (z, y) => [y === 5 && (z === 1 || z === 5) ? 0xffd2a8 : 0xff8a2b, FX.metal] },
+    // Club Pass award: one wraparound visor (see below), a lit scan line across violet glass.
+    cybervisor: { frame: [0xc8d0dc, FX.metal], lens: (_z, y) => (y === 5 ? [0x3cf7ff, FX.lit] : [0x6a2ec8, FX.iri]) },
   };
   const L = looks[id];
   if (!L) {
@@ -278,6 +331,18 @@ export function shadesGeometry(id: string, vu: number): THREE.BufferGeometry | n
         const c = L.lens(z, y);
         if (c !== null) v.push({ x, y, z, c: C(c), f: X(c) });
       }
+    }
+  }
+  if (id === 'cybervisor') {
+    // One piece of glass right across (between the eyes and out to the edges), wrapping back round both sides.
+    for (const z of [0, M, F]) for (const y of [4, 5]) {
+      const c = L.lens(z, y)!;
+      v.push({ x, y, z, c: C(c), f: X(c) });
+    }
+    for (let ax = 5; ax <= F; ax++) for (const y of [4, 5]) {
+      const c = L.lens(0, y)!;
+      v.push({ x: ax, y, z: -1, c: C(c), f: X(c) });
+      v.push({ x: ax, y, z: H, c: C(c), f: X(c) });
     }
   }
   // The arms back over the ears.
@@ -300,6 +365,8 @@ export function bootCell(id: string | undefined, x: number, z: number): Cell | n
     case 'bootlight': return x === 2 ? [0xff3cf0, FX.lit] : z === 1 ? [0x3cf7ff, FX.lit] : [0xeaf8ff, FX.glow];
     case 'pass02': return x === 2 ? [0xffd23a, FX.metal] : 0x7a5236;
     case 'pass10': return x === 2 ? [0x3cf7ff, FX.glow] : [0x8a55d8, FX.glow];
+    // Club Pass award: chrome with a lit stripe, and a jet nozzle at the heel that flickers like a flame.
+    case 'jetboots': return x === 0 ? [z === 1 ? 0xffd23a : 0xff8a1a, FX.flicker] : x === 2 ? [0xe6ecf2, FX.metal] : z === 1 ? [0x3cf7ff, FX.glow] : [0xb8c0cc, FX.metal];
     default: return null;
   }
 }
@@ -312,6 +379,8 @@ export function gloveCell(id: string | undefined, x: number, y: number, z: numbe
     case 'glovegold': return [y === 1 ? 0xe8a82a : 0xffd23a, FX.metal];
     case 'pass08': return y === 1 ? 0xfbfbf4 : 0x1fb3a6;
     case 'pass11': return [y === 0 ? 0xffd23a : 0xff9a1f, FX.lit];
+    // Club Pass award: shaggy brown fur, a pink paw pad on the palm and cream claws at the fingertips.
+    case 'bearpaws': return y === 0 ? (x === 2 ? 0xfff4d6 : x === 1 ? 0xff9ac4 : 0x7a4a26) : (x + z) % 2 ? 0x7a4a26 : 0x9a6a3e;
     default: return null;
   }
 }
@@ -334,7 +403,13 @@ export function wristCell(id: string | undefined, x: number, z: number): Cell | 
 
 /** Which slot a look id fills, as far as building goes (hair is painted, headgear and shades are meshes). */
 export function isHeadgear(id: string | undefined): boolean {
-  return !!id && ['headband', 'sweatband', 'halo', 'icecrown', 'crown', 'pass01', 'pass03', 'pass07', 'pass12'].includes(id);
+  return !!id && ['headband', 'sweatband', 'halo', 'icecrown', 'crown', 'pass01', 'pass03', 'pass07', 'pass12', 'propeller'].includes(id);
+}
+
+/** 0xRRGGBB moved `k` (0..1) of the way to white: a shine that shows even on black hair. */
+function lighten(c: number, k: number): number {
+  const ch = (v: number) => Math.round(v + (255 - v) * k);
+  return (ch((c >> 16) & 255) << 16) | (ch((c >> 8) & 255) << 8) | ch(c & 255);
 }
 
 function shade(c: number, k: number): number {

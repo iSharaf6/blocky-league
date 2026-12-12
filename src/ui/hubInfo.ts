@@ -15,7 +15,7 @@ import { nextGoal, type NextGoal, type UnlockHint } from '../meta/goal';
 import { marketUnread, windowInfo } from '../meta/market';
 import { badgePending, nextBadgeGoal } from '../meta/mastery';
 import { passActive } from '../meta/pass';
-import { SEASON_TIERS, seasonDaysLeft, seasonOf, seasonProgress, seasonTheme } from '../meta/season';
+import { SEASON_TIERS, activeTrack, cycleLabel, passDaysLeft, seasonDaysLeft, seasonOf, seasonProgress, seasonTheme } from '../meta/season';
 import { overall, type Kit, type PlayerDef } from '../sim/types';
 
 /** A club as the hub draws it: crest (name, short, kit) and rating. */
@@ -74,14 +74,18 @@ export interface SeasonCard {
   frac: number;
   /** Badge tiers, season tiers and pass tiers waiting to be claimed. */
   pending: number;
-  /** The selected Journey has its permanent Club Pass. */
+  /** The Club Pass on sale is on: the 30-day pass season's (a save from before it: the selected Journey's). */
   pass: boolean;
   /** Offer the Club Pass on the tile (a build that sells it, and it isn't on). */
   offer: boolean;
-  /** The selected Journey and its colour. `days` is a legacy zero sentinel; never show a countdown. */
+  /**
+   * The selected track and its colour. On the 30-day pass season, `season` is its label ("SEASON 7") and `days` the
+   * days it has left (1..30); on a permanent Journey `season` is absent and `days` 0 (no countdown).
+   */
   name: string;
   color: string;
   days: number;
+  season?: string;
   /** The nearest badge tier ("2 MORE GOALS FOR FINISHER II"), when nothing is waiting. */
   goal?: string;
 }
@@ -195,14 +199,17 @@ export function transfersTiming(career: CareerState | null): { window: string; u
 }
 
 /**
- * The JOURNEYS tile: progress through the selected permanent 30-tier track and claimable rewards.
+ * The CLUB PASS tile: progress through the selected 30-tier track (the 30-day pass season, with its days left, or a
+ * permanent Journey) and claimable rewards.
  * Reading never changes its identity or resets progress.
  */
 export function seasonCard(save: Pick<SaveData, 'season' | 'mastery'>, sells: boolean, now: Date = new Date()): SeasonCard {
   const pass = passActive(save, now);
   const s = seasonOf(save, now);
-  const p = seasonProgress(s);
-  const theme = seasonTheme(s.id);
+  const track = activeTrack(s);
+  const p = seasonProgress(track);
+  const theme = seasonTheme(track.id);
+  const onCycle = track === s.cycle;
   const pending = badgePending(save);
   let goal: string | undefined;
   try {
@@ -212,6 +219,7 @@ export function seasonCard(save: Pick<SaveData, 'season' | 'mastery'>, sells: bo
   }
   return {
     tier: p.tier, tiers: SEASON_TIERS, frac: p.need ? Math.max(0, Math.min(1, p.into / p.need)) : 1,
-    pending, pass, offer: sells && !pass, name: theme.name, color: theme.color, days: seasonDaysLeft(now), goal,
+    pending, pass, offer: sells && !pass, name: theme.name, color: theme.color, days: onCycle ? passDaysLeft(s, now) : seasonDaysLeft(now), goal,
+    ...(onCycle ? { season: cycleLabel(track.id) } : {}),
   };
 }

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { CREST_H, CREST_W, FONT_3X5, ROLE, crestFor, crestPixels, crestRoles, type CrestDesign } from '../core/crest';
-import { stripeSafeSecond } from '../core/noStripeClash';
+import { isBlueRedPair, stripeSafeSecond } from '../core/noStripeClash';
 import type { DecorStyle } from '../meta/style';
-import { CENTER_R, HALF_L, HALF_W } from '../sim/constants';
+import { CENTER_R, GOAL_DEPTH, GOAL_H, GOAL_W, HALF_L, HALF_W } from '../sim/constants';
 import { charMaterialFor, tickKitFx } from './characters';
+import { zoneCover } from './crowdFans';
 import { Show, type FxKit } from './fx/kit';
 import { BEAR_DRUM, DRAGON_BREATH, GOAL_SHOWS, KICKOFF_SHOWS, ROBOT_SPARK, WIN_SHOWS, type StadiumShowDef } from './fx/stadiumFx';
 import { FX, type Cell } from './kitDesigns';
-import { GRASS_A, GRASS_B, cssHex, shade } from './palette';
+import { GRASS_A, GRASS_B, cssHex, mix, shade } from './palette';
 import { BoxBuilder, VoxelGrid, meshVoxels, voxelMaterial } from './voxel';
 import { signatureMonth, signatureNetColour } from './signatureStyle';
 
@@ -68,12 +69,25 @@ export interface DecorAnchors {
   crowd: readonly THREE.InstancedMesh[];
   /** Far-stand fan banners hung (x of each): the giant tifo keeps clear of them. */
   bannerX: readonly number[];
+  /**
+   * The crowd's cloth zones (its own uniforms, render/crowdFans.ts tifoCover): the pre-match tifo's ground area (x0,
+   * x1, z0, z1) and how far it is up (0..1), read here; and this style's own cloth over the fans (the giant tifo, the
+   * surfing flag), written here: the fans under it keep still and lower what they hold.
+   */
+  tifoZone?: {
+    readonly uTifoBox: { readonly value: THREE.Vector4 }; readonly uTifoOn: { readonly value: number };
+    readonly uCoverBox: { readonly value: THREE.Vector4 }; readonly uCoverOn: { value: number };
+  };
   /** The big screen's face (its centre, width and height; it looks down the pitch towards -x), if the ground has one. */
   screen?: { x: number; y: number; z: number; w: number; h: number } | null;
 }
 
 const WHITE = 0xfbfbf4;
 const INK = 0x26262e;
+/** The flag wave's bearers: the hand holding the pole, beside the fan (m, his frame), and the cloth's foot. */
+const WAVE_HAND_X = 0.57;
+const WAVE_HAND_Y = 1.15;
+const WAVE_CLOTH_Y = 2.35;
 const GOLD = 0xffc23a;
 const RAINBOW = [0xec4a3e, 0xff8a2a, 0xffd23a, 0x3cc15a, 0x2f7be8, 0x8a5cf6] as const;
 
@@ -192,7 +206,12 @@ export function mowColor(id: string, x: number, z: number, k = 1): number {
   let n = 0;
   if (id === 'mowchecks') n = Math.floor(x / tx + 7) + Math.floor(z / tz + 4.5);
   else if (id === 'mowdiag') n = Math.floor((x + z) / (6.5 * k)) + Math.floor((x - z) / (6.5 * k));
-  else n = Math.floor(Math.hypot(x, z) / (4.6 * k));
+  else if (id === 'mowwaves') {
+    // MOWN WAVES: bands down the pitch whose edges roll along it, a long swell with a shorter chop on it, so every
+    // crest leans one way like a wave about to break.
+    const ph = (x / (19 * k)) * Math.PI * 2;
+    n = Math.floor((z + (2.3 * Math.sin(ph) + 0.8 * Math.sin(2 * ph + 0.9)) * k) / (5 * k));
+  } else n = Math.floor(Math.hypot(x, z) / (4.6 * k));
   return ((n % 2) + 2) % 2 ? GRASS_A : GRASS_B;
 }
 
@@ -203,6 +222,12 @@ export function netColor(id: string, shirt: number, shirt2: number, x: number, y
   if (id === 'netclub') return Math.floor((z + w) / (w / 8)) % 2 ? shirt : stripeSafeSecond(shirt, shirt2);
   if (id === 'netrainbow') return RAINBOW[Math.max(0, Math.min(5, Math.floor(((z + w / 2) / w) * 6)))];
   if (id === 'netglow') return y > w * 0.18 ? 0xff3cf0 : 0x3cf7ff;
+  if (id === 'netweb') {
+    // Pearl: white with a sheen of lilac, ice and blush that turns round the web's hub (the back's middle).
+    const hy = y - w * 0.17;
+    const t = 0.5 + 0.5 * Math.sin(Math.atan2(hy, z) * 2 + Math.hypot(z, hy) * 0.8);
+    return mix(t < 0.5 ? mix(0xdcc8ff, 0xffd6e8, t * 2) : mix(0xffd6e8, 0xc4ecff, t * 2 - 1), WHITE, 0.12);
+  }
   return WHITE;
 }
 
@@ -210,6 +235,7 @@ export function netColor(id: string, shirt: number, shirt2: number, x: number, y
 export function cornerFlagGeometry(id: string, shirt: number, shirt2In: number): THREE.BufferGeometry {
   // (The club band, never blue on red: core/noStripeClash.ts.)
   const shirt2 = stripeSafeSecond(shirt, shirt2In);
+  if (id === 'flagpinwheel') return pinwheelGeometry(shirt, shirt2);
   const g = new VoxelGrid(12, 8, 1);
   for (let x = 0; x < 12; x++) for (let y = 0; y < 8; y++) {
     if (id === 'flagfire') {
@@ -222,6 +248,33 @@ export function cornerFlagGeometry(id: string, shirt: number, shirt2In: number):
     else g.set(x, y, 0, y >= 3 && y <= 4 ? shirt2 : shirt);
   }
   return meshVoxels(g, { scale: 0.1, pivot: [0, 0, 0.5] });
+}
+
+/**
+ * PINWHEEL FLAGS: a chunky four-blade paper pinwheel in the club's two colours, 15 cells of 0.09 m across, its pivot at
+ * the hub's back face so it spins about z (it faces +z, the broadcast lens). Each blade is the classic triangle between
+ * an axis and the diagonal, its folded edge curled forward a shade lighter; a gold hub and a white pin hold it on.
+ */
+export const PINWHEEL_SPAN = 15 * 0.09;
+function pinwheelGeometry(shirt: number, second: number): THREE.BufferGeometry {
+  const N = 15, C = 7;
+  const g = new VoxelGrid(N, N, 3);
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+    const dx = x - C, dy = y - C;
+    for (let q = 0; q < 4; q++) {
+      // (The cell turned back q quarter turns: blade 0 lies between the +y axis and the diagonal.)
+      const a = q === 0 ? dx : q === 1 ? dy : q === 2 ? -dx : -dy;
+      const b = q === 0 ? dy : q === 1 ? -dx : q === 2 ? -dy : dx;
+      if (b < 1 || a < 0 || a > b) continue;
+      const c = q % 2 ? second : shirt;
+      g.set(x, y, 0, c);
+      // The fold along the diagonal stands proud and catches the light.
+      if (b - a <= 1 && b >= 3) g.set(x, y, 1, mix(c, WHITE, 0.35));
+    }
+  }
+  for (let x = C - 1; x <= C + 1; x++) for (let y = C - 1; y <= C + 1; y++) for (let z = 0; z < 2; z++) g.set(x, y, z, GOLD);
+  g.set(C, C, 2, WHITE);
+  return meshVoxels(g, { scale: 0.09, pivot: [C + 0.5, C + 0.5, 0] });
 }
 
 /** The crest drawn on a canvas, `cell` px a cell, its top-left at (x, y). */
@@ -341,6 +394,439 @@ export function netAlpha(hex: boolean, diamond = false): THREE.CanvasTexture {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
   return t;
+}
+
+// ------------------------------------------------------------------ pass award decor (shared with the shop's stage)
+
+/**
+ * WEB NETS: the whole net is one spider web, laid out as the net unfolded flat (a side either side of the back, the
+ * roof over it) and centred on the back's middle, so its spokes and rings run on round the sides and over the roof.
+ * Sizes are the goal's (width, height, depth, m): the shop's little goal gets the same web in its own proportions.
+ * Read through the net's second uv set (webNetUV); its colour is netColor's pearl.
+ */
+export function netWebAlpha(W: number, H: number, D: number): THREE.CanvasTexture {
+  const UW = W + 2 * D, UH = H + D;
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = Math.round((1024 * UH) / UW);
+  const g = c.getContext('2d')!;
+  const s = c.width / UW;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = '#fff';
+  g.fillStyle = '#fff';
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  // The hub, a little over the back's middle (the canvas runs top down; uv v runs up).
+  const cx = (W / 2 + D) * s, cy = c.height - H * 0.54 * s;
+  const reach = Math.hypot(W / 2 + D, UH) * s + 6;
+  const SPOKES = 18;
+  const ang: number[] = [];
+  for (let i = 0; i < SPOKES; i++) ang.push(((i + 0.3 * Math.sin(i * 2.3)) / SPOKES) * Math.PI * 2);
+  g.lineWidth = 3.4;
+  for (const a of ang) {
+    g.beginPath();
+    g.moveTo(cx, cy);
+    g.lineTo(cx + Math.cos(a) * reach, cy + Math.sin(a) * reach);
+    g.stroke();
+  }
+  // The capture rings: threads strung straight from spoke to spoke, each sagging a little towards the hub, a dew bead
+  // here and there where a ring crosses a spoke.
+  const gap = W * 0.042 * s;
+  const beads: number[] = [];
+  g.lineWidth = 2.6;
+  let r = gap * 1.2;
+  for (let j = 0; r < reach; j++) {
+    g.beginPath();
+    for (let i = 0; i <= SPOKES; i++) {
+      const a = ang[i % SPOKES] + (i === SPOKES ? Math.PI * 2 : 0);
+      const rr = r * (1 + 0.04 * Math.sin(i * 1.7 + j));
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+      if (i === 0) g.moveTo(x, y);
+      else {
+        const a0 = ang[i - 1];
+        const r0 = r * (1 + 0.04 * Math.sin((i - 1) * 1.7 + j));
+        const mx = (cx + Math.cos(a0) * r0 + x) / 2, my = (cy + Math.sin(a0) * r0 + y) / 2;
+        g.quadraticCurveTo(cx + (mx - cx) * 0.82, cy + (my - cy) * 0.82, x, y);
+      }
+      if (i < SPOKES && (i * 7 + j * 5) % 13 === 0) beads.push(x, y);
+    }
+    g.stroke();
+    r += gap * (1 + j * 0.025);
+  }
+  // The hub: a tight little mat of silk.
+  g.beginPath();
+  g.arc(cx, cy, gap * 0.55, 0, Math.PI * 2);
+  g.fill();
+  for (let i = 0; i < beads.length; i += 2) {
+    g.beginPath();
+    g.arc(beads[i], beads[i + 1], 5, 0, Math.PI * 2);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.channel = 1;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** The net's second uv set (uv1), laid out for netWebAlpha: the back in the middle, the sides either side, the roof over it. */
+export function webNetUV(geo: THREE.BufferGeometry, gx: number, W: number, H: number, D: number): void {
+  const pos = geo.getAttribute('position');
+  const nor = geo.getAttribute('normal');
+  const UW = W + 2 * D, UH = H + D;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    // (How far in from the mouth: the roof and sides fold out from the back's edges.)
+    const into = Math.min(D, Math.abs(pos.getX(i) - gx));
+    let X = pos.getZ(i), Y = pos.getY(i);
+    if (nor.getY(i) > 0.5) Y = H + (D - into);
+    else if (Math.abs(nor.getZ(i)) > 0.5) X = Math.sign(nor.getZ(i)) * (W / 2 + (D - into));
+    uv[i * 2] = (X + UW / 2) / UW;
+    uv[i * 2 + 1] = Math.max(0, Math.min(UH, Y)) / UH;
+  }
+  geo.setAttribute('uv1', new THREE.BufferAttribute(uv, 2));
+}
+
+/** The real goal's web (the stadium's nets). */
+export function stadiumWebAlpha(): THREE.CanvasTexture {
+  return netWebAlpha(GOAL_W, GOAL_H, GOAL_DEPTH);
+}
+
+let glowTexture: THREE.CanvasTexture | null = null;
+/** A soft round glow (made once, shared by every string of fairy lights). */
+function softGlow(): THREE.CanvasTexture {
+  if (!glowTexture) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.3, 'rgba(255,255,255,0.5)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    glowTexture = new THREE.CanvasTexture(c);
+  }
+  return glowTexture;
+}
+
+/** A string of fairy lights from (x0, y0, z0) to (x1, y1, z1), hanging `sag` m at its middle. */
+export interface FairySpan { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; sag: number }
+
+/** Warm party colours: amber, coral, mint, sky, pink, warm white, lilac. */
+const FAIRY = [0xffc23a, 0xff6f5e, 0x7cf09a, 0x6cc8ff, 0xff9ad8, 0xfff0c0, 0xbfa0ff] as const;
+
+/**
+ * FAIRY LIGHTS: strings of warm multicolour bulbs hung in swags between fixing points, each bulb twinkling on its own
+ * beat (a goal sets them chasing). Chunky voxel bulbs that are always lit (they read by day), a soft glow round each
+ * that comes up at night, and the wire: three draw calls for every string, nothing allocated per frame.
+ */
+export class FairyLights {
+  readonly group = new THREE.Group();
+  private readonly bulbs: THREE.InstancedMesh;
+  private readonly glow: THREE.Points;
+  private readonly glowMat: THREE.PointsMaterial;
+  private readonly wire: THREE.LineSegments;
+  private readonly cols: Float32Array;
+  private readonly beat: Float32Array;
+  private readonly n: number;
+  private readonly size: number;
+
+  constructor(spans: readonly FairySpan[], bulb: number, spacing: number) {
+    const at: number[] = [];
+    const wire: number[] = [];
+    for (const sp of spans) {
+      const len = Math.hypot(sp.x1 - sp.x0, sp.y1 - sp.y0, sp.z1 - sp.z0);
+      const n = Math.max(2, Math.round(len / spacing));
+      let px = sp.x0, py = sp.y0, pz = sp.z0;
+      for (let i = 1; i <= n; i++) {
+        const t = i / n;
+        const x = sp.x0 + (sp.x1 - sp.x0) * t, z = sp.z0 + (sp.z1 - sp.z0) * t;
+        const y = sp.y0 + (sp.y1 - sp.y0) * t - sp.sag * 4 * t * (1 - t);
+        wire.push(px, py, pz, x, y, z);
+        if (i < n) at.push(x, y, z);
+        px = x; py = y; pz = z;
+      }
+    }
+    this.n = at.length / 3;
+    this.size = bulb;
+    // A bulb hangs from the wire: a dark cap and a fat glass bulb under it (white: each bulb's colour tints it).
+    const geo = new BoxBuilder()
+      .box(0, -bulb * 0.11, 0, bulb * 0.46, bulb * 0.22, bulb * 0.46, 0x3c4a38)
+      .box(0, -bulb * 0.72, 0, bulb * 0.8, bulb, bulb * 0.8, 0xffffff)
+      .build();
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+    this.bulbs = new THREE.InstancedMesh(geo, mat, Math.max(1, this.n));
+    this.bulbs.count = this.n;
+    this.bulbs.frustumCulled = false;
+    this.cols = new Float32Array(this.n * 3);
+    this.beat = new Float32Array(this.n * 2);
+    const m4 = new THREE.Matrix4();
+    const c = new THREE.Color();
+    const glowAt = new Float32Array(this.n * 3);
+    for (let i = 0; i < this.n; i++) {
+      m4.makeTranslation(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]);
+      this.bulbs.setMatrixAt(i, m4);
+      // (Never two of a colour side by side.)
+      c.setHex(FAIRY[(i * 3 + Math.floor(i / 7)) % FAIRY.length]);
+      this.cols[i * 3] = c.r; this.cols[i * 3 + 1] = c.g; this.cols[i * 3 + 2] = c.b;
+      this.bulbs.setColorAt(i, c);
+      this.beat[i * 2] = (i * 2.399) % (Math.PI * 2);
+      this.beat[i * 2 + 1] = 1.3 + ((i * 7919) % 97) / 40;
+      glowAt[i * 3] = at[i * 3]; glowAt[i * 3 + 1] = at[i * 3 + 1] - bulb * 0.72; glowAt[i * 3 + 2] = at[i * 3 + 2];
+    }
+    this.group.add(this.bulbs);
+    const gg = new THREE.BufferGeometry();
+    gg.setAttribute('position', new THREE.BufferAttribute(glowAt, 3));
+    gg.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(this.cols), 3));
+    this.glowMat = new THREE.PointsMaterial({
+      size: bulb * 3.6, map: softGlow(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    });
+    this.glow = new THREE.Points(gg, this.glowMat);
+    this.glow.frustumCulled = false;
+    this.glow.renderOrder = 4;
+    this.group.add(this.glow);
+    const wg = new THREE.BufferGeometry();
+    wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+    this.wire = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x2c3a2a }));
+    this.wire.frustumCulled = false;
+    this.group.add(this.wire);
+    this.setNight(false);
+  }
+
+  /** Night: the glow round every bulb comes up. */
+  setNight(on: boolean): void {
+    this.glowMat.opacity = on ? 1 : 0.4;
+    this.glowMat.size = this.size * (on ? 5.4 : 3);
+  }
+
+  /** Twinkle (`party`: a quick chase runs along the strings). */
+  update(time: number, party = false): void {
+    const ic = this.bulbs.instanceColor;
+    if (!ic) return;
+    const bulb = ic.array as Float32Array;
+    const gAttr = this.glow.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const glow = gAttr.array as Float32Array;
+    for (let i = 0; i < this.n; i++) {
+      const s = 0.5 + 0.5 * Math.sin(time * this.beat[i * 2 + 1] + this.beat[i * 2]);
+      let k = s * s;
+      if (party) k = Math.max(k, (0.5 + 0.5 * Math.sin(time * 9 - i * 0.5)) ** 2);
+      const b = 0.55 + 0.45 * k;
+      for (let j = 0; j < 3; j++) {
+        const v = this.cols[i * 3 + j];
+        bulb[i * 3 + j] = v * b;
+        glow[i * 3 + j] = v * (0.25 + 0.75 * k);
+      }
+    }
+    ic.needsUpdate = true;
+    gAttr.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    this.bulbs.geometry.dispose();
+    (this.bulbs.material as THREE.Material).dispose();
+    this.bulbs.dispose();
+    this.glow.geometry.dispose();
+    this.glowMat.dispose();
+    this.wire.geometry.dispose();
+    (this.wire.material as THREE.Material).dispose();
+  }
+}
+
+/** A bright colour for a beach ball's band that is not `a`, never a blue and red pair with it (core/noStripeClash.ts). */
+function bandColour(want: number, other: number): number {
+  if (lumOf(want) < 0.8 && want !== other && !isBlueRedPair(want, other)) return want;
+  for (const c of [0x3cc15a, 0xff8a2a, 0x2fb8e8, 0xb06cf0]) if (c !== other && !isBlueRedPair(c, other)) return c;
+  return 0x3cc15a;
+}
+
+/**
+ * A giant voxel beach ball (radius `radius` m, pivot at its middle): six panels, the club's two colours and gold with
+ * white between, and small caps at the poles.
+ */
+export function beachBallGeometry(shirt: number, second: number, radius: number): THREE.BufferGeometry {
+  const a = bandColour(shirt, GOLD);
+  const b = bandColour(second, a);
+  const panels = [a, WHITE, b, WHITE, GOLD, WHITE];
+  const N = 14, C = 7;
+  const g = new VoxelGrid(N, N, N);
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) for (let z = 0; z < N; z++) {
+    const dx = x + 0.5 - C, dy = y + 0.5 - C, dz = z + 0.5 - C;
+    if (dx * dx + dy * dy + dz * dz > C * C) continue;
+    if (Math.hypot(dx, dz) < 1.6) { g.set(x, y, z, a); continue; }
+    g.set(x, y, z, panels[Math.floor(((Math.atan2(dz, dx) + Math.PI) / TAU) * 6) % 6]);
+  }
+  return meshVoxels(g, { scale: radius / C, pivot: [C, C, C] });
+}
+
+/** Where a beach ball's hops land: an `along` range and a `depth` (rows) range, mapped to a point by `place`. */
+export interface BeachLane { a0: number; a1: number; d0: number; d1: number }
+
+const hash1 = (n: number): number => {
+  const v = Math.sin(n * 12.9898) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/**
+ * BEACH BALLS: a few giant beach balls bounced from hand to hand over a crowd. One instanced mesh; every hop is a pure
+ * function of the clock (where it lands from a hash of the ball and the hop), so nothing is stored per frame and a
+ * still frame is always the same. Each hop wanders a few metres along the stand, the ball tumbling and squashing a
+ * little as the hands push it up again.
+ */
+export class BeachBalls {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly m4 = new THREE.Matrix4();
+  private readonly sm = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly e = new THREE.Euler();
+  private readonly p0 = new THREE.Vector3();
+  private readonly p1 = new THREE.Vector3();
+
+  constructor(shirt: number, second: number, private readonly radius: number, private readonly n: number, private readonly lane: BeachLane,
+    private readonly place: (along: number, depth: number, out: THREE.Vector3) => void, private readonly hop: number) {
+    const geo = beachBallGeometry(shirt, second, radius);
+    this.mesh = new THREE.InstancedMesh(geo, voxelMaterial, n);
+    this.mesh.frustumCulled = false;
+    this.update(0, 0);
+  }
+
+  /** Ball `i`'s `h`-th landing spot. */
+  private spot(i: number, h: number, out: THREE.Vector3): void {
+    const L = this.lane;
+    const mid = (L.a0 + L.a1) / 2, half = (L.a1 - L.a0) / 2;
+    const a = mid + half * (0.85 * Math.sin(h * 0.31 + i * 2.1) + 0.15 * (hash1(i * 131 + h) * 2 - 1));
+    const d = L.d0 + (L.d1 - L.d0) * (0.5 + 0.5 * Math.sin(h * 0.83 + i * 1.3));
+    this.place(Math.max(L.a0, Math.min(L.a1, a)), d, out);
+  }
+
+  /** `party` 0..1 (a goal: higher, quicker hops). */
+  update(time: number, party: number): void {
+    for (let i = 0; i < this.n; i++) {
+      // (A fixed beat per ball: the clock alone says where it is, so a party only lifts the hops.)
+      const T = 1.2 + 0.17 * i;
+      const ht = time / T + i * 0.37;
+      const h = Math.floor(ht);
+      const u = ht - h;
+      this.spot(i, h, this.p0);
+      this.spot(i, h + 1, this.p1);
+      const lift = this.hop * (0.75 + 0.5 * hash1(i * 71 + h)) * (1 + party * 0.8);
+      this.p0.lerp(this.p1, u);
+      this.p0.y += this.radius + lift * 4 * u * (1 - u);
+      this.e.set(time * 1.7 + i, time * 0.6 + i * 2, time * 1.1 + i * 0.5);
+      this.q.setFromEuler(this.e);
+      // A squash as the hands meet it (in the world's up, whatever way the ball has turned).
+      const sq = 1 - 0.16 * Math.max(0, 1 - Math.min(u, 1 - u) / 0.08);
+      this.m4.makeRotationFromQuaternion(this.q);
+      this.sm.makeScale(1 + (1 - sq) * 0.6, sq, 1 + (1 - sq) * 0.6);
+      this.m4.premultiply(this.sm);
+      this.m4.setPosition(this.p0.x, this.p0.y - (1 - sq) * this.radius, this.p0.z);
+      this.mesh.setMatrixAt(i, this.m4);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.dispose();
+  }
+}
+
+/**
+ * A hot air balloon (cells of `vu` m, pivot under the middle of its basket): an envelope swelling from a narrow mouth
+ * to a round crown in eight gores of two colours, a gold zigzag belt round its waist, a darker skirt at the mouth,
+ * four ropes down to a wicker basket and the burner over it. 13 cells wide and 22 tall.
+ */
+export function hotAirBalloonGeometry(c1: number, c2: number, vu: number): THREE.BufferGeometry {
+  const N = 13, C = 6, H = 22, E0 = 6, R = 6.4;
+  const g = new VoxelGrid(N, H, N);
+  const yc = 15 - R;
+  for (let y = E0; y < H; y++) {
+    const ey = y - E0 + 0.5;
+    const r = ey >= yc ? Math.sqrt(Math.max(0, R * R - (ey - yc) ** 2)) : 1.8 + (R - 1.8) * (ey / yc) ** 0.7;
+    for (let x = 0; x < N; x++) for (let z = 0; z < N; z++) {
+      const dx = x - C, dz = z - C;
+      const d = Math.hypot(dx, dz);
+      if (d > r + 0.25) continue;
+      // (The mouth is open: you see up into it.)
+      if (y - E0 <= 2 && d < r - 1.3) continue;
+      const ang = (Math.atan2(dz, dx) + Math.PI) / TAU;
+      let c = Math.floor(ang * 8) % 2 ? c2 : c1;
+      // (The belt: two rows, the gold stepping up and down between them all the way round.)
+      if (y - E0 === Math.floor(yc) - 1 + (Math.floor(ang * 16) % 2)) c = GOLD;
+      if (y - E0 <= 1) c = shade(c2, 0.72);
+      if (y - E0 >= 14) c = c1;
+      g.set(x, y, z, c);
+    }
+  }
+  for (let y = 3; y < E0; y++) for (const [x, z] of [[C - 1, C - 1], [C + 1, C - 1], [C - 1, C + 1], [C + 1, C + 1]] as const) g.set(x, y, z, 0x8a6a4a);
+  // The burner, hung on the ropes over the basket.
+  g.set(C, 4, C, 0x5a5e66);
+  g.set(C, 3, C, 0x7a7e86);
+  for (let x = C - 1; x <= C + 1; x++) for (let z = C - 1; z <= C + 1; z++) for (let y = 0; y < 3; y++) {
+    g.set(x, y, z, y === 2 ? 0x7a4a22 : (x + y + z) % 2 ? 0xc8925a : 0xb07a46);
+  }
+  return meshVoxels(g, { scale: vu, pivot: [C + 0.5, 0, C + 0.5] });
+}
+
+/**
+ * HOT AIR BALLOONS: a few balloons in club colours (meshes, hidden until flown). Whoever flies them says where each is
+ * and how long it has been up (pose): it turns slowly, sways, and its burner roars in bursts.
+ */
+export class HotAirBalloons {
+  readonly group = new THREE.Group();
+  private readonly craft: THREE.Group[] = [];
+  private readonly flames: THREE.Mesh[] = [];
+  private readonly geos: THREE.BufferGeometry[] = [];
+  private readonly flameMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+
+  constructor(schemes: readonly (readonly [number, number])[], readonly vu: number) {
+    const fg = new BoxBuilder()
+      .box(0, vu * 0.7, 0, vu * 0.7, vu * 1.4, vu * 0.7, 0xff8a1f)
+      .box(0, vu * 1.0, 0, vu * 0.4, vu * 1.8, vu * 0.4, 0xffe27a)
+      .build();
+    this.geos.push(fg);
+    for (const [c1, c2] of schemes) {
+      const geo = hotAirBalloonGeometry(c1, c2, vu);
+      this.geos.push(geo);
+      const b = new THREE.Group();
+      b.add(new THREE.Mesh(geo, voxelMaterial));
+      const f = new THREE.Mesh(fg, this.flameMat);
+      // (Out of the burner and up into the open mouth.)
+      f.position.y = vu * 5;
+      b.add(f);
+      b.visible = false;
+      this.craft.push(b);
+      this.flames.push(f);
+      this.group.add(b);
+    }
+  }
+
+  get count(): number {
+    return this.craft.length;
+  }
+
+  /** Balloon `i` at (x, y, z), `t` s into its flight. */
+  pose(i: number, x: number, y: number, z: number, t: number): void {
+    const b = this.craft[i];
+    b.visible = true;
+    b.position.set(x, y, z);
+    b.rotation.set(Math.sin(t * 0.8 + i) * 0.04, t * 0.22 + i * 1.7, Math.sin(t * 0.6 + i * 2) * 0.05);
+    const burn = (t + i * 0.7) % 2.4 < 0.6;
+    const f = burn ? 1 + 0.25 * Math.sin(t * 40 + i) : 0.3 + 0.08 * Math.sin(t * 23 + i);
+    this.flames[i].scale.set(0.8 + f * 0.3, f, 0.8 + f * 0.3);
+  }
+
+  hide(i: number): void {
+    this.craft[i].visible = false;
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    for (const g of this.geos) g.dispose();
+    this.flameMat.dispose();
+  }
 }
 
 // ------------------------------------------------------------------ mascots
@@ -828,8 +1314,18 @@ export class StadiumDecor {
   private flags: THREE.Mesh[] = [];
   private glowNets: THREE.MeshBasicMaterial[] = [];
   private fireFlags = false;
+  /** PINWHEEL FLAGS: the corner pinwheels spin (their angle, run on faster in a party). */
+  private pinwheel = false;
+  private spin = 0;
+  /** FAIRY LIGHTS, the BEACH BALLS (and how hard they are bounced, 0..1) and the HOT AIR BALLOONS. */
+  private fairy: FairyLights | null = null;
+  private beach: BeachBalls | null = null;
+  private beachParty = 0;
+  private hab: HotAirBalloons | null = null;
+  /** Each balloon's flight: seconds up (negative: waiting to go; NaN: grounded), start x, y, z, drift x, z. */
+  private flights = new Float32Array(0);
   private tifo: { mesh: THREE.Mesh; base: Float32Array; unroll: number } | null = null;
-  private surfer: { mesh: THREE.Mesh; base: Float32Array; side: 'far' | 'left'; reach: number; d: number; h: number } | null = null;
+  private surfer: { mesh: THREE.Mesh; base: Float32Array; side: 'far' | 'left'; reach: number; d: number; h: number; w: number; deep: number } | null = null;
   private wave: { mesh: THREE.InstancedMesh; spots: Float32Array; n: number } | null = null;
   /** The card mosaic: each card's place (x, y, z) and the delay of its wave (s), how far up they are (0..1). */
   private cards: { mesh: THREE.InstancedMesh; at: Float32Array; n: number; up: number; shown: number } | null = null;
@@ -879,8 +1375,10 @@ export class StadiumDecor {
     } else if (sl.tifo === 'tifoflags') {
       this.buildFlagWave();
       this.buildSurfer();
-    }
-    if (sl.lights) this.buildLights(sl.lights === 'lightshow');
+    } else if (sl.tifo === 'tifobeach') this.buildBeach();
+    if (sl.lights === 'lightfairy') this.buildFairy();
+    else if (sl.lights) this.buildLights(sl.lights === 'lightshow');
+    if (sl.kickoff === 'kickballoons') this.buildBalloons();
     if (sl.lights === 'lightshow') this.buildScreen();
     if (sl.mascot) {
       const kind = mascotKind(sl.mascot);
@@ -918,7 +1416,8 @@ export class StadiumDecor {
 
   private buildNets(id: string): void {
     const glow = id === 'netglow' || signatureMonth(id) >= 0;
-    const alpha = netAlpha(id === 'nethex', id.startsWith('netpass'));
+    const web = id === 'netweb';
+    const alpha = web ? stadiumWebAlpha() : netAlpha(id === 'nethex', id.startsWith('netpass'));
     this.texs.push(alpha);
     alpha.repeat.set(1, 1);
     const { shirt, shirt2 } = this.style;
@@ -932,6 +1431,8 @@ export class StadiumDecor {
         cols[i * 3] = this.c.r; cols[i * 3 + 1] = this.c.g; cols[i * 3 + 2] = this.c.b;
       }
       geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      // (The web is one picture over the whole net: its own uv set, the back in the middle, from this goal's mouth.)
+      if (web) webNetUV(geo, Math.sign(pos.getX(0)) * HALF_L, GOAL_W, GOAL_H, GOAL_DEPTH);
       // (Neon nets glow at night: additive in the dark, their own bright colours by day, when adding light to a
       // sunlit stand only washes them out.)
       const mat = new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: alpha, transparent: true, depthWrite: false, side: THREE.DoubleSide });
@@ -947,7 +1448,8 @@ export class StadiumDecor {
     for (const f of this.a.cornerFlags) f.visible = false;
     const { shirt, shirt2 } = this.style;
     this.fireFlags = id === 'flagfire';
-    // A tall pole and a big flag: club colours, chequered, or a flickering flame.
+    this.pinwheel = id === 'flagpinwheel';
+    // A tall pole and a big flag: club colours, chequered, a flickering flame, or a pinwheel facing the lens.
     const flagGeo = cornerFlagGeometry(id, shirt, shirt2);
     const poleGeo = new BoxBuilder().box(0, 1.25, 0, 0.09, 2.5, 0.09, id === 'flagcheck' ? WHITE : shirt2).build();
     this.geos.push(flagGeo, poleGeo);
@@ -957,7 +1459,9 @@ export class StadiumDecor {
         pole.position.set(sx * HALF_L, 0, sz * HALF_W);
         pole.castShadow = true;
         const flag = new THREE.Mesh(flagGeo, charMaterialFor(flagGeo));
-        flag.position.set(0, 1.7, 0);
+        // (A pinwheel spins just in front of the pole's top, clear of it.)
+        if (this.pinwheel) flag.position.set(0, 2.5 - PINWHEEL_SPAN * 0.3, 0.07);
+        else flag.position.set(0, 1.7, 0);
         flag.castShadow = true;
         pole.add(flag);
         this.flags.push(flag);
@@ -1108,11 +1612,50 @@ export class StadiumDecor {
       // Held up over the fans' heads (a fan is about 1.1 m sat down): lifted off the rake along its normal.
       mesh.position.set(x, 0.9 + rowTop * this.a.stepH + 0.9 + 0.75, -(this.a.standZ + rowTop * this.a.stepD) + 0.3 + 1.2);
       mesh.rotation.x = -0.56;
+      this.clearUnder(mesh, W, H);
     } else {
       mesh.position.set(-12, 3.1, -(this.a.boardZ + 1.4));
     }
     this.tifo = { mesh, base: Float32Array.from(geo.getAttribute('position').array as Float32Array), unroll: 1 };
     this.add(this.a.group, mesh);
+  }
+
+  /**
+   * Nothing through the giant tifo: it leans back steeper than the rake, so the fans whose heads (or raised hands)
+   * would come through it, or who stand behind it out of sight, leave their seats (emptied, as the seats mosaic
+   * empties them); the rest of the fans under it keep still with their flags and cards down (crowdFans.ts
+   * tifoCover). `mesh` is hung from its top edge (its centre), `w` x `h`, turned about x only.
+   */
+  private clearUnder(mesh: THREE.Mesh, w: number, h: number): void {
+    const crowd = this.a.crowd[0];
+    const ay = new THREE.Vector3(0, 1, 0).applyEuler(mesh.rotation);
+    const n = new THREE.Vector3(0, 0, 1).applyEuler(mesh.rotation);
+    const o = mesh.position;
+    if (crowd) {
+      const m = crowd.instanceMatrix.array as Float32Array;
+      const q = new THREE.Vector3();
+      let dirty = false;
+      for (let i = 0; i < crowd.count; i++) {
+        const e = i * 16;
+        if (m[e + 5] === 0) continue;
+        // His head's top, and a hand's width over it (he keeps still under it), against the cloth.
+        q.set(m[e + 12] - o.x, m[e + 13] + 1.85 - o.y, m[e + 14] - o.z);
+        const u = q.x;
+        const v = q.dot(ay);
+        if (Math.abs(u) > w / 2 + 0.7 || v > 0.6 || v < -h - 0.6) continue;
+        // (In front of it by more than his head's half depth: he stays.)
+        if (q.dot(n) > 0.4) continue;
+        crowd.setMatrixAt(i, this.m4.makeScale(0, 0, 0));
+        dirty = true;
+      }
+      if (dirty) crowd.instanceMatrix.needsUpdate = true;
+    }
+    const tz = this.a.tifoZone;
+    if (tz) {
+      const zBottom = o.z - ay.z * h;
+      tz.uCoverBox.value.set(o.x - w / 2 - 0.3, o.x + w / 2 + 0.3, Math.min(o.z, zBottom) - 0.3, Math.max(o.z, zBottom) + 0.3);
+      tz.uCoverOn.value = 1;
+    }
   }
 
   /**
@@ -1197,17 +1740,25 @@ export class StadiumDecor {
       for (let i = 0; i < crowd.count && spots.length < 160 * 4; i += 5) {
         if (team && team.getX(i) !== 0) continue;
         crowd.getMatrixAt(i, this.m4);
-        this.v.setFromMatrixPosition(this.m4);
-        this.e.setFromRotationMatrix(this.m4);
-        spots.push(this.v.x, this.v.y, this.v.z, this.e.y);
+        const el = this.m4.elements;
+        // (An emptied seat: none.)
+        if (el[5] === 0) continue;
+        // Held up in his left hand, beside him (the pole clear of his head): the spot is the hand, and his turn.
+        this.v.set(-WAVE_HAND_X, WAVE_HAND_Y, 0).applyMatrix4(this.m4);
+        spots.push(this.v.x, this.v.y, this.v.z, Math.atan2(-el[2], el[0]));
       }
     }
     if (spots.length === 0) {
       // A ground with hardly anyone in: a row of flag bearers along the far fence.
-      for (let x = -40; x <= 40; x += 4) spots.push(x, 0, -(this.a.boardZ + 1.2), 0);
+      for (let x = -40; x <= 40; x += 4) spots.push(x, WAVE_HAND_Y, -(this.a.boardZ + 1.2), 0);
     }
     const n = spots.length / 4;
-    const geo = new BoxBuilder().box(0.6, 2.05, 0, 1.2, 0.8, 0.04, WHITE).box(0, 1.35, 0, 0.06, 1.7, 0.06, 0x8a5a36).build();
+    // (From the hand: the cloth high, over his neighbours' heads even as they jump, the pole down past his hand.)
+    const clothY = WAVE_CLOTH_Y - WAVE_HAND_Y;
+    const geo = new BoxBuilder()
+      .box(-0.63, clothY + 0.375, 0, 1.2, 0.75, 0.04, WHITE)
+      .box(0, (clothY + 0.79 - 0.48) / 2, 0, 0.06, clothY + 0.79 + 0.48, 0.06, 0x8a5a36)
+      .build();
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.geos.push(geo);
     this.mats.push(mat);
@@ -1222,15 +1773,33 @@ export class StadiumDecor {
   private updateWave(time: number): void {
     const w = this.wave;
     if (!w) return;
-    const amp = this.partyT > 0 ? 1.1 : 0.55;
+    // A flag swung about its pole and the pole rocked a little in the hand: calm, and wider when the ground erupts.
+    const party = this.partyT > 0;
+    const flap = party ? 0.45 : 0.28;
+    const rock = party ? 0.1 : 0.06;
+    // (Under the pre-match tifo, or as the surfing flag passes over, the bearers lower their flags: nothing pokes
+    // through the cloth.)
+    const tz = this.a.tifoZone;
+    const on = tz ? tz.uTifoOn.value : 0;
+    const on2 = tz ? tz.uCoverOn.value : 0;
     const sp = w.spots;
     for (let i = 0; i < w.n; i++) {
       const k = i * 4;
-      this.e.set(0, sp[k + 3] + Math.sin(time * 3.2 + i * 1.7) * amp, Math.sin(time * 2.1 + i) * 0.18);
+      let y = sp[k + 1];
+      let sc = 1;
+      const c = tz && (on > 0 || on2 > 0)
+        ? Math.max(on > 0 ? on * zoneCover(tz.uTifoBox.value, sp[k], sp[k + 2]) : 0, on2 > 0 ? on2 * zoneCover(tz.uCoverBox.value, sp[k], sp[k + 2]) : 0)
+        : 0;
+      if (c > 0) {
+        y -= c * 3.4;
+        if (c > 0.999) sc = 0;
+      }
+      this.e.set(0, sp[k + 3] + Math.sin(time * 2.3 + i * 1.7) * flap, Math.sin(time * 1.6 + i) * rock);
       this.q.setFromEuler(this.e);
-      this.m4.compose(this.v.set(sp[k], sp[k + 1], sp[k + 2]), this.q, this.s);
+      this.m4.compose(this.v.set(sp[k], y, sp[k + 2]), this.q, this.s.setScalar(sc));
       w.mesh.setMatrixAt(i, this.m4);
     }
+    this.s.setScalar(1);
     w.mesh.instanceMatrix.needsUpdate = true;
   }
 
@@ -1261,8 +1830,203 @@ export class StadiumDecor {
     mesh.rotation.order = 'YXZ';
     mesh.rotation.set(rake - Math.PI / 2, side === 'left' ? Math.PI / 2 : 0, 0);
     const mid = (rows - 1) / 2;
-    this.surfer = { mesh, base: Float32Array.from(geo.getAttribute('position').array as Float32Array), side, reach: Math.max(0, stand.span - W / 2 - 3), d: mid * stepD + 0.4, h: 0.9 + mid * stepH + 1.9 };
+    // (2 m over the rake: clear of the heads of the fans under it, who keep still as it passes: see update.)
+    this.surfer = {
+      mesh, base: Float32Array.from(geo.getAttribute('position').array as Float32Array), side, reach: Math.max(0, stand.span - W / 2 - 3),
+      d: mid * stepD + 0.4, h: 0.9 + mid * stepH + 2.0, w: W, deep: rows * stepD,
+    };
     this.add(this.a.group, mesh);
+  }
+
+  // ------------------------------------------------------------------ BEACH BALLS (tifo)
+
+  /**
+   * BEACH BALLS: four giant beach balls in club colours bounced from hand to hand over the home end (its front ten rows),
+   * else over the main stand's home half, else over the fans along the far fence. A goal sends them higher.
+   */
+  private buildBeach(): void {
+    const { stepD, stepH } = this.a;
+    const left = this.a.left;
+    const far = this.a.far;
+    // (Where the balls meet the hands: over a jumping fan's raised hands, about 2.3 m over his row (a fan hops up to
+    // 0.42 m, render/crowdFans.ts), so a ball never passes through a head; plus what the rake of the stand takes off
+    // a round ball sitting on a sloping line, so the ball's back clears the row behind too.)
+    const R = 1.15;
+    const HANDS = 2.3 + R * (Math.hypot(1, stepD > 0 ? stepH / stepD : 0) - 1);
+    let lane: BeachLane;
+    let place: (a: number, d: number, out: THREE.Vector3) => void;
+    if (left && this.a.standX) {
+      const front = this.a.standX;
+      lane = { a0: -(left.span - 6), a1: left.span - 6, d0: 1, d1: Math.min(left.t1, 10) - 2 };
+      place = (a, d, out) => void out.set(-(front + d * stepD + stepD * 0.5), 0.9 + d * stepH + HANDS, a);
+    } else if (far) {
+      lane = { a0: -far.span + 5, a1: -4, d0: 1, d1: Math.min(far.t1, 10) - 2 };
+      place = (a, d, out) => void out.set(a, 0.9 + d * stepH + HANDS, -(this.a.standZ + d * stepD + stepD * 0.5));
+    } else {
+      lane = { a0: -40, a1: -6, d0: 0, d1: 2 };
+      place = (a, d, out) => void out.set(a, 2.3, -(this.a.boardZ + 1.4 + d * 0.6));
+    }
+    this.beach = new BeachBalls(this.style.shirt, this.style.shirt2, R, 4, lane, place, 2.6);
+    this.add(this.a.group, this.beach.mesh);
+  }
+
+  // ------------------------------------------------------------------ FAIRY LIGHTS (lights)
+
+  /**
+   * FAIRY LIGHTS: swags of warm multicolour bulbs round the ground: under the far roof's fascia, along the far stand's
+   * upper-tier front and its front wall, and the same on the end stands (an open end has them along the top of its back
+   * wall). A ground with no stand strings them between festoon poles behind the far boards and both goals.
+   */
+  private buildFairy(): void {
+    const spans: FairySpan[] = [];
+    const { stepD, stepH } = this.a;
+    // Festoon poles (an open end's back wall, a ground with no stand).
+    const poles = new BoxBuilder();
+    // Swags `w` m long along one stand's line, `d` m back from its front, at height y.
+    const swag = (side: 'far' | 'left' | 'right', from: number, to: number, d: number, y: number, w: number, sag: number) => {
+      const front = side === 'far' ? this.a.standZ : this.a.standX ?? 58.7;
+      const n = Math.max(1, Math.round((to - from) / w));
+      for (let i = 0; i < n; i++) {
+        const a0 = from + ((to - from) * i) / n, a1 = from + ((to - from) * (i + 1)) / n;
+        if (side === 'far') spans.push({ x0: a0, y0: y, z0: -(front + d), x1: a1, y1: y, z1: -(front + d), sag });
+        else {
+          const x = (side === 'left' ? -1 : 1) * (front + d);
+          spans.push({ x0: x, y0: y, z0: a0, x1: x, y1: y, z1: a1, sag });
+        }
+      }
+    };
+    const stand = (side: 'far' | 'left' | 'right', st: StandRows) => {
+      const top = this.standTop(st);
+      // (Each wire runs a hand's width off its wall, so the bulbs hang clear of the face.)
+      // Under the roof's fascia (its bottom edge is 3 m over the top row), or on poles along an open end's back wall
+      // (high enough to hang over the back row's heads).
+      if (side === 'far' || st.t2 > 0) swag(side, -st.span - 0.4, st.span + 0.4, -1.4, top + 2.95, 4.2, 0.95);
+      else {
+        const d = (st.t1 - 1) * stepD + 0.9 * 1.05 + 0.3;
+        const front = this.a.standX ?? 58.7;
+        const n = Math.max(1, Math.round((2 * st.span) / 4.2));
+        for (let i = 0; i <= n; i++) {
+          const a = -st.span + (2 * st.span * i) / n;
+          poles.box((side === 'left' ? -1 : 1) * (front + d), top + 1.2 + 0.8, a, 0.14, 1.6, 0.14, 0x3a3f48);
+        }
+        swag(side, -st.span, st.span, d, top + 2.7, 4.2, 0.65);
+      }
+      // The upper tier's front: the top of the concourse wall.
+      if (st.t2 > 0) swag(side, -st.span, st.span, st.t1 * stepD - 0.24, 0.9 + st.t1 * stepH + 1.9, 3.6, 0.7);
+      // The front wall, over the boards.
+      swag(side, -st.span, st.span, -0.64, 1.2, 3, 0.32);
+    };
+    const far = this.a.far;
+    if (far) stand('far', far);
+    if (this.a.standX) {
+      if (this.a.left) stand('left', this.a.left);
+      if (this.a.right) stand('right', this.a.right);
+    }
+    if (!far) {
+      // Festoon poles: along the far boards and behind both goals, the lights strung pole to pole.
+      const b = poles;
+      const lines: [number, number][][] = [[]];
+      for (let x = -36; x <= 36; x += 9) lines[0].push([x, -(this.a.boardZ + 1.4)]);
+      for (const sx of [-1, 1]) lines.push([-12, -4, 4, 12].map((z) => [sx * (HALF_L + 6.2), z] as [number, number]));
+      for (const line of lines) {
+        for (const [x, z] of line) {
+          b.box(x, 1.8, z, 0.16, 3.6, 0.16, 0x8a5a36);
+          b.box(x, 3.65, z, 0.26, 0.1, 0.26, WHITE);
+        }
+        for (let i = 1; i < line.length; i++) spans.push({ x0: line[i - 1][0], y0: 3.5, z0: line[i - 1][1], x1: line[i][0], y1: 3.5, z1: line[i][1], sag: 0.9 });
+      }
+    }
+    if (!poles.empty) {
+      const m = new THREE.Mesh(poles.build(), voxelMaterial);
+      m.castShadow = true;
+      this.geos.push(m.geometry);
+      this.add(this.a.group, m);
+    }
+    this.fairy = new FairyLights(spans, 0.36, 0.66);
+    this.add(this.a.group, this.fairy.group);
+  }
+
+  // ------------------------------------------------------------------ HOT AIR BALLOONS (kickoff)
+
+  /** Four balloons in the club's colours (the walkout's kit show releases the party balloons round them). */
+  private buildBalloons(): void {
+    const { shirt, shirt2 } = this.style;
+    // (Never one balloon in two near-identical colours: a gold second colour gets white with it instead.)
+    const apart = (a: number, b: number) => Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs((a & 255) - (b & 255)) > 150;
+    this.hab = new HotAirBalloons([
+      [shirt, shirt2], [shirt2, shirt], [shirt, apart(shirt, GOLD) ? GOLD : WHITE], [WHITE, apart(WHITE, shirt) ? shirt : shirt2],
+    ], 0.62);
+    this.flights = new Float32Array(this.hab.count * 6).fill(NaN);
+    this.add(this.a.group, this.hab.group);
+  }
+
+  /** How deep a stand is from its front wall to its back wall (m). */
+  private standDepth(st: StandRows): number {
+    const { stepD } = this.a;
+    return st.t1 * stepD + (st.t2 > 0 ? 1.7 + st.t2 * stepD * 1.05 : 0) + 1.2;
+  }
+
+  /** Balloon `i` takes off from (x, y, z) in `wait` s, drifting at (vx, vz) m/s. */
+  private fly(i: number, x: number, y: number, z: number, vx: number, vz: number, wait: number): void {
+    const f = this.flights;
+    f[i * 6] = -wait;
+    f[i * 6 + 1] = x; f[i * 6 + 2] = y; f[i * 6 + 3] = z;
+    f[i * 6 + 4] = vx; f[i * 6 + 5] = vz;
+  }
+
+  /** All of them lift off from behind the far stand (their crowns just under its roof), or off the grass behind the far fence. */
+  private flyFar(): void {
+    const hb = this.hab;
+    if (!hb) return;
+    const far = this.a.far;
+    const z = far ? -(this.a.standZ + this.standDepth(far) + 8) : -(this.a.boardZ + 9);
+    const y = far ? Math.max(0, this.standTop(far) + 4 - 12) : 0;
+    const xs = [-27, -9, 9, 27];
+    const wait = [0, 0.6, 0.3, 0.9];
+    for (let i = 0; i < hb.count; i++) this.fly(i, xs[i % 4], y, z - (i % 2) * 4, 1.1, -0.5, wait[i % 4]);
+  }
+
+  /** Two go up from behind the end you scored at (the two grounded, or up longest), drifting away from the pitch. */
+  private flyEnd(gx: number): void {
+    const hb = this.hab;
+    if (!hb) return;
+    const g = Math.sign(gx);
+    const st = g < 0 ? this.a.left : this.a.right;
+    const x = st && this.a.standX ? g * (this.a.standX + this.standDepth(st) + 8) : g * (HALF_L + 13);
+    const y = st && this.a.standX ? Math.max(0, this.standTop(st) + (st.t2 > 0 ? 4 : 1.2) - 11) : 0;
+    for (let n = 0; n < 2; n++) {
+      let pick = 0;
+      let up = -Infinity;
+      for (let i = 0; i < hb.count; i++) {
+        const t = this.flights[i * 6];
+        const v = Number.isNaN(t) ? Infinity : t;
+        if (v > up) { up = v; pick = i; }
+      }
+      this.fly(pick, x, y, n ? 8 : -8, g * 0.6, 0.35, n * 0.45);
+    }
+  }
+
+  private updateBalloons(dt: number): void {
+    const hb = this.hab;
+    if (!hb) return;
+    const f = this.flights;
+    for (let i = 0; i < hb.count; i++) {
+      const k = i * 6;
+      if (Number.isNaN(f[k])) continue;
+      const t = (f[k] += dt);
+      if (t < 0) {
+        hb.hide(i);
+        continue;
+      }
+      // Up it goes, gathering speed to a steady climb, drifting on the wind, until it is lost in the sky.
+      const rise = 2.6 * (t - 1.6 * (1 - Math.exp(-t / 1.6)));
+      if (t > 45 || rise > 95) {
+        f[k] = NaN;
+        hb.hide(i);
+        continue;
+      }
+      hb.pose(i, f[k + 1] + f[k + 4] * t, f[k + 2] + rise, f[k + 3] + f[k + 5] * t, t);
+    }
   }
 
   // ------------------------------------------------------------------ lights
@@ -1561,6 +2325,7 @@ export class StadiumDecor {
 
   setTimeOfDay(t: 'day' | 'sunset' | 'night'): void {
     this.night = t === 'night';
+    this.fairy?.setNight(this.night);
     for (const h of this.halos) h.visible = this.night;
     for (const m of this.glowNets) {
       m.blending = this.night ? THREE.AdditiveBlending : THREE.NormalBlending;
@@ -1576,6 +2341,7 @@ export class StadiumDecor {
     if (this.tifo) this.tifo.unroll = 0;
     this.mascot?.wave();
     this.play(KICKOFF_SHOWS[this.style.slots.kickoff ?? ''], 0, 0, 0, 1, 0, this.pal, this.roofY);
+    this.flyFar();
   }
 
   /** Kick off by itself `s` seconds from now (no intro to wait for). */
@@ -1591,7 +2357,10 @@ export class StadiumDecor {
    */
   goal(gx?: number, cutAt = 1.7): void {
     this.partyT = 7;
-    if (gx !== undefined && gx !== 0) this.play(GOAL_SHOWS[this.style.slots.kickoff ?? ''], Math.sign(gx) * HALF_L, 0, 0, -Math.sign(gx), 0, this.pal, this.roofY);
+    if (gx !== undefined && gx !== 0) {
+      this.play(GOAL_SHOWS[this.style.slots.kickoff ?? ''], Math.sign(gx) * HALF_L, 0, 0, -Math.sign(gx), 0, this.pal, this.roofY);
+      this.flyEnd(gx);
+    }
     if (this.screen) this.screen.t = 6;
     if (this.mascot) {
       const cut = this.autoCutaway && cutAt >= 0;
@@ -1612,6 +2381,7 @@ export class StadiumDecor {
     if (!won) return;
     this.partyT = 8;
     this.play(WIN_SHOWS[this.style.slots.kickoff ?? ''], 0, 0, 0, 1, 0, this.pal, this.roofY);
+    this.flyFar();
     this.mascot?.dance(8);
   }
 
@@ -1659,8 +2429,13 @@ export class StadiumDecor {
     if (this.kitFx) tickKitFx();
     this.mascot?.update(dt, time);
     this.stepShows(dt);
+    if (this.pinwheel) this.spin += dt * (this.partyT > 0 ? 12 : 4.5);
     for (let i = 0; i < this.flags.length; i++) {
       const f = this.flags[i];
+      if (this.pinwheel) {
+        f.rotation.z = -this.spin * (1 + i * 0.06);
+        continue;
+      }
       f.rotation.y = Math.sin(time * 3 + i * 1.3) * 0.4;
       if (this.fireFlags) f.scale.y = 1 + Math.sin(time * 13 + i) * 0.08;
     }
@@ -1682,13 +2457,30 @@ export class StadiumDecor {
       const along = Math.sin(time * (this.partyT > 0 ? 0.55 : 0.3)) * sf.reach;
       if (sf.side === 'left') sf.mesh.position.set(-((this.a.standX ?? 58.7) + sf.d), sf.h, along);
       else sf.mesh.position.set(along, sf.h, -(this.a.standZ + sf.d));
+      // The fans under it keep still and lower their flags and cards as it passes (crowdFans.ts tifoCover).
+      const tz = this.a.tifoZone;
+      if (tz) {
+        const front = sf.side === 'left' ? this.a.standX ?? 58.7 : this.a.standZ;
+        const a0 = along - sf.w / 2 - 0.3;
+        const a1 = along + sf.w / 2 + 0.3;
+        if (sf.side === 'left') tz.uCoverBox.value.set(-(front + sf.deep + 0.5), -(front - 0.5), a0, a1);
+        else tz.uCoverBox.value.set(a0, a1, -(front + sf.deep + 0.5), -(front - 0.5));
+        tz.uCoverOn.value = 1;
+      }
       const pos = sf.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
       const amp = this.partyT > 0 ? 0.5 : 0.3;
-      for (let i = 0; i < arr.length; i += 3) arr[i + 2] = sf.base[i + 2] + Math.sin(time * 4 + sf.base[i] * 0.9 + sf.base[i + 1] * 0.6) * amp;
+      // (Pushed up by the hands under it, never down into their heads.)
+      for (let i = 0; i < arr.length; i += 3) arr[i + 2] = sf.base[i + 2] + (0.5 + 0.5 * Math.sin(time * 4 + sf.base[i] * 0.9 + sf.base[i + 1] * 0.6)) * amp;
       pos.needsUpdate = true;
     }
     if (this.leds.length) this.updateLights(time);
+    this.fairy?.update(time, this.partyT > 0);
+    if (this.beach) {
+      this.beachParty += ((this.partyT > 0 ? 1 : 0) - this.beachParty) * Math.min(1, dt * 1.5);
+      this.beach.update(time, this.beachParty);
+    }
+    this.updateBalloons(dt);
     const sc = this.screen;
     if (sc) {
       if (sc.t > 0) sc.t = Math.max(0, sc.t - dt);
@@ -1740,5 +2532,8 @@ export class StadiumDecor {
     for (const t of this.texs) t.dispose();
     this.wave?.mesh.dispose();
     this.cards?.mesh.dispose();
+    this.fairy?.dispose();
+    this.beach?.dispose();
+    this.hab?.dispose();
   }
 }

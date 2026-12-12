@@ -42,11 +42,12 @@ import {
 import { AD_CAPS, adsLeft, claimDailyGems, useAd } from '../meta/loops';
 import { syncNetwork } from '../meta/premium';
 import { syncMasteryRewards } from '../meta/mastery';
-import { buyPassWithGems, buySignatureSet, equipSignatureSet, passActive, passTotals, signatureMissing, signaturePrice, signatureSet, signatureSets, syncSignatureEntitlements } from '../meta/pass';
+import { buyPassWithGems, buySignatureSet, equipSignatureSet, passActive, passTotals, signatureMissing, signaturePrice, signatureSet, signatureSets, syncSignatureEntitlements, tickPassSeason } from '../meta/pass';
+import { cycleAwards } from '../meta/passAwards';
 import { openBadges } from './badges';
 import type { GroundState } from '../meta/ground';
 import { confirmGems, gemArt, gemPrice } from './gemUi';
-import { passItemId, seasonOf, seasonTheme, selectJourney } from '../meta/season';
+import { AWARD_TIERS, cycleLabel, passDaysLeft, passItemId, seasonName, seasonOf, seasonTheme, selectJourney } from '../meta/season';
 import { RESALE_STARTS, clubWageBudget, quickSaleValue, scoutResaleCap, squadWages, wageOf } from '../meta/market';
 import { GOAL_FX_COLORS, TRAIL_COLORS } from '../render/cosmetics';
 import { KIT_DESIGNS } from '../render/kitDesigns';
@@ -427,8 +428,10 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
         ${p.owned ? '<em class="sh-tag own">OWNED</em>' : `<button class="btn ${btn} sh-offbuy" data-a="iap" data-id="${esc(p.id)}" ${off} aria-label="${name}, ${esc(p.price)}">${label(p)}</button>`}
       </section>`;
     const season = seasonOf(save);
-    const theme = seasonTheme(season.id).name.toUpperCase();
-    const totals = passTotals(season.id);
+    // (The 30-day pass season's pass, once there is one: its name, its days left, its two PASS AWARDS.)
+    const cyc = season.cycle;
+    const theme = cyc ? `${seasonName(cyc.id)}${sep()}${passDaysLeft(season)} DAYS LEFT` : `${esc(seasonTheme(season.id).name.toUpperCase())}${sep()}PERMANENT JOURNEY`;
+    const totals = passTotals(cyc ? cyc.id : season.id);
     const newLooks = totals.items.filter(it => !owns(save, it.cat, it.id)).length;
     const passOn = passActive(save);
     const passPending = !!save.iap?.pendingPass;
@@ -437,15 +440,15 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     const passCard = `<section class="sh-passcard ${passOn ? 'on' : ''}">
           <div class="sh-pc-details"><span class="sh-pc-ic" aria-hidden="true">${pixelIcon('crown', '#ffd23a', 4)}</span>
           <b class="sh-pc-name">CLUB PASS</b>
-          <small class="sh-pc-theme">${esc(theme)}${sep()}PERMANENT JOURNEY</small>
+          <small class="sh-pc-theme">${theme}</small>
           <ul class="sh-pc-facts">
             <li><b>+${fmt(totals.coins)}</b>COINS</li>
             <li><b>+${fmt(totals.gems)}</b>GEMS</li>
-            <li><b>${newLooks}</b>NEW PASS LOOKS</li>
+            <li><b>${newLooks}</b>${cyc ? 'PASS AWARDS' : 'NEW PASS LOOKS'}</li>
           </ul>
-          <small class="sh-pc-note">PERMANENT FOR THIS JOURNEY. CEREMONY NOW; THE REST ON ITS TIERS. OWNED LOOKS ARE ALREADY YOURS</small>
-          </div><div class="sh-pc-actions"><button class="btn btn-white" data-a="signaturepick" data-id="${passItemId(season.id)}">PREVIEW ALL SIX</button>
-          ${passOn ? '<em class="sh-tag own sh-pc-on">OWNED FOR GOOD</em>' : `
+          <small class="sh-pc-note">${cyc ? 'THIS SEASON ONLY. A NEW PASS EVERY 30 DAYS. REACHED TIERS UNLOCK AT ONCE' : 'PERMANENT FOR THIS JOURNEY. CEREMONY NOW; THE REST ON ITS TIERS. OWNED LOOKS ARE ALREADY YOURS'}</small>
+          </div><div class="sh-pc-actions">${cyc ? '<button class="btn btn-white" data-a="passawards">SEE THE AWARDS</button>' : `<button class="btn btn-white" data-a="signaturepick" data-id="${passItemId(season.id)}">PREVIEW ALL SIX</button>`}
+          ${passOn ? `<em class="sh-tag own sh-pc-on">${cyc ? 'ON THIS SEASON' : 'OWNED FOR GOOD'}</em>` : `
             ${pass ? `<button class="btn btn-yellow btn-lg sh-pc-buy" data-a="iap" data-id="${esc(pass.id)}" ${off} ${passPending ? 'disabled' : ''} aria-label="Get the Club Pass, ${esc(pass.price)}"><small>GET IT</small><b>${label(pass)}</b></button>` : ''}
             <button class="btn btn-white sh-pc-gems" data-a="passgems" ${off} ${passPending ? 'disabled' : ''} aria-label="Get the Club Pass for ${GEM_PRICES.clubPass} gems">${pass ? 'OR' : 'GET IT'} ${gemPrice(GEM_PRICES.clubPass)}</button>`}
           ${passPending ? '<small class="sh-pc-note">STORE PAYMENT PENDING. NO NEED TO BUY AGAIN</small>' : ''}</div>
@@ -669,6 +672,12 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
         : '<div class="sh-btns"><button class="btn btn-white btn-lg sh-act" disabled>EQUIPPED</button></div>';
     }
     if (s === 'owned') return `<div class="sh-btns"><button class="btn btn-go btn-lg sh-act" data-a="equip">${isSlotCat(it.cat) ? 'WEAR IT' : 'EQUIP'}</button></div>`;
+    if (s === 'pass' && it.award) {
+      const cyc = seasonOf(save).cycle;
+      const i = cyc ? cycleAwards(cyc.n).findIndex((a) => a.cat === it.cat && a.id === it.id) : -1;
+      return `<div class="sh-btns"><button class="btn btn-blue btn-lg sh-act" data-a="passawards">OPEN THE CLUB PASS</button></div>
+        ${line(cyc && i >= 0 ? `PASS AWARD${sep()}${cycleLabel(cyc.id)} PASS TIER ${AWARD_TIERS[i]}` : 'PASS AWARD. EARNED ON THE CLUB PASS ONLY', 'pass')}`;
+    }
     if (s === 'pass') {
       const collectionId = /pass\d{2}$/.exec(it.id)?.[0] ?? passItemId(seasonOf(save).id);
       const current = collectionId === passItemId(seasonOf(save).id);
@@ -786,6 +795,9 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
   const listOf = (cat: ShopCat): ShopItem[] => {
     const mine = seasonPassItems(seasonOf(save).id);
     const passIds = cat === 'decor' ? [mine.nets.id, mine.entrance.id] : (cat === 'goalfx' || cat === 'trail' || cat === 'kit' || cat === 'look') ? [mine[cat].id] : [];
+    // (This 30-day season's two PASS AWARDS show too, to be seen on the stage before they're earned.)
+    const cyc = seasonOf(save).cycle;
+    if (cyc) for (const a of cycleAwards(cyc.n)) if (a.cat === cat) passIds.push(a.id);
     return shopItems(cat).filter((x) => !x.pass || passIds.includes(x.id) || owns(save, x.cat, x.id));
   };
 
@@ -1369,6 +1381,11 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       if (selectJourney(seasonOf(save), signaturePick)) app.persist();
       openBadges(app, () => openShop(app, { tab: 'signature', onBack: back, backLabel }), 'season');
     },
+    // The CLUB PASS tab, with this season's two PASS AWARDS big (its BACK returns here).
+    passawards: () => {
+      const here = tab;
+      openBadges(app, () => openShop(app, isCat(here) ? { tab: here, onBack: back, backLabel } : { tab: 'coins', section: 'pass', onBack: back, backLabel }), 'season');
+    },
     signaturewear: () => {
       if (!equipSignatureSet(save, signaturePick)) return;
       app.persist(); rewear(); stageFor(); draw(); buzz('success'); say('ALL SIX EQUIPPED', 'good');
@@ -1592,16 +1609,18 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       });
     },
     passgems: () => {
-      if (save.iap?.pendingPass) { say('STORE PAYMENT PENDING. YOUR JOURNEY WILL UNLOCK WHEN IT CONFIRMS', 'info'); return; }
+      if (save.iap?.pendingPass) { say('STORE PAYMENT PENDING. YOUR PASS SWITCHES ON WHEN IT CONFIRMS', 'info'); return; }
+      tickPassSeason(save);
+      const cyc = seasonOf(save).cycle;
       confirmGems(scr.root, {
-        title: 'GET THE CLUB PASS?', text: 'PERMANENT FOR THIS JOURNEY. REACHED TIERS UNLOCK AT ONCE', price: GEM_PRICES.clubPass, have: gems(save), yes: 'GET IT', getGems: getGems(),
+        title: 'GET THE CLUB PASS?', text: cyc ? `FOR ${cycleLabel(cyc.id)}, ${passDaysLeft(seasonOf(save))} DAYS LEFT. REACHED TIERS UNLOCK AT ONCE` : 'PERMANENT FOR THIS JOURNEY. REACHED TIERS UNLOCK AT ONCE', price: GEM_PRICES.clubPass, have: gems(save), yes: 'GET IT', getGems: getGems(),
         onYes: () => {
           if (!buyPassWithGems(save).ok) return;
           app.persist();
           sfx.coin();
           window.setTimeout(() => sfx.powerup(), 120);
           draw();
-          say('THE CLUB PASS IS ON: CLAIM YOUR TIERS IN JOURNEYS', 'good');
+          say('THE CLUB PASS IS ON: CLAIM YOUR TIERS IN CLUB PASS', 'good');
         },
       });
     },
@@ -1827,7 +1846,7 @@ function grantText(g: IapGrant): string {
     if (it) things.push(`THE ${it.name.toUpperCase()} ${CAT_LABEL[it.cat].toUpperCase()}`);
   }
   if (g.noAds) things.push('NO ADS IS ON');
-  if (g.pass) things.push('THE CLUB PASS IS ON: CLAIM YOUR TIERS IN JOURNEYS');
+  if (g.pass) things.push('THE CLUB PASS IS ON: CLAIM YOUR TIERS IN CLUB PASS');
   if (g.doubler) things.push('EVERY MATCH NOW PAYS DOUBLE');
   if (g.firstBonus) things.push('FIRST BUY DOUBLED');
   return things.length ? things.join(', ') : 'THANK YOU';

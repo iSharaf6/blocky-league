@@ -93,6 +93,9 @@ const CHANGES: Change[] = [
   { id: 'pad', label: 'CONTROLLER MENUS', run: controllerMenus },
   { id: 'crash', label: 'CRASH RECOVERY', run: crashRecovery },
   { id: 'tifo', label: 'TIFO', ready: () => Object.keys(tifoFiles).length > 0, run: tifo },
+  { id: 'giant', label: 'TIFO CAPTAIN GIANT', ready: () => Object.keys(tifoFiles).length > 0, run: (bl) => tifoAs(bl, 'figure') },
+  { id: 'cloth', label: 'TIFO CAPTAIN CLOTH', ready: () => Object.keys(tifoFiles).length > 0, run: (bl) => tifoAs(bl, 'unroll') },
+  { id: 'pass', label: 'CLUB PASS EVERY 30 DAYS', run: clubPass },
 ];
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -396,6 +399,22 @@ async function tifo(bl: Bl): Promise<string> {
   await quick(bl, { level: 5, attendance: 1, intro: true });
   if (typeof w.__tifo?.play === 'function') w.__tifo.play();
   return 'A HOME BIG MATCH, SOLD OUT. THE TIFO GOES UP AS THE TEAMS WALK OUT';
+}
+
+/** One tifo design for sure (the dev hook game/tifoShow.ts reads): the captain raised as a giant, or on the cloth. */
+async function tifoAs(bl: Bl, design: 'figure' | 'unroll'): Promise<string> {
+  (window as unknown as { __tifoForce?: string }).__tifoForce = design;
+  await tifo(bl);
+  return design === 'figure'
+    ? 'THE HOME END RAISES A GIANT OF ITS CAPTAIN, THE REAL PLAYER MODEL IN THE CLUB KIT, THE CREST ON TWO POLES'
+    : 'THE HOME END UNROLLS A CLOTH PAINTED WITH ITS CAPTAIN, DRAWN FROM THE REAL PLAYER MODEL';
+}
+
+async function clubPass(bl: Bl): Promise<string> {
+  // The hub's CLUB PASS tile: this season, its days left, its two headline awards (PREVIEW shows each) and the tiers.
+  bl.app.mainMenu();
+  await press('[data-a="season"]', 'the CLUB PASS tile');
+  return 'THE CLUB PASS. A NEW SEASON EVERY 30 DAYS FOR EACH PLAYER, TWO HEADLINE AWARDS FROM A POOL OF 40, REACHED REWARDS ARE KEPT';
 }
 
 // ------------------------------------------------------------------ the panel
