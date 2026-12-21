@@ -27,9 +27,11 @@ print(best[1], best[2], ".".join(map(str, best[0])))')
 SIM=${pick%% *}
 echo "simulator: $pick"
 within 90 xcrun simctl boot "$SIM"; within 600 xcrun simctl bootstatus "$SIM" -b > /dev/null
-xcrun simctl spawn "$SIM" log stream --level debug --style compact --predicate 'process == "App" OR (process CONTAINS "WebContent" AND eventMessage CONTAINS "blocky")' > smoke/app.log 2>&1 &
+xcrun simctl spawn "$SIM" log stream --level default --style compact --predicate 'process == "App" OR (process CONTAINS "WebContent" AND eventMessage CONTAINS "blocky")' > smoke/app.log 2>&1 &
 LOG=$!
-running() { within 90 xcrun simctl spawn "$SIM" launchctl list | grep "$APP" | awk '{print $1}' | grep -v '^-' | head -1; }
+# (The Mac's own process list, not simctl: a simulated app is a process like any other here, and on a runner short of
+# breath `simctl spawn launchctl` hung for good while the game itself was back and playing. 21 December 2026.)
+running() { ps -axo pid,command | grep "CoreSimulator.*/App\.app/App" | grep -v grep | awk '{print $1}' | head -1; }
 page() { ps -axo pid,command | grep "WebKit.WebContent" | grep CoreSimulator | grep -v grep | awk '{print $1}'; }
 shot() { within 90 xcrun simctl io "$SIM" screenshot "smoke/$1.png" > /dev/null 2>&1; }
 up() {
