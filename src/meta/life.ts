@@ -22,6 +22,7 @@ import { applyMatchStat, blankStat, type MatchStat, type SeasonLine, type StatLi
 // The long game (runtime cycles: only ever used inside functions).
 import { SCOUT_NETWORKS } from './gems';
 import { teamMood, togetherness } from './morale';
+import { pressLift } from './press';
 import { DIRECTOR_EXTRA, DIRECTOR_OVR, DIRECTOR_STARS, staffLevel } from './staff';
 
 /** A squad player's life with you (missing on old saves: zero, and a founding member). */
@@ -126,7 +127,8 @@ export function chemistry(club: ClubState, season: number): Mood {
 
 /**
  * Stat points the whole side gets on the day: +1 for HIGH morale (the eleven's own, meta/morale.ts), +1 for STRONG
- * chemistry, +1 at home with the FAN ZONE, +1 after a TEAM TALK (at most +2); LOW morale takes one off.
+ * chemistry, +1 at home with the FAN ZONE, +1 after a TEAM TALK (at most +2); LOW morale takes one off. A press
+ * conference that went well is a point on top of all that (meta/press.ts), for the one match.
  */
 export function matchLift(state: CareerState, home: boolean): number {
   const club = state.club;
@@ -138,7 +140,7 @@ export function matchLift(state: CareerState, home: boolean): number {
   if (home && has(state.ground, 'fanzone')) n++;
   if (state.events?.talk) n++;
   n = Math.min(2, n);
-  return mood === 0 ? n - 1 : n;
+  return (mood === 0 ? n - 1 : n) + pressLift(state);
 }
 
 /** The captain: the most appearances for you (then the best player). */

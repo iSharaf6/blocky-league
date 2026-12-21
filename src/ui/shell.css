@@ -278,7 +278,7 @@
    one step bigger cuts their columns, the season header, the journeys' reward rows, the UNLOCKS panel, half time's
    row of buttons (SECOND HALF over QUIT) and full time's right column. */
 @container app (max-height: 400px) {
-  :root.ts-large :is(.sh-screen, .mk-screen, .mc-club-screen, .qm-screen, .bd-screen, .mc-career-screen, .mc-summary-screen, .cup-trophy-screen, .screen.ht, .screen.ft) .panel > :not(.btn-row:last-child),
+  :root.ts-large :is(.sh-screen, .mk-screen, .mc-club-screen, .qm-screen, .bd-screen, .mc-career-screen, .mc-summary-screen, .cup-trophy-screen, .mo-screen, .rn-screen, .mc-road-screen, .mc-create-screen, .tactics-screen, .howto-screen, .online, .unlocked-screen, .screen.pause, .screen.ht, .screen.ft) .panel > :not(.btn-row:last-child),
   :root.ts-large .panel.ul > :not(.btn-row:last-child) { zoom: 1; }
 }
 

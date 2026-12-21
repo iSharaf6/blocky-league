@@ -316,6 +316,106 @@ describe('what they hold', () => {
     g.rig.dispose();
   });
 
+  it('the saucer takes two up with him, one under the other, and he comes down on the top of them with antennae on', () => {
+    const g = new Goal('ufolift', 40, 4, 9, true, 1.3);
+    const y = (i: number): number => g.f[i * PF + 2];
+    const [, a, b] = g.rig.cast;
+    let up = 0;
+    g.run(4.4, true, () => {
+      if (g.t > 2.25 && g.t < 2.95) {
+        expect(y(HERO), `at ${g.t}`).toBeGreaterThan(y(a) + 0.7);
+        expect(y(a), `at ${g.t}`).toBeGreaterThan(y(b) + 0.5);
+        up = Math.max(up, y(b));
+      }
+    });
+    expect(up).toBeGreaterThan(0.1);
+    expect(y(a) + y(b)).toBe(0);
+    expect(y(HERO)).toBeGreaterThan(0.05);
+    expect(g.rig.props.ufo.antennae.visible).toBe(true);
+    expect(g.rig.props.ufo.root.visible).toBe(false);
+    g.rig.dispose();
+  });
+
+  it('he rides the nose of the car all the way round and ends on the top step, a man either side', () => {
+    const g = new Goal('racecar', 40, 4, 9, true, 1.3);
+    let spun = 0;
+    let was = NaN;
+    g.run(4.4, true, () => {
+      const C = g.rig.props.car;
+      if (g.t < 1.75 || g.t > 3) return;
+      const p = C.root.worldToLocal(v.set(g.f[HERO * PF], 0, g.f[HERO * PF + 1]));
+      expect(Math.hypot(p.x, p.z), `at ${g.t}`).toBeLessThan(0.35);
+      if (!Number.isNaN(was)) spun += Math.abs(C.root.rotation.y - was) > 3 ? 0 : Math.abs(C.root.rotation.y - was);
+      was = C.root.rotation.y;
+    });
+    expect(spun).toBeGreaterThan(Math.PI * 3.6);
+    const heights = g.rig.cast.map((i) => g.f[i * PF + 2]).sort((p, q) => q - p);
+    expect(heights[0]).toBe(g.f[HERO * PF + 2]);
+    expect(heights[2]).toBeGreaterThan(0.3);
+    g.rig.dispose();
+  });
+
+  it('he goes through the middle of the hoop and into the hay', () => {
+    const g = new Goal('cannon', 40, 4, 9, true, 1.3);
+    let miss = Infinity;
+    g.run(4.4, true, () => {
+      const p = g.rig.props.gun.hoop.position;
+      if (g.t > 2.75 && g.t < 3.5) miss = Math.min(miss, Math.hypot(g.f[HERO * PF] - p.x, g.f[HERO * PF + 2] + 0.4875 - p.y, g.f[HERO * PF + 1] - p.z));
+    });
+    expect(miss).toBeLessThan(0.25);
+    expect(g.rig.props.gun.paper.visible).toBe(false);
+    const hay = g.rig.props.gun.hay.position;
+    expect(Math.hypot(g.f[HERO * PF] - hay.x, g.f[HERO * PF + 1] - hay.z)).toBeLessThan(0.1);
+    g.rig.dispose();
+  });
+
+  it('the crowd catches him, over their heads', () => {
+    const g = new Goal('rockstar', 40, 4, 9, true, 1.3);
+    g.run(4.4, true, () => {
+      if (g.t < 3.35) return;
+      let under = 0;
+      for (const i of g.rig.cast) if (i !== HERO && Math.hypot(g.f[i * PF] - g.f[HERO * PF], g.f[i * PF + 1] - g.f[HERO * PF + 1]) < 1.3) under++;
+      expect(under, `at ${g.t}`).toBeGreaterThanOrEqual(4);
+      expect(g.f[HERO * PF + 2]).toBeGreaterThan(1.6);
+    });
+    g.rig.dispose();
+  });
+
+  it('the shark is under the grass to his fin until he pops up, and nobody is in front of the bow', () => {
+    const g = new Goal('surfwave', 40, 4, 9, true, 1.3);
+    const shark = g.rig.cast[3];
+    g.run(4.5, true, () => {
+      const hips = men[shark].rig.body.position.y;
+      if (g.t > 1.7 && g.t < 2.58) expect(hips, `at ${g.t}`).toBeLessThan(-1.3);
+      if (g.t > 3) expect(hips, `at ${g.t}`).toBeGreaterThan(0.2);
+      if (g.t < 3.8) return;
+      const lens = g.rig.camLock!;
+      for (const i of g.rig.cast) {
+        if (i === HERO) continue;
+        const dx = g.f[i * PF] - g.f[HERO * PF];
+        const dz = g.f[i * PF + 1] - g.f[HERO * PF + 1];
+        const to = dx * Math.cos(lens) + dz * Math.sin(lens);
+        if (to > 0.2) expect(Math.abs(dz * Math.cos(lens) - dx * Math.sin(lens)), `man ${i} at ${g.t.toFixed(2)}`).toBeGreaterThan(1.2);
+      }
+    });
+    g.rig.dispose();
+  });
+
+  it('twenty goals make nothing new', () => {
+    for (const id of SHOP_CELEBRATION_IDS) {
+      const g = new Goal(id, 40, 4);
+      const made = (): number => { let n = 0; g.rig.props.group.traverse(() => { n++; }); return n + (g.rig.props as unknown as { own: unknown[] }).own.length; };
+      const n = made();
+      for (let i = 0; i < 20; i++) {
+        g.rig.begin(id, HERO, [...Array(9).keys()].map((q) => ({ idx: q + 1, x: 30 + q, z: q, facing: 0, vx: 0, vz: 0, runPhase: 0 })), 1);
+        for (let t = 0; t < 5; t += 0.1) g.rig.apply(g.f, 0.1, 40, 20);
+        g.rig.end();
+      }
+      expect(made(), id).toBe(n);
+      g.rig.dispose();
+    }
+  });
+
   it('nobody else is left standing between the lens and the show, or in it', () => {
     for (const id of SHOP_CELEBRATION_IDS) {
       const g = new Goal(id, 44, 6);

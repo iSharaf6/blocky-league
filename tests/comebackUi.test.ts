@@ -305,10 +305,10 @@ describe('full time', () => {
     expect(owns(r.save, it.cat, it.id)).toBe(false);
   });
 
-  it('is wired into the right pane: the strip fixed under the XP bar, the lines first in the list', () => {
+  it('is wired into the right pane: the lines first among the extras, the strip for tomorrow the last of them (ui/pager.ts pages)', () => {
     const menus = readFileSync('src/ui/menus.ts', 'utf8');
-    const prog = menus.indexOf('${progHtml}\n              ${this.comeback?.ftTomorrow() ?? \'\'}');
-    expect(prog).toBeGreaterThan(0);
+    expect(menus).toMatch(/this\.comeback\?\.ftTomorrow\(\) \?\? '',\s*\]\.join\(''\);/);
+    expect(menus).toContain('<div class="pgr ft-extra">${extras}</div>');
     expect(menus).toMatch(/const extras = \[\s*\/\/[^\n]*\n\s*this\.comeback\?\.ftLines\(\) \?\? '',/);
     expect(menus).toContain("${this.comeback?.momentHtml() ?? ''}");
     const main = readFileSync('src/main.ts', 'utf8');

@@ -87,7 +87,19 @@ function sharedFaces(parts: THREE.Mesh[]): string[] {
   return hits;
 }
 
-const HATS: { readonly [skin: string]: string } = { squadgold: 'crown', squadastro: 'halo', squadginger: 'icecreamhat' };
+/** A headgear look each one keeps on (none: it has its own), and all of them it keeps. */
+const HATS: { readonly [skin: string]: string } = { squadgold: 'crown', squadastro: 'halo', squadginger: 'icecreamhat', squadknight: 'crown', squadpanda: 'halo', squadalien: 'halo', squadskeleton: 'crown' };
+const ALL_HATS = ['crown', 'icecrown', 'halo', 'icecreamhat', 'dinohood', 'diverhelm'];
+const KEEPS: { readonly [skin: string]: readonly string[] } = { squadgold: ALL_HATS, squadskeleton: ALL_HATS, squadknight: ['crown', 'icecrown', 'halo'] };
+const keepsHat = (squad: string, head: string): boolean => (KEEPS[squad] ?? [HATS[squad]]).includes(head);
+/** The skins whose numbers show on something he carries on his back: how many rows the number sits lower on it. */
+const CARRIED: { readonly [skin: string]: number } = { squadastro: 1, squadknight: 0 };
+/** Cells of the back of his shirt a skin may cover (never a cell of the number): a tail's root, a sheath's edge. */
+const COVERED: { readonly [skin: string]: number } = { squaddino: 2, squadninja: 7 };
+/** The skins that paint his own face, so eleven men are never one mould. */
+const EVERY_MAN = ['squadrobot', 'squadginger', 'squadknight', 'squadpirate', 'squadpanda', 'squadalien', 'squadskeleton'] as const;
+
+const SECOND: ReadonlySet<string> = new Set(['squadknight', 'squadninja', 'squadpirate', 'squadpanda', 'squadalien', 'squadskeleton']);
 
 describe('squad skins', () => {
   it('build for every hair, beard and skin, outfield and in goal, and fuse into one or two meshes', () => {
@@ -124,12 +136,18 @@ describe('squad skins', () => {
       const mean = each.reduce((a, b) => a + b) / 11;
       table.push(`${squad} ${mean.toFixed(0)} (${(mean / normal).toFixed(2)}x)`);
       expect(Math.max(...each) / normal, squad).toBeLessThanOrEqual(1.6);
+      // (Whatever number he is given: only the pirates' captain, under the biggest hat of all, is a little more.)
+      if (!SECOND.has(squad)) continue;
+      const any = Array.from({ length: 30 }, (_, n) => triangles(man({ ...xi[5], number: n }, { squad }, 'galaxy')));
+      expect(Math.max(...any) / normal, `${squad}, any number`).toBeLessThanOrEqual(1.6);
+      const captain = Array.from({ length: 30 }, (_, n) => triangles(man({ ...xi[5], number: n }, { squad }, 'galaxy', false, true)));
+      expect(Math.max(...captain) / normal, `${squad}, captain`).toBeLessThanOrEqual(squad === 'squadpirate' ? 1.75 : 1.6);
     }
     console.log(`triangles a man: ${table.join(', ')}`);
   });
 
-  it('no two of a side are the same: any two shirt numbers make two different robots and two different biscuits', () => {
-    for (const squad of ['squadrobot', 'squadginger'] as const) {
+  it('no two of a side are the same: any two shirt numbers make two different men of it', () => {
+    for (const squad of EVERY_MAN) {
       const keys = new Set(Array.from({ length: 100 }, (_, n) => {
         const v = squadVariant({ id: 'one man', number: n });
         return squadKey(squad, v);
@@ -161,12 +179,14 @@ describe('squad skins', () => {
           const x = Math.min(...list.map((q) => q.lo[0]));
           return list.filter((q) => q.lo[0] < x + 0.01).map((q) => `${(q.lo[1] - Math.min(...list.map((r) => r.lo[1]))).toFixed(1)},${q.lo[2].toFixed(1)},${q.c}`).sort();
         };
-        const mine = back(faces(inner(f).torso), squad === 'squadastro' ? 6 : 7);
-        const spine = squad === 'squaddino' ? mine.filter((q) => q.lo[0] > -2.6 && q.lo[0] < -2.4) : mine;
+        const mine = back(faces(inner(f).torso), 7 - (CARRIED[squad] ?? 0));
+        const spine = squad in CARRIED ? mine : mine.filter((q) => q.lo[0] > -2.6 && q.lo[0] < -2.4);
         const wanted = far(back(was, 7));
-        const hidden = squad === 'squaddino' ? 2 : 0;
         const got = new Set(far(spine));
-        expect(wanted.filter((q) => !got.has(q)).length, `${squad} ${kitId} number`).toBeLessThanOrEqual(hidden);
+        const lost = wanted.filter((q) => !got.has(q));
+        expect(lost.length, `${squad} ${kitId} number`).toBeLessThanOrEqual(COVERED[squad] ?? 0);
+        // (The two digits are seven cells across: what a sheath covers is the eighth.)
+        if (squad === 'squadninja') expect(lost.every((q) => q.split(',')[1] === '3.0' || q.split(',')[0] === '0.0'), lost.join(' ')).toBe(true);
         const arm = new Set(faces(inner(f).armR).map((q) => `${q.ax}${q.s}${q.lo.map((v) => v.toFixed(1))}${q.c}`));
         expect(sleeve.every((q) => arm.has(`${q.ax}${q.s}${q.lo.map((v) => v.toFixed(1))}${q.c}`)), `${squad} ${kitId} sleeve`).toBe(true);
       }
@@ -199,6 +219,25 @@ describe('squad skins', () => {
     }
   });
 
+  it('no finger lies in the plane of his chest beside his body (his arms swing across it, and it would flicker)', () => {
+    for (const squad of SECOND) for (const p of xi) {
+      const f = inner(man(p, { squad }, 'club', p === xi[0]));
+      for (const [arm, s] of [[f.armL, -1], [f.armR, 1]] as const) {
+        const chest = faces(arm).filter((q) => q.ax === 0 && q.s > 0 && Math.abs(q.lo[0] - 2.5) < 0.01);
+        expect(chest.every((q) => (s > 0 ? q.lo[2] >= -0.01 : q.hi[2] <= 0.01)), `${squad} ${p.number}`).toBe(true);
+      }
+    }
+  });
+
+  it('the hit flash and the look by the lens have been drawn on their shapes before the match (hidden twins on the first man)', () => {
+    const bones = new BodyBones(2);
+    const men = xi.slice(5, 7).map((p, i) => { const f = man(p, { squad: 'squadskeleton' }); f.fuse(bones, i); return f; });
+    const twins = men.map((f) => f.group.children.filter((o) => !o.visible && (o as THREE.Mesh).geometry?.getAttribute('aFx')) as THREE.Mesh[]);
+    expect(twins.map((t) => t.length)).toEqual([2, 0]);
+    // (Set by hand, like his own: three.js would measure a skin it knows nothing of, and stop the whole warm up.)
+    expect((twins[0].find((o) => (o as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh).boundingSphere).not.toBeNull();
+  });
+
   it('what rests under one: hair, hats, gloves and shades where they would clip; the armband never', () => {
     const cap = (looks: LookSet, keeper = false) => man(xi[8], looks, 'club', keeper, true);
     for (const squad of SQUAD_SKIN_IDS) {
@@ -206,9 +245,9 @@ describe('squad skins', () => {
       expect(inner(f).armL.geometry).not.toBe(inner(cap({ squad })).armL.geometry);
       const band = new Set(faces(inner(f).armL).map((q) => q.c));
       expect(faces(inner(cap({ squad })).armL).every((q) => band.has(q.c)) && band.size > 4, squad).toBe(true);
-      expect(!!inner(f).shades, squad).toBe(squad === 'squadgold');
-      for (const head of ['crown', 'halo', 'icecreamhat', 'dinohood', 'diverhelm']) {
-        const keeps = squad === 'squadgold' || HATS[squad] === head;
+      expect(!!inner(f).shades, squad).toBe(squad === 'squadgold' || squad === 'squadskeleton');
+      for (const head of ALL_HATS) {
+        const keeps = keepsHat(squad, head);
         expect(squadKeepsHeadgear(squad, head)).toBe(keeps);
         expect(drawn(cap({ squad, head })).length, `${squad} ${head}`).toBe(keeps ? 7 : 6);
       }

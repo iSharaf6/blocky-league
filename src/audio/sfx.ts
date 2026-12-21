@@ -1,5 +1,6 @@
 import { rainSamples } from './ambience';
 import { MENU, SONGS, STINGS, WIN_FINAL, midiHz, type Song, type StingId, type Track, type TrackId } from './music';
+import type { MoreSound } from '../game/scenes/more';
 
 /**
  * Every sound is synthesised with WebAudio — no asset downloads, no licences, no voices.
@@ -110,7 +111,7 @@ const CLOSURES: Record<string, readonly [number, number]> = {
  * letter of VOWELS, or two for a vowel that moves ("ei" in HEY, "ow" in OH, "ai" in a shouted name); the consonant
  * in front of it is a closure (l n m w y), a breath (h) or a burst (anything else: k t p b d g s), or absent.
  */
-type SungNote = readonly [number, number, number, string, string?];
+export type SungNote = readonly [number, number, number, string, string?];
 /** A syllable to sing: its vowel(s) and the consonant in front. */
 type Syl = readonly [string, string];
 
@@ -632,6 +633,8 @@ export class Sfx {
     this.lastOoh = -9;
     this.superAt = this.oleAt = this.applauseAt = this.whistlesAt = this.lastGroan = -9;
     this.beatNext = 0;
+    this.songUntil = 0;
+    this.songGates.length = 0;
     this.voiceEnd.fill(0);
     if (old) void old.close().catch(() => {});
     this.unlock();
@@ -1424,8 +1427,9 @@ export class Sfx {
    * it, then the stadium horn over the roar (and the claps after). `side` (a match): the home side's goal is the
    * whole ground going up and then singing; the away side's is their section going wild (panned, smaller) while
    * the home crowd groans. Omitted (a menu's celebration): the home roar, no song. The music ducks under it.
+   * `sung`: a goal song has this one (audio/goalSongs.ts), so the horn, the claps and the chant leave it to that.
    */
-  goal(side?: 0 | 1): void {
+  goal(side?: 0 | 1, sung = false): void {
     if (!this.ready) return;
     const c = this.ctx!;
     const t = c.currentTime;
@@ -1449,13 +1453,13 @@ export class Sfx {
       a.f.frequency.exponentialRampToValueAtTime(800, s0 + 4);
       this.noiseBurst(s0, 3.4, 'lowpass', 900, 0.5, 0.5 * k, bus, 0.4);
       // Rhythmic claps a few seconds later.
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 9 && !sung; i++) {
         const ct = t + 2.4 + i * 0.36 + (i % 3 === 2 ? 0.12 : 0);
         this.noiseBurst(ct, 0.07, 'bandpass', 1700, 1.2, 0.22 * k, bus);
       }
       if (away) this.groanAt(t + 0.35, 0.8, 0);
       // Then the scorers' fans sing (once the roar has had its moment).
-      if (side !== undefined) {
+      if (side !== undefined && !sung) {
         const songs = side === 0 ? Sfx.HOME_GOAL_SONGS : Sfx.AWAY_GOAL_SONGS;
         this.forced = { kind: songs[this.goalSongs[side]++ % songs.length], stand: side, anthem: !away };
         this.chantT = 6;
@@ -1464,7 +1468,7 @@ export class Sfx {
         if (ch) ch.busy = 0;
       }
     }
-    if (this.sfxOn && !away) {
+    if (this.sfxOn && !away && !sung) {
       // 3. The stadium air horn, once the roar is up.
       const h0 = t + 0.55;
       for (const [f, pk] of [[233, 0.12], [466, 0.06], [349, 0.07]] as const) {
@@ -1558,6 +1562,104 @@ export class Sfx {
     const t = this.ctx!.currentTime;
     this.tone(t, 'sine', 120, 45, 0.14, 0.4);
     this.noiseBurst(t + 0.01, 0.12, 'lowpass', 420, 0.6, 0.22);
+  }
+
+  /** The showpiece celebrations' own noises (render/celebShows.ts): a beam, a cork, a cannon, an engine, a power chord, a wave. */
+  showSound(id: 'zap' | 'pop' | 'boom' | 'engine' | 'chord' | 'splash'): void {
+    if (!this.ready || !this.sfxOn) return;
+    const t = this.ctx!.currentTime + 0.003;
+    // (Your goal song is the guitar then, at his tempo: audio/goalSongs.ts.)
+    if (id === 'chord' && t < this.songUntil) return;
+    if (id === 'zap') {
+      // A wobbling rise: something is being taken up.
+      for (let i = 0; i < 7; i++) this.wet(this.toneG(t + i * 0.13, 'sine', 420 + i * 95, 640 + i * 120, 0.16, 0.16, this.sfxBus, 0.02), 0.35);
+      this.tone(t, 'sawtooth', 92, 210, 0.95, 0.07, this.sfxBus, 0.08);
+    } else if (id === 'pop') {
+      this.tone(t, 'sine', 380, 1050, 0.075, 0.4);
+      this.noiseBurst(t, 0.05, 'highpass', 1800, 0.8, 0.26);
+      this.noiseBurst(t + 0.05, 0.4, 'highpass', 5200, 0.6, 0.08, this.sfxBus, 0.03);
+    } else if (id === 'boom') {
+      this.duck(0.55, 0.9);
+      this.wet(this.toneG(t, 'sine', 130, 30, 0.7, 0.9, this.sfxBus, 0.002), 0.4);
+      this.wet(this.noiseBurst(t, 0.6, 'lowpass', 900, 0.6, 0.7, this.sfxBus, 0.002).g, 0.5);
+      this.noiseBurst(t, 0.07, 'highpass', 2200, 0.7, 0.4, this.sfxBus, 0.001);
+    } else if (id === 'engine') {
+      // Up through a gear and off again.
+      for (const [f, k] of [[1, 0.13], [1.5, 0.08], [2.02, 0.05]] as const) {
+        this.tone(t, 'sawtooth', 95 * f, 330 * f, 0.55, k, this.sfxBus, 0.04);
+        this.tone(t + 0.52, 'sawtooth', 210 * f, 420 * f, 0.6, k, this.sfxBus, 0.03);
+      }
+      const n = this.noiseBurst(t + 0.1, 0.9, 'bandpass', 1700, 2.4, 0.2, this.sfxBus, 0.12);
+      n.f.frequency.exponentialRampToValueAtTime(2600, t + 0.6);
+    } else if (id === 'chord') {
+      // E, with the amp turned right up.
+      for (const [f, k] of [[82.4, 0.16], [123.5, 0.13], [164.8, 0.12], [246.9, 0.06], [329.6, 0.04]] as const) {
+        this.wet(this.toneG(t, 'sawtooth', f, f * 0.997, 0.85, k, this.sfxBus, 0.004), 0.25);
+        this.tone(t + 0.008, 'square', f * 1.004, f, 0.6, k * 0.5, this.sfxBus, 0.004);
+      }
+      this.noiseBurst(t, 0.05, 'bandpass', 2600, 1, 0.24, this.sfxBus, 0.001);
+    } else {
+      const n = this.noiseBurst(t, 1, 'lowpass', 500, 0.5, 0.5, this.sfxBus, 0.16);
+      n.f.frequency.exponentialRampToValueAtTime(3000, t + 0.3);
+      n.f.frequency.exponentialRampToValueAtTime(350, t + 0.95);
+      this.tone(t, 'sine', 90, 44, 0.5, 0.3, this.sfxBus, 0.06);
+    }
+  }
+
+  /**
+   * The ground itself, the shop's WORLDS answering a goal and its WALKOUTS coming over (render/worldSite.ts GroundSound):
+   * a rocket, a whale, a cake going off, a volcano, a dragon, fireworks, jets, a breath of fire, boots landing, wings.
+   */
+  groundSound(id: 'rocket' | 'whale' | 'cake' | 'volcano' | 'dragon' | 'fireworks' | 'jets' | 'fire' | 'land' | 'whoosh'): void {
+    if (!this.ready || !this.sfxOn) return;
+    const t = this.ctx!.currentTime + 0.003;
+    const bus = this.sfxBus;
+    if (id === 'land') {
+      this.tone(t, 'sine', 130, 58, 0.09, 0.2);
+      this.noiseBurst(t, 0.08, 'lowpass', 600, 0.6, 0.12);
+    } else if (id === 'whoosh') this.whoosh();
+    else if (id === 'fire') {
+      const n = this.noiseBurst(t, 0.85, 'lowpass', 500, 0.7, 0.4, bus, 0.1);
+      n.f.frequency.exponentialRampToValueAtTime(2400, t + 0.3);
+      n.f.frequency.exponentialRampToValueAtTime(320, t + 0.85);
+    } else if (id === 'jets') {
+      // Far off, then all at once right overhead, the pitch dropping as they go by.
+      this.duck(0.6, 1.4);
+      const n = this.noiseBurst(t, 1.9, 'bandpass', 380, 0.8, 0.75, bus, 0.55);
+      n.f.frequency.exponentialRampToValueAtTime(1900, t + 0.62);
+      n.f.frequency.exponentialRampToValueAtTime(260, t + 1.9);
+      this.wet(n.g, 0.4);
+      for (const f of [92, 139]) this.wet(this.toneG(t, 'sawtooth', f * 1.5, f * 0.8, 1.7, 0.1, bus, 0.5), 0.3);
+    } else if (id === 'rocket' || id === 'volcano') {
+      const big = id === 'volcano';
+      this.duck(0.55, 1.6);
+      this.wet(this.toneG(t, 'sine', big ? 95 : 70, 28, 1.5, 0.85, bus, big ? 0.004 : 0.16), 0.5);
+      const n = this.noiseBurst(t, 2, 'lowpass', big ? 1200 : 420, 0.6, 0.65, bus, big ? 0.004 : 0.3);
+      n.f.frequency.exponentialRampToValueAtTime(big ? 260 : 1500, t + 1.4);
+      this.wet(n.g, 0.5);
+      if (big) for (let i = 0; i < 4; i++) this.noiseBurst(t + 0.5 + i * 0.27, 0.22, 'lowpass', 700 - i * 90, 0.7, 0.3, bus, 0.004);
+    } else if (id === 'whale') {
+      // Its song, two long slides, and the wash of water round it.
+      this.wet(this.toneG(t, 'sine', 210, 130, 0.75, 0.3, bus, 0.18), 0.7);
+      this.wet(this.toneG(t + 0.65, 'triangle', 150, 320, 0.95, 0.24, bus, 0.2), 0.7);
+      const n = this.noiseBurst(t + 0.15, 1.5, 'lowpass', 400, 0.5, 0.42, bus, 0.3);
+      n.f.frequency.exponentialRampToValueAtTime(2200, t + 0.7);
+      n.f.frequency.exponentialRampToValueAtTime(300, t + 1.6);
+    } else if (id === 'dragon') {
+      const n = this.noiseBurst(t, 0.95, 'bandpass', 240, 1.6, 0.5, bus, 0.08);
+      n.f.frequency.exponentialRampToValueAtTime(620, t + 0.3);
+      n.f.frequency.exponentialRampToValueAtTime(170, t + 0.95);
+      for (const [f, k] of [[104, 0.22], [157, 0.12], [211, 0.07]] as const) this.wet(this.toneG(t, 'sawtooth', f * 1.25, f * 0.7, 0.9, k, bus, 0.07), 0.35);
+    } else {
+      // Bangs one after another, a crackle behind each (the cake's are corks, up high).
+      const cork = id === 'cake';
+      for (let i = 0; i < 5; i++) {
+        const at = t + i * 0.24;
+        this.wet(this.toneG(at, 'sine', cork ? 320 : 150, cork ? 760 : 42, cork ? 0.08 : 0.34, 0.42, bus, 0.003), 0.35);
+        this.noiseBurst(at, cork ? 0.07 : 0.2, cork ? 'highpass' : 'lowpass', cork ? 1700 : 900, 0.7, 0.3, bus, 0.002);
+        this.noiseBurst(at + 0.09, 0.42, 'highpass', 4600 + i * 300, 0.6, 0.07, bus, 0.04);
+      }
+    }
   }
 
   /** The ball cannoned off a body (a block): a dull thud, heavier for a shot. */
@@ -1797,7 +1899,7 @@ export class Sfx {
    * Notes in time order; a chant calls this in time order too (each call takes the formants from its first note on).
    * Returns the end.
    */
-  private sing(t0: number, notes: readonly SungNote[], voices: number, level: number, who: number, spread = 0.006): number {
+  private sing(t0: number, notes: readonly SungNote[], voices: number, level: number, who: number, spread = 0.006, into?: AudioNode): number {
     const ch = this.choirs[who] ?? this.choirs[0];
     if (!ch || !notes.length) return t0;
     const c = this.ctx!;
@@ -1817,7 +1919,7 @@ export class Sfx {
       const e = c.createGain();
       e.gain.value = 0;
       e.gain.setValueAtTime(0, start);
-      e.connect(ch.input);
+      e.connect(into ?? ch.input);
       envs.push(e);
     }
     const lv = level / Math.sqrt(voices);
@@ -2694,6 +2796,8 @@ export class Sfx {
   sting(id: StingId, big = 0): void {
     if (!this.ready || !this.musicOn) return;
     const c = this.ctx!;
+    // (A goal song has the ground: no fanfare and no TV ident in another key on top of it.)
+    if ((id === 'goal' || id === 'studio') && c.currentTime < this.songUntil) return;
     const tr = STINGS[id];
     const spb = 60 / tr.bpm / 2;
     const t0 = c.currentTime + 0.05;
@@ -2892,6 +2996,176 @@ export class Sfx {
         o.stop(t + dur + 0.12);
       }
     }
+  }
+
+  /** The short scenes' own noises (ui/scenes.ts): a splash, scissors, a squeaky pen, a room laughing, a cork, a hopeful chord. */
+  sceneSound(id: 'splash' | 'snip' | 'squeak' | 'laugh' | 'pop' | 'hope' | 'clunk' | 'horn'): void {
+    if (!this.ready || !this.sfxOn) return;
+    const c = this.ctx!;
+    const t = c.currentTime + 0.005;
+    if (id === 'splash') {
+      const n = this.noiseBurst(t, 0.32, 'bandpass', 1500, 0.8, 0.4, this.sfxBus, 0.004);
+      n.f.frequency.exponentialRampToValueAtTime(420, t + 0.3);
+      this.tone(t, 'sine', 260, 80, 0.12, 0.3);
+      for (let i = 0; i < 4; i++) this.tone(t + 0.1 + i * 0.06, 'sine', 700 + i * 190, 1250 + i * 160, 0.05, 0.07);
+    } else if (id === 'snip') {
+      for (const [at, f] of [[0, 3400], [0.07, 4600]] as const) this.noiseBurst(t + at, 0.05, 'highpass', f, 1.4, 0.34, this.sfxBus, 0.002);
+      this.tone(t + 0.07, 'triangle', 2400, 3100, 0.09, 0.1);
+    } else if (id === 'squeak') {
+      for (let i = 0; i < 3; i++) this.tone(t + i * 0.11, 'triangle', 1500 + i * 130, 2050 - i * 90, 0.09, 0.05);
+    } else if (id === 'pop') {
+      this.tone(t, 'sine', 420, 980, 0.07, 0.34);
+      this.noiseBurst(t, 0.05, 'highpass', 1800, 0.8, 0.22);
+    } else if (id === 'clunk') {
+      this.tone(t, 'square', 170, 70, 0.09, 0.2);
+      this.noiseBurst(t, 0.05, 'bandpass', 2300, 1.6, 0.26, this.sfxBus, 0.002);
+      this.wet(this.toneG(t + 0.02, 'sine', 120, 118, 0.3, 0.09), 0.3);
+    } else if (id === 'horn') {
+      for (const [at, d] of [[0, 0.16], [0.24, 0.5]] as const) for (const f of [349, 440]) this.tone(t + at, 'sawtooth', f, f, d, 0.09, this.sfxBus, 0.02);
+    } else if (id === 'hope') {
+      [523, 659, 784, 1047].forEach((f, i) => this.wet(this.toneG(t + i * 0.09, 'triangle', f, f, 0.5, 0.12), 0.35));
+    } else {
+      // A dressing room in stitches: a few voices, each a run of short "ha"s falling away.
+      for (let v = 0; v < 5; v++) {
+        const f0 = 150 + v * 46 + Math.random() * 25;
+        const at = t + v * 0.05;
+        const f = c.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = 820 + v * 60;
+        f.Q.value = 2.4;
+        f.connect(this.sfxBus);
+        this.wet(f, 0.3);
+        for (let i = 0; i < 6; i++) this.tone(at + i * 0.145, 'sawtooth', f0 * (1.25 - i * 0.05), f0 * (1.02 - i * 0.05), 0.09, 0.2 * (1 - i * 0.12), f, 0.012);
+      }
+    }
+  }
+
+  /** The second dozen of short scenes (ui/scenesMore.ts): a van, a ring of keys, a fax machine, a crab... each one small. */
+  moreSound(id: MoreSound): void {
+    if (!this.ready || !this.sfxOn) return;
+    const t = this.ctx!.currentTime + 0.005;
+    const hiss = (at: number, d: number, f: number, q: number, k: number, type: BiquadFilterType = 'bandpass') => this.noiseBurst(t + at, d, type, f, q, k, this.sfxBus, 0.003);
+    const note = (at: number, type: OscillatorType, f0: number, f1: number, d: number, k: number) => this.tone(t + at, type, f0, f1, d, k);
+    switch (id) {
+      case 'motor':
+        // An old engine that misses every fourth beat, slowing to a stop.
+        for (let i = 0, at = 0; i < 17; i++) { if (i % 4 !== 2) { note(at, 'sawtooth', 74 - i * 1.4, 48, 0.07, 0.1); hiss(at, 0.05, 420, 0.9, 0.09); } at += 0.052 + i * 0.0026; }
+        break;
+      case 'bang':
+        hiss(0, 0.5, 900, 0.6, 0.7, 'lowpass'); hiss(0, 0.07, 2600, 0.7, 0.4); note(0, 'square', 130, 34, 0.22, 0.42); hiss(0.3, 0.2, 340, 1, 0.16);
+        break;
+      case 'jingle':
+        for (let i = 0; i < 9; i++) note(i * 0.045 + (i % 3) * 0.012, 'triangle', 2500 + ((i * 733) % 1500), 2300 + ((i * 733) % 1500), 0.09, 0.055);
+        break;
+      case 'snap':
+        hiss(0, 0.05, 2600, 0.8, 1.1, 'highpass'); note(0, 'square', 1500, 420, 0.06, 0.5); note(0.02, 'triangle', 3100, 2900, 0.3, 0.14);
+        break;
+      case 'creak':
+        for (let i = 0; i < 8; i++) note(i * 0.055, 'sawtooth', 190 + 26 * Math.sin(i * 1.4) + i * 9, 170 + i * 12, 0.05, 0.05);
+        hiss(0, 0.4, 900, 5, 0.05);
+        break;
+      case 'roll':
+        // A drum roll, a little louder all the way.
+        for (let i = 0; i < 19; i++) hiss(i * 0.034, 0.05, 1500, 0.7, 0.07 + i * 0.008);
+        break;
+      case 'sting':
+        for (const [at, f] of [[0, 196], [0.2, 185]] as const) for (const k of [1, 1.5, 2]) this.wet(this.toneG(t + at, 'sawtooth', f * k, f * k * 0.99, at ? 0.6 : 0.16, 0.045), 0.3);
+        note(0.2, 'sine', 92, 60, 0.5, 0.16);
+        break;
+      case 'sneeze':
+        note(0, 'triangle', 330, 560, 0.3, 0.1); hiss(0.42, 0.26, 2400, 0.6, 0.55); note(0.42, 'sawtooth', 520, 150, 0.2, 0.16);
+        break;
+      case 'scribble':
+        for (let i = 0; i < 6; i++) hiss(i * 0.05, 0.045, 3000 + 700 * (i % 2), 1.8, 0.36);
+        break;
+      case 'snore':
+        for (let i = 0; i < 12; i++) note(i * 0.045, 'sawtooth', 78 + i * 1.5, 66, 0.045, 0.05 + 0.006 * i); note(0.68, 'sine', 900, 1500, 0.34, 0.035);
+        break;
+      case 'rip':
+        for (let i = 0; i < 8; i++) hiss(i * 0.018, 0.035, 2200 + i * 260, 0.9, 0.5);
+        break;
+      case 'beep': note(0, 'sine', 980, 980, 0.12, 0.3); break;
+      case 'hoist':
+        for (let i = 0; i < 9; i++) note(i * 0.032, 'triangle', 700 + i * 120, 820 + i * 130, 0.03, 0.09); note(0.02, 'sine', 210, 840, 0.3, 0.16);
+        break;
+      case 'drip': this.wet(this.toneG(t, 'sine', 620, 1500, 0.07, 0.2), 0.45); note(0.07, 'sine', 1240, 980, 0.05, 0.06); break;
+      case 'snow': hiss(0, 0.13, 900, 0.7, 0.9, 'lowpass'); hiss(0.01, 0.09, 3600, 0.8, 0.2); note(0, 'sine', 200, 96, 0.09, 0.4); break;
+      case 'splat':
+        hiss(0, 0.22, 620, 0.8, 0.6, 'lowpass'); note(0, 'sine', 210, 62, 0.16, 0.36); for (let i = 0; i < 4; i++) note(0.1 + i * 0.07, 'sine', 420 - i * 40, 260, 0.05, 0.07);
+        break;
+      case 'gull': for (const [at, f] of [[0, 1500], [0.26, 1720], [0.5, 1500]] as const) note(at, 'sawtooth', f, f * 0.68, 0.17, 0.032); break;
+      case 'claws': for (let i = 0; i < 5; i++) { hiss(i * 0.07 + (i % 2) * 0.012, 0.018, 3300, 2.4, 0.2, 'highpass'); note(i * 0.07, 'square', 1250, 760, 0.02, 0.06); } break;
+      case 'phones':
+        // Three of them, none in time with the others.
+        for (const [at, f] of [[0, 1180], [0.06, 1460], [0.13, 940]] as const) for (let r = 0; r < 2; r++) for (let i = 0; i < 9; i++) note(at + r * 0.46 + i * 0.034, 'square', f * (i % 2 ? 1.19 : 1), f * (i % 2 ? 1.19 : 1), 0.028, 0.03);
+        break;
+      case 'fax':
+        for (let i = 0; i < 7; i++) note(i * 0.045, 'square', 1700 + ((i * 977) % 900), 1650 + ((i * 977) % 900), 0.04, 0.03); hiss(0.1, 0.42, 1200, 3, 0.1);
+        break;
+      case 'tick': note(0, 'square', 1900, 1500, 0.022, 0.32); hiss(0, 0.016, 4200, 1.4, 0.4, 'highpass'); break;
+      case 'camera': hiss(0, 0.03, 4000, 1.4, 0.3, 'highpass'); hiss(0.07, 0.04, 2600, 1.4, 0.24); note(0.1, 'sine', 2400, 5200, 0.4, 0.02); break;
+      case 'heart': note(0, 'sine', 78, 46, 0.12, 0.44); note(0.16, 'sine', 66, 40, 0.14, 0.32); break;
+      case 'murmur': hiss(0, 1.5, 420, 0.7, 0.09); hiss(0.1, 1.2, 760, 1.2, 0.05); break;
+      case 'wind': { const n = this.noiseBurst(t, 1.6, 'bandpass', 420, 1.3, 0.15, this.sfxBus, 0.5); n.f.frequency.linearRampToValueAtTime(860, t + 0.8); n.f.frequency.linearRampToValueAtTime(380, t + 1.6); break; }
+    }
+  }
+
+  // ------------------------------------------------------------------ goal songs (src/audio/goalSongs.ts)
+
+  /** A goal song is on until this audio time: the chants, shouts, stings and surges wait for it. */
+  private songUntil = 0;
+  /** What the crowd is singing and clapping of it, so it can be hushed when the song turns to its last word. */
+  private songGates: GainNode[] = [];
+
+  /**
+   * Where a goal song plays: the context and the music's bus. Null with MUSIC off, or with no sound yet (`waking`: a
+   * context that has only just been asked to start will do).
+   */
+  songDeck(waking = false): { ctx: AudioContext; bus: AudioNode } | null {
+    return this.ctx && this.musicOn && (waking || this.ready) ? { ctx: this.ctx, bus: this.musicBus } : null;
+  }
+
+  /** The ground is the song's until audio time `until`. */
+  songHold(until: number): void {
+    this.songUntil = until;
+    if (!this.ctx) return;
+    this.roarUntil = until;
+    this.forced = null;
+    this.chantT = Math.max(this.chantT, until - this.ctx.currentTime + 4);
+  }
+
+  /**
+   * The stand joins in with a goal song at audio time `t`: `notes` sung (times from `t`), `claps` clapped, `k` as hard
+   * as a chant. Louder and fuller the bigger the ground, like everything the crowd does; nothing with CROWD off.
+   */
+  singAlong(t: number, notes: readonly SungNote[], claps: readonly number[], stand: Stand, k: number): void {
+    if (!this.ready || !this.crowdOn) return;
+    const c = this.ctx!;
+    const level = VOICE_LEVEL * CHANT_LEVEL * k;
+    const gate = (to: AudioNode): GainNode => {
+      const g = c.createGain();
+      g.connect(to);
+      this.songGates.push(g);
+      if (this.songGates.length > 6) this.songGates.shift();
+      return g;
+    };
+    const choir = this.choirs[stand] ?? this.choirs[0];
+    const voices = Math.round(4 + this.size * 3 + this.fill);
+    const last = notes[notes.length - 1];
+    if (last && choir && this.claim(voices + 1, t + last[0] + last[1])) {
+      choir.busy = this.sing(t, notes, voices, level, stand, 0.006, gate(choir.input));
+      this.duckBed(t, choir.busy);
+    }
+    if (claps.length) {
+      const hands = gate(this.standBus(stand));
+      for (const at of claps) this.clap(t + at, level * 1.7, hands);
+    }
+  }
+
+  /** The stand stops where it is at audio time `t` (the song turns to its last word, or goes). */
+  hushSong(t: number): void {
+    for (const g of this.songGates) g.gain.setTargetAtTime(0, t, 0.025);
+    this.songGates.length = 0;
   }
 
   setMusic(on: boolean): void {

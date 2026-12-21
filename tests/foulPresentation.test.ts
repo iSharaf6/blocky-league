@@ -79,7 +79,10 @@ function sessionFor(m: Match) {
   writeFrame(m, frame, 0);
   const hud = {
     commentary: vi.fn(), card: vi.fn(), show: vi.fn(), toastMsg: vi.fn(), setCinematic: vi.fn(), setSkippable: vi.fn(),
+    root: { classList: { toggle: vi.fn() } },
   };
+  // THE CALL: what was given, in its one place (ui/presentHud.ts).
+  const present = { call: vi.fn(), endCall: vi.fn(), hideChant: vi.fn(), update: vi.fn(), showSub: vi.fn(), hideSub: vi.fn() };
   const refState = { x: -15, z: 3, faceX: -13.3, faceZ: 3 };
   const view = {
     frameHook: null as ((f: Float32Array, dt: number) => void) | null,
@@ -101,7 +104,7 @@ function sessionFor(m: Match) {
   const subScene = { begin: vi.fn(), update: vi.fn(), end: vi.fn() };
   const session = Object.create(MatchSession.prototype) as MatchSession;
   Object.assign(session, {
-    match: m, foulPresentation: beat, hud, view, cam, demo: false, paused: false, driver: null,
+    match: m, foulPresentation: beat, hud, present, view, cam, demo: false, paused: false, driver: null,
     opt: { kits: [m.teams[0].kit, m.teams[1].kit] }, tally: { sub: vi.fn(), observe: vi.fn() }, lastPasser: [-1, -1],
     wearing: m.players.map((p) => p.def), subQueue: [], subCut: null,
     subScene, subSt: newSubStage(), sceneShot: { px: 0, py: 20, pz: 40, tx: 0, ty: 0, tz: 0, fov: 30 }, sceneKeep: [], sceneClear: 0,
@@ -113,14 +116,14 @@ function sessionFor(m: Match) {
     tryAt: new Float64Array(22).fill(-100), latch: { pass: false, shoot: false, through: false, power: false },
     holdKick: null, foulOn: -1, foulAt: { x: 0, z: 0 }, foulBy: { x: 0, z: 0 },
     world: { quality: 'high', camera: {}, focusShadows: vi.fn() },
-    stadium: { setArchVisible: vi.fn(), updateGlare: vi.fn(), update: vi.fn() },
+    stadium: { meetNets: vi.fn(), setArchVisible: vi.fn(), updateGlare: vi.fn(), update: vi.fn() },
     effects: { dust: vi.fn(), grass: vi.fn(), update: vi.fn() }, fxKit: { update: vi.fn() },
     weather: { kind: 'clear', update: vi.fn() }, flash: { update: vi.fn() }, clips: { update: vi.fn(), recording: false },
     holdLesson: () => false, updateFrameFx: vi.fn(), updateBlitz: vi.fn(), updateFades: vi.fn(),
     updateAtmosphere: vi.fn(), updateHud: vi.fn(), updateGhost: vi.fn(),
   });
   const events = (list: MatchEvent[]) => (session as unknown as { handleEvents(e: MatchEvent[]): void }).handleEvents(list);
-  return { session, beat, hud, view, cam, subScene, events };
+  return { session, beat, hud, present, view, cam, subScene, events };
 }
 
 /** Rendered 0.1 s frames in the foul beat: one more than this is past it. */
@@ -177,7 +180,8 @@ describe('the tackle has time to read before the referee decision', () => {
     expect(h.hud.card).toHaveBeenCalledWith(by.side, second ? 'red' : 'yellow', by.idx);
     expect(h.view.showCard).not.toHaveBeenCalled();
     // The decision is named at the whistle, with its reason; the card waits for the beat.
-    expect(h.hud.show.mock.calls).toEqual([['FOUL', expect.stringContaining(` BY ${by.def.number} `), 'small foul', expect.any(Number)]]);
+    expect(h.present.call.mock.calls).toEqual([['foul', 'FOUL', expect.stringContaining(` BY ${by.def.number} `), expect.any(Number)]]);
+    expect(h.hud.show).not.toHaveBeenCalled();
     expect(h.beat.impact(m.phase, m.restart)).toBe(true);
     const clock = m.clock;
     const phaseT = m.phaseT;
@@ -196,9 +200,10 @@ describe('the tackle has time to read before the referee decision', () => {
       const [, x, z] = h.view.showCard.mock.calls[0];
       expect(Math.hypot(x - by.pos.x, z - by.pos.z)).toBeGreaterThan(0.3);
     }
-    expect(h.hud.show).toHaveBeenCalledWith(second ? 'RED CARD' : 'YELLOW CARD',
-      second ? `${by.def.name}, second yellow` : by.def.name, expect.any(String), expect.any(Number));
-    expect(h.hud.toastMsg.mock.calls.filter(([text]) => text === 'FREE KICK')).toHaveLength(1);
+    expect(h.present.call).toHaveBeenLastCalledWith(second ? 'red' : 'yellow', second ? 'RED CARD' : 'YELLOW CARD',
+      `${by.def.name.toUpperCase()}${second ? ', SECOND YELLOW' : ''}`, expect.any(Number));
+    // (The free kick is not announced over the card: the plate turns over to it once the ball is set.)
+    expect(h.present.call.mock.calls.filter(([, title]) => title === 'FREE KICK')).toHaveLength(0);
     h.session.update(0.1);
     expect(h.view.showCard).toHaveBeenCalledTimes(1);
   });
@@ -229,11 +234,11 @@ describe('the tackle has time to read before the referee decision', () => {
     const h = sessionFor(m);
     h.events(events);
     // "PENALTY!" and its reason at the whistle, the referee pointing to the spot; the card only after the beat.
-    expect(h.hud.show.mock.calls.map(([title]) => title)).toEqual(['PENALTY!']);
+    expect(h.present.call.mock.calls.map(([, title]) => title)).toEqual(['PENALTY!']);
     expect(h.view.refPoint).toHaveBeenCalledWith(expect.any(Number), m.restart!.x, m.restart!.z);
     expect(h.view.showCard).not.toHaveBeenCalled();
     for (let i = 0; i <= BEAT_TICKS; i++) h.session.update(0.1);
-    expect(h.hud.show.mock.calls.map(([title]) => title)).toEqual(['PENALTY!', 'YELLOW CARD']);
+    expect(h.present.call.mock.calls.map(([, title]) => title)).toEqual(['PENALTY!', 'YELLOW CARD']);
     expect(h.view.showCard).toHaveBeenCalledTimes(1);
     expect(m.phase === 'out' || m.phase === 'restart').toBe(true);
     expect(m.stats.shots[0]).toBe(0);
@@ -285,10 +290,11 @@ describe('the tackle has time to read before the referee decision', () => {
     expect(by.def.id).not.toBe(id);
     h.session.resume();
     for (let i = 0; i < BEAT_TICKS - 1; i++) h.session.update(0.1);
-    expect(h.hud.show).toHaveBeenCalledWith('YELLOW CARD', name, expect.any(String), expect.any(Number));
+    expect(h.present.call).toHaveBeenCalledWith('yellow', 'YELLOW CARD', name.toUpperCase(), expect.any(Number));
     expect(h.view.showCard.mock.calls[0][4]).toBe(false);
     expect(h.view.pinPlayer).not.toHaveBeenCalled();
     // The card does not pin the replacement; his queued touchline scene can start after the verdict.
+    h.session.update(0.1);
     expect(h.cam.mode).toBe('scene');
     expect(h.subScene.begin).toHaveBeenCalledWith(expect.objectContaining({ id }), by.def, m.teams[by.side].kit, false);
     expect(h.hud.card).toHaveBeenCalledTimes(1);

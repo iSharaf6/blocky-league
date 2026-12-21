@@ -14,6 +14,9 @@ import {
   BeachBalls, FairyLights, HotAirBalloons, Mascot, PINWHEEL_SPAN, cornerFlagGeometry, crestLawnGeometry, flagTexture, mascotKind, mowColor, nameBitmap,
   netAlpha, netColor, netWebAlpha, sheet, tifoTexture, webNetUV, type FairySpan,
 } from '../render/stadiumStyle';
+import { SongProp } from '../render/songProp';
+import { WorldStage } from '../render/worldStage';
+import { Walkout, isWalkout } from '../render/walkouts';
 import { crestFor, type CrestDesign } from '../core/crest';
 import { stripeSafeSecond } from '../core/noStripeClash';
 import { BoxBuilder, voxelMaterial } from '../render/voxel';
@@ -241,10 +244,10 @@ function mateBeat(k: number, t: number): Beat {
 // ---------------------------------------------------------------- Club Pass award moves (meta/passAwards.ts)
 
 /** The moment of each showpiece its tile shows: the loop, the drop, held high, the gallop (s). */
-const SHOWPIECE_STILL: { readonly [k: string]: number } = { jetpack: 2.2, djdrop: 2.6, throne: 2.7, trexride: 2.4 };
+const SHOWPIECE_STILL: { readonly [k: string]: number } = { jetpack: 2.2, djdrop: 2.6, throne: 2.7, trexride: 2.4, ufolift: 2.5, racecar: 2.4, cannon: 3.1, rockstar: 2.5, surfwave: 2.2 };
 
 /** How many team-mates a move brings on (the pile's two divers, the pins, the frogs, the carriers and two clapping). */
-const STAGE_MATES: { readonly [k: string]: number } = { pile: 2, bowling: 3, leapfrog: 2, shoulders: 4, jetpack: 4, djdrop: 4, throne: 4, trexride: 4 };
+const STAGE_MATES: { readonly [k: string]: number } = { pile: 2, bowling: 3, leapfrog: 2, shoulders: 4, jetpack: 4, djdrop: 4, throne: 4, trexride: 4, ufolift: 4, racecar: 4, cannon: 4, rockstar: 4, surfwave: 4 };
 
 /**
  * The big block's diagonal, nearly square to the lens and its longest straight run: `d` along it (+ to the right
@@ -370,6 +373,10 @@ interface Props {
   fairy: FairyLights | null;
   beach: BeachBalls | null;
   hab: HotAirBalloons | null;
+  /** A walkout that brings the team on itself: parachutes, jets, the dragon. */
+  walk: Walkout | null;
+  /** A GOAL SONG's boombox, jumping to the beat of the song being tried. */
+  song: SongProp | null;
 }
 
 const WHITE = 0xfbfbf4;
@@ -408,6 +415,9 @@ export class ShopStage {
   /** Seconds into the current show (restarts on every set()). */
   private t = 0;
   private props: Props | null = null;
+  /** A WORLD on show: a picture of its own, sky and all (render/worldStage.ts); behind the line-up for a set or a try on. */
+  private world: WorldStage | null = null;
+  private worldKey = '';
   private wear: StageWear = { kit: 'club', looks: {}, ball: 'classic', goalfx: 'club', decor: {} };
   private tryOn: StageWear | null = null;
   /** What the current show puts on (the item on show over the wear). */
@@ -524,6 +534,7 @@ export class ShopStage {
   /** Under the floodlights (the glowing trim and the neon lights show), or back in the daylight. */
   setNight(on: boolean): void {
     this.nightOn = on;
+    if (this.world) this.buildWorld(this.world.id);
     this.lightFor(this.show);
   }
 
@@ -636,6 +647,8 @@ export class ShopStage {
   private apply(show: StageShow): void {
     const { cat } = show;
     const w = (this.cur = this.wearFor(show));
+    this.buildWorld(cat === 'decor' || cat === 'bundle' || cat === 'tryon' ? w.decor.world ?? '' : '');
+    if (this.worldAlone) return;
     this.dress(this.styled(w.kit, w.looks));
     const kind = this.sceneOf(show);
     const slot = cat === 'decor' ? decorSlot(show.id) : cat === 'look' ? LOOK_SLOT_OF[show.id as LookId] : undefined;
@@ -681,6 +694,39 @@ export class ShopStage {
     this.buildProps(decor, kind === 'decor' ? slot ?? '' : 'lineup', bigBlock);
     this.lightFor(show);
     this.frameLens(show, kind, slot);
+  }
+
+  /** Is the WORLD the whole of the picture (its own item), not the backdrop to a line-up? */
+  private get worldAlone(): boolean {
+    return !!this.world && this.show.cat === 'decor';
+  }
+
+  /** The world on show, made when it is wanted and freed when it is not. */
+  private buildWorld(id: string): void {
+    const key = id ? `${id}|${this.nightOn}` : '';
+    if (key === this.worldKey) return;
+    this.world?.dispose();
+    this.world = null;
+    this.worldKey = key;
+    if (!id || !this.renderer) return;
+    const { kit, short, name } = this.club;
+    const second = kit.shirt2 === kit.shirt ? WHITE : kit.shirt2;
+    this.world = new WorldStage(id, { shirt: kit.shirt, shirt2: stripeSafeSecond(kit.shirt, second), short, name, crest: this.crest }, this.nightOn);
+  }
+
+  /** Draw the show: the world alone, or the stage (with the world behind it, where one is worn). */
+  private draw(r: THREE.WebGLRenderer): void {
+    const w = this.world;
+    if (!w) {
+      r.render(this.scene, this.camera);
+      return;
+    }
+    r.render(w.scene, w.camera);
+    if (this.worldAlone) return;
+    r.autoClear = false;
+    r.clearDepth();
+    r.render(this.scene, this.camera);
+    r.autoClear = true;
   }
 
   /** The lens for a show: how far back, where it looks, and how much higher than a standing player's lens. */
@@ -732,9 +778,11 @@ export class ShopStage {
         case 'net': L.back = 1.7; L.look = 0.9; break;
         case 'flags': L.back = 1.6; L.look = 1.1; L.lx = -0.6; L.lz = -0.6; break;
         case 'seats': case 'tifo': L.back = 2.3; L.look = 1.3; L.lx = -1.2; break;
-        case 'kickoff': L.back = 2.5; L.look = 1.4; break;
+        // (A walkout that comes over needs the sky it comes out of.)
+        case 'kickoff': L.back = isWalkout(id) ? 2.95 : 2.5; L.look = isWalkout(id) ? 2.05 : 1.4; break;
         case 'lights': L.back = 2.5; L.look = 1.3; break;
         case 'mascot': L.back = 1.5; L.look = 1.35; break;
+        case 'song': L.back = 1.9; L.look = 1.2; break;
       }
     }
   }
@@ -784,7 +832,7 @@ export class ShopStage {
     this.freeProps();
     const P: Props = {
       key, group: new THREE.Group(), free: [], flags: [], beams: [], leds: [], mascot: null, danceN: -1, tifo: null, surfer: null, net: null, netHitN: -1,
-      spins: [], fairy: null, beach: null, hab: null,
+      spins: [], fairy: null, beach: null, hab: null, walk: null, song: null,
     };
     this.props = P;
     this.scene.add(P.group);
@@ -800,6 +848,7 @@ export class ShopStage {
       const alpha = web ? netWebAlpha(shape.width, shape.height, shape.depth) : netAlpha(netId === 'nethex', netId.startsWith('netpass'));
       P.free.push(alpha);
       const net = new GoalNet(-1, alpha, 0.045, shape);
+      net.setWind(0.02);
       const geo = net.mesh.geometry;
       // (The web is one picture over the whole net, read through its own uv set: the match's own layout.)
       if (web) webNetUV(geo, shape.goalX, shape.width, shape.height, shape.depth);
@@ -1000,6 +1049,16 @@ export class ShopStage {
       P.free.push(hab);
       P.group.add(hab.group);
     }
+    // PARACHUTES, JETS, THE DRAGON: over and round the line-up (updateProps, and poseLineup for who is in the air).
+    if (isWalkout(decor.kickoff)) {
+      P.walk = new Walkout(decor.kickoff, shirt, shirt2, 0);
+      P.group.add(P.walk.group);
+    }
+    // A GOAL SONG by itself: what you hear, as something to look at.
+    if (focus === 'song' && decor.song) {
+      P.song = new SongProp(decor.song);
+      P.group.add(P.song.group);
+    }
     // The mascot, on its own block or beside the line-up.
     if (decor.mascot) {
       const m = new Mascot(mascotKind(decor.mascot), shirt, shirt2, focus === 'mascot' ? 0 : 0.6, focus === 'mascot' ? 0 : -edge + 0.7, FACE);
@@ -1024,6 +1083,8 @@ export class ShopStage {
     if (!P) return;
     P.net?.mesh.removeFromParent();
     P.mascot?.dispose();
+    P.walk?.dispose();
+    P.song?.dispose();
     P.group.removeFromParent();
     for (const f of P.free) f.dispose();
     this.props = null;
@@ -1033,6 +1094,8 @@ export class ShopStage {
 
   /** Pose everything `t` s into the current show; `dt` drives the pose blends and the particles (0: a still). */
   private frame(t: number, dt: number): void {
+    this.world?.update(dt);
+    if (this.worldAlone) return;
     // (The kit materials' clock: flames flicker and gold glints on the props too, whoever wears what.)
     tickKitFx();
     const { cat, id } = this.show;
@@ -1138,6 +1201,8 @@ export class ShopStage {
         P.netHitN = n;
         P.net.punch(-1.88, 0.8, -0.1, 1.2);
       }
+      // (The ball goes on into the net as far as the net lets it, and comes back out with it.)
+      if (!lineup) this.ball.position.x += P.net.give.x;
     }
     if (dt > 0 && n !== R.burstAt && u >= (lineup ? 0.2 : contact) && fxId) {
       R.burstAt = n;
@@ -1181,6 +1246,11 @@ export class ShopStage {
       f.group.rotation.y = FACE + Math.sin(t * 0.6 + i) * 0.12;
       f.pose(cheer ? { ...BASE, celebrate: CELEB.armsUp, stateT: t, dt } : { ...BASE, state: PSTATE.move, speed: 0, look: Math.sin(t * 0.7 + i * 1.7) * 0.5, dt }, t + i * 0.37);
     }
+    this.props?.walk?.stage(t, dt, FACE, LINEUP, all.length, (i, y, pose) => {
+      const f = all[i];
+      if (!f?.group.visible) return;
+      if (pose) f.pose({ ...BASE, y, celebrate: pose === 'air' ? CELEB.award : pose === 'land' ? CELEB.crouch : CELEB.armsUp, kickT: 1, stateT: t, dt }, t + i * 0.37);
+    });
     if (this.ball.visible && this.show.cat !== 'goalfx') {
       const hop = Math.abs(Math.sin(t * 3.2)) * 0.18;
       this.ball.position.set(LINEUP[0][0] + 0.42, 0.13 + hop, LINEUP[0][1] + 0.38);
@@ -1265,6 +1335,7 @@ export class ShopStage {
     for (let i = 0; i < P.flags.length; i++) P.flags[i].rotation.y = (P.flags[i].userData.y0 ?? (P.flags[i].userData.y0 = P.flags[i].rotation.y)) + Math.sin(t * 3 + i * 1.3) * 0.4;
     for (const sp of P.spins) sp.rotation.z = -t * 4.5;
     P.fairy?.update(t);
+    P.song?.update(t);
     P.beach?.update(t, 0);
     if (P.hab) {
       // Each rises from behind the block's back edge and drifts up out of the frame, one after another.
@@ -1347,12 +1418,16 @@ export class ShopStage {
 
   /** Frame the lens for the show in a w x h canvas (`tight`: a tile's still, closer in). */
   private aim(w: number, h: number, tight = false): void {
+    this.world?.aim(w, h);
+    if (this.worldAlone) return;
     const cam = this.camera;
     cam.aspect = w / h;
     const L = this.lens;
     let back = L.back / Math.min(1, cam.aspect);
     // (A squad skin's tile keeps its distance: three whole heads, not one and two halves.)
     if (tight) back *= this.show.cat === 'goalfx' || this.show.cat === 'trail' ? 0.92 : LOOK_SLOT_OF[this.show.id as LookId] === 'squad' ? 1.1 : 0.84;
+    // (The shop's wide tiles are a thumb tall: what is on sale fills them, the ball, the shirt, the move.)
+    if (tight && cam.aspect > 1.2) back *= WIDE_TILE[LOOK_SLOT_OF[this.show.id as LookId] ?? this.show.cat] ?? 1;
     // (A set's picture on a small phone is a strip: in close on the team's faces, not five specks in the middle.)
     const strip = !tight && this.show.cat === 'bundle' && cam.aspect > 2.6;
     if (strip) back *= 0.72;
@@ -1388,7 +1463,7 @@ export class ShopStage {
     }
     r.setSize(w, h, false);
     this.aim(w, h);
-    r.render(this.scene, this.camera);
+    this.draw(r);
     const g = c.getContext('2d');
     if (g) {
       g.clearRect(0, 0, bw, bh);
@@ -1398,10 +1473,10 @@ export class ShopStage {
 
   /**
    * A still of `show` at `t` s into its loop (by default: a goal explosion or trail at its best moment), `px`
-   * square, as a PNG data URL (the item tiles); null without WebGL. An effect is run up to that moment in a set of
+   * by `ph` (square unless said), as a PNG data URL (the item tiles); null without WebGL. An effect is run up to that moment in a set of
    * its own; the live show carries on afterwards where it was.
    */
-  still(show: StageShow, t?: number, px = 160): string | null {
+  still(show: StageShow, t?: number, px = 160, ph = px): string | null {
     const r = this.renderer;
     if (!r) return null;
     const keep = this.show;
@@ -1411,11 +1486,17 @@ export class ShopStage {
     const keepNight = this.nightOn;
     this.nightOn = false;
     this.show = show;
+    // (A WORLD on the live stage waits as it is, never built again for every tile.)
+    const world = this.world;
+    const worldKey = this.worldKey;
+    this.world = null;
+    this.worldKey = '';
     // (A kit's tile is the captain alone; a set's, the line-up.)
     if (show.cat === 'kit') this.view = 'solo';
     this.apply(show);
-    r.setSize(px, px, false);
-    this.aim(px, px, true);
+    r.setSize(px, ph, false);
+    if (this.worldAlone) this.world!.toStill();
+    this.aim(px, ph, true);
     const fx = show.cat === 'goalfx' || show.cat === 'trail';
     if (fx) {
       const at = t ?? (show.cat === 'goalfx' ? 0.45 + (goalShow(show.id)?.still ?? 0.4) : trailDef(show.id)?.still ?? 0.6);
@@ -1432,7 +1513,7 @@ export class ShopStage {
     }
     let url: string | null = null;
     try {
-      r.render(this.scene, this.camera);
+      this.draw(r);
       url = r.domElement.toDataURL('image/png');
     } catch {
       url = null;
@@ -1447,6 +1528,9 @@ export class ShopStage {
     this.t = keepT;
     this.view = keepView;
     this.nightOn = keepNight;
+    (this.world as WorldStage | null)?.dispose();
+    this.world = world;
+    this.worldKey = worldKey;
     this.apply(keep);
     return url;
   }
@@ -1460,6 +1544,8 @@ export class ShopStage {
       r.kit.dispose();
     }
     this.freeProps();
+    this.world?.dispose();
+    this.world = null;
     this.top?.geometry.dispose();
     for (const f of [this.hero, ...this.mates, this.keeper]) f.dispose();
     this.showpiece.dispose();
@@ -1470,14 +1556,19 @@ export class ShopStage {
   }
 }
 
+/** How much closer in a wide tile's picture stands than a square one's. */
+const WIDE_TILE: { readonly [cat: string]: number } = { ball: 0.66, kit: 0.8, celebration: 0.84, head: 1.3, hair: 1.25 };
+
 /** The stadium style slot of a decor id (core/save.ts DECOR_SLOT_OF), without importing the whole table here. */
 function decorSlot(id: string): string | undefined {
+  if (id.startsWith('world')) return 'world';
   if (id.startsWith('mow')) return 'pitch';
   if (id.startsWith('net')) return 'net';
   if (id.startsWith('flag')) return 'flags';
   if (id === 'seatname') return 'seats';
   if (id.startsWith('tifo')) return 'tifo';
   if (id.startsWith('kick')) return 'kickoff';
+  if (id.startsWith('song')) return 'song';
   if (id.startsWith('light')) return 'lights';
   if (id.startsWith('mascot')) return 'mascot';
   return undefined;

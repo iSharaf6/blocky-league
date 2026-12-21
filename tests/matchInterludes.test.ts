@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  INTERLUDE_SECONDS, MatchInterlude, TUNNEL_HIDE_Z, TUNNEL_MOUTH_Z, applyInterlude, interludeOrder, interludeShot,
+  INTERLUDE_SECONDS, MatchInterlude, applyInterlude, interludeOrder, interludeShot,
   type MatchInterludeKind,
 } from '../src/game/matchInterludes';
 import { FRAME_LEN, PF, STATE_CODE, writeFrame } from '../src/game/replay';
@@ -12,6 +12,7 @@ import { Match } from '../src/sim/match';
 import { HALF_W } from '../src/sim/constants';
 import { SCENE_STYLE } from '../src/game/scenePoses';
 import { MOTM_S } from '../src/game/showcase';
+import { HALF_MENU_S } from '../src/game/stoppage';
 import { SEP_MARK } from '../src/ui/text';
 
 const home = Array.from({ length: 11 }, (_, i) => i);
@@ -19,7 +20,7 @@ const away = home.map((i) => i + 11);
 const newShot = () => ({ px: 0, py: 0, pz: 0, tx: 0, ty: 0, tz: 0, fov: 0 });
 
 describe('local match stories', () => {
-  it.each<MatchInterludeKind>(['halftime', 'return', 'victory', 'debrief', 'sportsmanship'])('%s ends once, within a few seconds, with a safe opening-tap grace', (kind) => {
+  it.each<MatchInterludeKind>(['victory', 'debrief', 'sportsmanship'])('%s ends once, within a few seconds, with a safe opening-tap grace', (kind) => {
     const scene = new MatchInterlude(kind, home, away);
     expect(scene.tick(0.1, true)).toBe(false);
     expect(scene.tick(0.1, true)).toBe(false);
@@ -35,44 +36,11 @@ describe('local match stories', () => {
   it('holds a captain-first cast snapshot, including only eligible actors supplied by the session', () => {
     const ids = [0, 2, 5, 8];
     const sorted = interludeOrder(ids, 5);
-    const scene = new MatchInterlude('halftime', sorted, [11, 12]);
+    const scene = new MatchInterlude('sportsmanship', sorted, [11, 12]);
     sorted.pop();
     expect(scene.actors).toEqual([5, 0, 2, 8, 11, 12]);
     expect(interludeOrder(ids, -1)).toEqual(ids);
     expect(scene.actors).not.toContain(1);
-  });
-
-  it('walks both teams into the covered passage and returns them facing the pitch', () => {
-    const f = new Float32Array(FRAME_LEN);
-    const exit = new MatchInterlude('halftime', home, away);
-    applyInterlude(f, exit, 3);
-    const initial = f[1];
-    expect(initial).toBeLessThan(HALF_W);
-    expect(f[PF + 1]).toBeLessThan(initial);
-    expect(f[11 * PF]).toBeGreaterThan(f[0]);
-    expect(f[7]).toBeGreaterThan(1);
-    expect(f[4]).toBe(STATE_CODE.celebrate);
-    expect(f[13]).toBe(SCENE_STYLE.walkTalk);
-    expect(Math.sin(f[3])).toBeGreaterThan(0.99);
-    exit.age = INTERLUDE_SECONDS.halftime * 0.8;
-    applyInterlude(f, exit, 5);
-    expect(f[1]).toBeGreaterThan(initial + 4);
-    expect(f[1]).toBeLessThan(TUNNEL_HIDE_Z);
-    exit.age = INTERLUDE_SECONDS.halftime;
-    applyInterlude(f, exit, 6);
-    expect(f[1]).toBeGreaterThan(HALF_W + 20); // Inside the covered passage, never through the stand behind it.
-
-    const back = new MatchInterlude('return', home, away);
-    applyInterlude(f, back, 10);
-    expect(f[1]).toBeGreaterThan(TUNNEL_MOUTH_Z);
-    expect(Math.sin(f[3])).toBeLessThan(-0.99);
-    back.age = INTERLUDE_SECONDS.return;
-    applyInterlude(f, back, 13);
-    expect(f[1]).toBeCloseTo(initial);
-    expect(f[PF + 1]).toBeGreaterThan(f[1]);
-    expect(f[8]).toBe(0);
-    expect(f[12]).toBe(0);
-    expect(f[14]).toBe(0);
   });
 
   it('opponents approach one another, greet once, then pass and applaud instead of freezing in the greeting', () => {
@@ -96,18 +64,6 @@ describe('local match stories', () => {
     expect(Math.sin(f[3])).toBeGreaterThan(0.99);
   });
 
-  it('makes the leading halftime players chat while still walking, while the trailing side stays composed', () => {
-    const scene = new MatchInterlude('halftime', home, away, { leadSide: 0 });
-    const f = new Float32Array(FRAME_LEN);
-    scene.age = 1.2;
-    applyInterlude(f, scene, 1.2);
-    expect(f[13]).toBe(SCENE_STYLE.walkTalk);
-    expect(f[7]).toBeGreaterThan(1);
-    expect(f[11 * PF + 4]).toBe(STATE_CODE.move);
-    expect(f[11 * PF + 7]).toBeGreaterThan(1);
-    expect(f[0]).not.toBe(f[PF]);
-  });
-
   it('shows the winning club celebrating with actual captain-first actors, home or away', () => {
     const f = new Float32Array(FRAME_LEN);
     for (const side of [0, 1] as const) {
@@ -119,7 +75,6 @@ describe('local match stories', () => {
       const captain = side === 0 ? 7 : 19;
       expect(f[captain * PF + 13]).toBe(4);
       expect(f[scene.actors[1] * PF + 13]).toBe(13);
-      expect(scene.tunnel).toBe(false);
     }
   });
 
@@ -143,7 +98,7 @@ describe('local match stories', () => {
     expect(f[13 * PF + 13]).toBe(SCENE_STYLE.walkTalk);
   });
 
-  it.each<MatchInterludeKind>(['halftime', 'return', 'victory', 'debrief', 'sportsmanship'])('%s changes the drawn frame while preserving simulation actors, ball and random state', (kind) => {
+  it.each<MatchInterludeKind>(['victory', 'debrief', 'sportsmanship'])('%s changes the drawn frame while preserving simulation actors, ball and random state', (kind) => {
     const m = new Match({ home: makeTeam(PRESET_CLUBS[0]), away: makeTeam(PRESET_CLUBS[1]), halfLength: 150, difficulty: 1.8, humanSide: 0, seed: 27 });
     const original = JSON.stringify(m);
     const source = new Float32Array(FRAME_LEN);
@@ -158,7 +113,7 @@ describe('local match stories', () => {
   });
 
   it('keeps each moving lens on the pitch side of the boards, with finite low framing on phone draw scales', () => {
-    for (const kind of ['halftime', 'return', 'victory', 'debrief', 'sportsmanship'] as const) {
+    for (const kind of ['victory', 'debrief', 'sportsmanship'] as const) {
       const scene = new MatchInterlude(kind, home, away);
       const shot = newShot();
       for (const tall of [1.9, 2.47]) for (let i = 0; i <= 60; i++) {
@@ -201,7 +156,8 @@ function sessionFixture() {
   const controls = { pass: false, shoot: false, through: false, skill: false, power: false, sprint: false };
   const view = { headTop: 2.1, frameHook: null as ((f: Float32Array) => void) | null,
     celeb: { end: vi.fn() }, apply: vi.fn(), setMarkerVisible: vi.fn(), setBallHidden: vi.fn() };
-  const cam = { mode: 'broadcast', setMode: vi.fn((mode: string) => { cam.mode = mode; }), cut: vi.fn() };
+  const cam = { mode: 'broadcast', setMode: vi.fn((mode: string) => { cam.mode = mode; }), cut: vi.fn(), glideTo: vi.fn(),
+    lens: vi.fn((out: object) => Object.assign(out, { px: 0, py: 22, pz: 46, tx: 0, ty: 0, tz: 0, fov: 24 })) };
   const session = Object.assign(Object.create(MatchSession.prototype), {
     match: m, opt: { kits: [m.teams[0].kit, m.teams[1].kit] },
     demo: false, driver: null, moment: null, paused: false, interlude: null, subCut: null, sceneKeep: [], sceneClear: 0,
@@ -209,8 +165,8 @@ function sessionFixture() {
     finishFired: false, halftimeFired: false, sportsmanshipDone: false, postMatchStoryDone: false,
     lineupLeft: 0, subQueue: [], motm: null,
     hud: { hideIntro: vi.fn(), setSkippable: vi.fn(), show: vi.fn() },
-    input: { read: () => controls }, view, cam, matchTunnel: { show: vi.fn() },
-    present: { hideChant: vi.fn(), showPlate: vi.fn(), hidePlate: vi.fn() },
+    input: { read: () => controls }, view, cam, matchTunnel: { show: vi.fn(), extend: vi.fn() },
+    present: { hideChant: vi.fn(), showPlate: vi.fn(), hidePlate: vi.fn(), hideScore: vi.fn(), showScore: vi.fn(), call: vi.fn(), endCall: vi.fn() },
     sceneShot: newShot(), prev: new Float32Array(FRAME_LEN), cur: new Float32Array(FRAME_LEN),
     clearLatch: vi.fn(), resetView: vi.fn(), motmBeat: vi.fn(() => false), ratings: () => [],
     onHalftime: vi.fn(), onFinish: vi.fn(),
@@ -241,45 +197,47 @@ describe('scene transitions in a match session', () => {
     expect(captions.hud.show.mock.lastCall?.[1]).toBe(`${m.teams[0].name} v ${m.teams[1].name}`);
   });
 
-  it('shows the half-time tunnel before the menu, holding the simulation and firing the menu callback once', () => {
+  it('half time is one shot into the menu: the lens lifts off the whistle, the menu opens once, the ground stays alive behind it', () => {
     const { m, session, internals, view, cam } = sessionFixture();
     m.phase = 'halftime';
-    m.phaseT = 2;
+    m.phaseT = 0.2;
+    internals.flow(0.1);
+    expect(cam.mode).toBe('broadcast'); // The whistle has its moment in the live picture first.
+    m.phaseT = 0.5;
     const before = JSON.stringify(m);
     internals.flow(0.1);
-    expect(session.staging.interlude).toBe('halftime');
     expect(cam.mode).toBe('scene');
+    expect(cam.cut).not.toHaveBeenCalled();
+    expect(view.frameHook).not.toBeNull();
     expect(session.onHalftime).not.toHaveBeenCalled();
-    for (let i = 0; i < 42; i++) if (internals.interlude) internals.stepMatchInterlude(0.1);
-    expect(session.onHalftime).toHaveBeenCalledOnce();
-    expect(JSON.stringify(m)).toBe(before);
-    expect(internals.interlude).toBeNull();
-    expect(view.frameHook).toBeNull();
-    expect(cam.mode).toBe('broadcast');
+    m.phaseT = HALF_MENU_S + 0.01;
     internals.flow(0.1);
     expect(session.onHalftime).toHaveBeenCalledOnce();
-    expect(internals.interlude).toBeNull();
-  });
-
-  it('returns from the tunnel with the kick-off untouched, consumes a skip action, and restores the match framing', () => {
-    const { m, session, internals, controls, view, cam } = sessionFixture();
-    m.phase = 'halftime';
-    m.continueSecondHalf();
-    const before = JSON.stringify(m);
-    expect(internals.startMatchInterlude('return')).toBe(true);
-    for (let i = 0; i < 4; i++) internals.stepMatchInterlude(0.1);
-    controls.shoot = true;
-    internals.stepMatchInterlude(0.1);
-    expect(internals.interlude).toBeNull();
-    expect(view.frameHook).toBeNull();
-    expect(cam.mode).toBe('broadcast');
-    expect(view.setMarkerVisible).toHaveBeenLastCalledWith(true);
+    expect(cam.mode).toBe('scene');
+    expect(view.frameHook).not.toBeNull(); // They are still walking off behind the menu.
+    internals.flow(0.1);
+    expect(session.onHalftime).toHaveBeenCalledOnce();
+    m.phaseT = 0.5;
     expect(JSON.stringify(m)).toBe(before);
-    expect(session.onHalftime).not.toHaveBeenCalled();
-    expect((session as unknown as { eatButtons: boolean }).eatButtons).toBe(true);
   });
 
-  it('shows sportsmanship before the result once, then removes its cast and set', () => {
+  it('a tap during the walk off goes straight to the half-time menu', () => {
+    const { m, session, internals } = sessionFixture();
+    m.phase = 'halftime';
+    m.phaseT = 0.6;
+    internals.flow(0.1);
+    const i = session as unknown as { anyPress: boolean; brk: { age: number } };
+    i.brk.age = 0.1;
+    i.anyPress = true;
+    internals.flow(0.1);
+    expect(session.onHalftime).not.toHaveBeenCalled(); // (The tap that was already on its way at the whistle.)
+    i.brk.age = 0.5;
+    i.anyPress = true;
+    internals.flow(0.1);
+    expect(session.onHalftime).toHaveBeenCalledOnce();
+  });
+
+  it('shows sportsmanship after a draw, before the result, once, then removes its cast', () => {
     const { m, session, internals, view } = sessionFixture();
     m.phase = 'fulltime';
     m.phaseT = 10;
@@ -294,8 +252,8 @@ describe('scene transitions in a match session', () => {
     expect(internals.interlude).toBeNull();
   });
 
-  it.each(['victory', 'debrief'] as const)('shows %s, sportsmanship, then results exactly once without changing the match', (kind) => {
-    const { m, session, internals, controls, view } = sessionFixture();
+  it.each(['victory', 'debrief'] as const)('tells one story of the result (%s), then the result, exactly once, without changing the match', (kind) => {
+    const { m, session, internals, view } = sessionFixture();
     m.score = kind === 'victory' ? [2, 1] : [1, 2];
     m.phase = 'fulltime';
     m.phaseT = 10;
@@ -303,19 +261,29 @@ describe('scene transitions in a match session', () => {
     internals.flow(0.1);
     expect(session.staging.interlude).toBe(kind);
     expect(session.onFinish).not.toHaveBeenCalled();
-    for (let i = 0; i < 5; i++) internals.stepMatchInterlude(0.1);
-    controls.pass = true;
-    internals.stepMatchInterlude(0.1);
-    expect(session.staging.interlude).toBe('sportsmanship');
-    expect(session.onFinish).not.toHaveBeenCalled();
-    // The held skip that ended the first beat cannot skip the handshake.
-    for (let i = 0; i < 5; i++) internals.stepMatchInterlude(0.1);
-    expect(session.staging.interlude).toBe('sportsmanship');
-    controls.pass = false;
-    for (let i = 0; i < 32; i++) if (internals.interlude) internals.stepMatchInterlude(0.1);
+    for (let i = 0; i < 60; i++) if (internals.interlude) internals.stepMatchInterlude(0.1);
     expect(session.onFinish).toHaveBeenCalledOnce();
     expect(JSON.stringify(m)).toBe(before);
     expect(view.frameHook).toBeNull();
+    internals.flow(0.1);
+    expect(session.onFinish).toHaveBeenCalledOnce();
+  });
+
+  it('one tap at full time goes straight to the result, past the award too', () => {
+    const { m, session, internals, controls } = sessionFixture();
+    const award = vi.fn(() => true);
+    Object.assign(session, { motmBeat: award });
+    m.score = [2, 1];
+    m.phase = 'fulltime';
+    m.phaseT = 10;
+    internals.flow(0.1);
+    expect(session.staging.interlude).toBe('victory');
+    for (let i = 0; i < 5; i++) internals.stepMatchInterlude(0.1);
+    controls.pass = true;
+    internals.stepMatchInterlude(0.1);
+    expect(session.onFinish).toHaveBeenCalledOnce();
+    expect(award).not.toHaveBeenCalled();
+    expect((session as unknown as { eatButtons: boolean }).eatButtons).toBe(true);
     internals.flow(0.1);
     expect(session.onFinish).toHaveBeenCalledOnce();
   });
@@ -352,18 +320,17 @@ describe('scene transitions in a match session', () => {
 
   it.each(['driver', 'demo', 'moment'] as const)('never inserts a timed scene into %s play', (key) => {
     const { m, internals, session } = sessionFixture();
-    m.phase = 'halftime';
+    m.phase = 'fulltime';
     (session as unknown as Record<string, unknown>)[key] = key === 'demo' ? true : {};
-    expect(internals.startMatchInterlude('halftime')).toBe(false);
+    expect(internals.startMatchInterlude('victory')).toBe(false);
     expect(internals.interlude).toBeNull();
   });
 
   it('omits solo story props and awards when both sides are configured as human, even before a network driver attaches', () => {
     const { m, internals, session } = sessionFixture();
     (session as unknown as { opt: SessionOptions }).opt.humanSides = [true, true];
-    m.phase = 'halftime';
-    expect(internals.startMatchInterlude('halftime')).toBe(false);
     m.phase = 'fulltime';
+    expect(internals.startMatchInterlude('victory')).toBe(false);
     Object.assign(session, { motmDone: false, motmBeat: (MatchSession.prototype as unknown as { motmBeat(dt: number): boolean }).motmBeat,
       ratings: () => [{ idx: 7, rating: 8.6, goals: 0, assists: 1 }] });
     expect(internals.motmBeat(0.1)).toBe(false);

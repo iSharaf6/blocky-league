@@ -38,9 +38,9 @@ export interface IncidentStep {
 
 const LEAD_FRAMES = 3 * 60;
 const SHOT_LEAD_FRAMES = 60;
-/** A foul clip opens this long before the contact (1.8 s) and runs this long after it (0.9 s). */
-export const FOUL_LEAD_FRAMES = 108;
-export const FOUL_TAIL_FRAMES = 54;
+/** A foul clip opens this long before the contact (0.9 s: the challenge coming in) and runs this long after it (0.7 s). */
+export const FOUL_LEAD_FRAMES = 54;
+export const FOUL_TAIL_FRAMES = 42;
 /** Slow motion through the contact: from 0.3 s before it to 0.4 s after. */
 const FOUL_SLOW_BEFORE = 18;
 const FOUL_SLOW_AFTER = 24;
@@ -50,8 +50,10 @@ const FOUL_SLOW_AFTER = 24;
  * play and the players easing up are all real recorded frames and nobody is seen jumping to a restart.
  */
 export const DEAD_HOLD_S = 0.55;
-/** A taken penalty: the whole run-up before the strike (1.75 s), and the outcome held this long before the cut. */
-export const PEN_LEAD_FRAMES = 105;
+/** An offside is seen live this long (the flag, the men pulling up) before its one look holds the match. */
+export const OFFSIDE_LIVE_S = 0.34;
+/** A taken penalty: the whole run-up before the strike (1.25 s), and the outcome held this long before the cut. */
+export const PEN_LEAD_FRAMES = 75;
 export const PEN_SETTLE_FRAMES = 30;
 /** A rebound nobody settles for this long is live play again: its penalty recap is dropped, not shown late. */
 const PEN_STALE_FRAMES = 6 * 60;
@@ -59,6 +61,8 @@ const PEN_STALE_FRAMES = 6 * 60;
 type PendingFoul = {
   by: number; on: number; at: number; penalty: boolean; card: 'yellow' | 'red' | null;
   caption: string; clip: IncidentReplay | null;
+  /** Its clip has been put up to be shown: only a card or a penalty earns one, a plain foul is named and played on. */
+  due: boolean;
 };
 type PendingPenalty = {
   kickId: number; first: number; strike: number; taker: number; saved: boolean; post: boolean;
@@ -151,6 +155,10 @@ export class IncidentReplays {
     clip.kind = f.card ?? (f.penalty ? 'penalty-award' : 'foul');
     clip.label = f.card ? `${f.card === 'red' ? 'RED CARD' : 'YELLOW CARD'}${f.penalty ? ' + PENALTY' : ''} REPLAY`
       : f.penalty ? 'PENALTY REPLAY' : 'FOUL REPLAY';
+    if (!f.due && (f.card || f.penalty)) {
+      f.due = true;
+      this.push(clip);
+    }
   }
 
   /**
@@ -167,11 +175,11 @@ export class IncidentReplays {
     const contact = frames.length - 1 - since;
     if (frames.length < 2 || contact < 0) { this.foul = null; return; }
     continueFrames(frames, FOUL_TAIL_FRAMES - since);
-    f.clip = this.push({
+    f.clip = {
       kind: 'foul', label: 'FOUL REPLAY', caption: f.caption, frames, actionIdx: contact,
       slowFrom: Math.max(0, contact - FOUL_SLOW_BEFORE), slowTo: Math.min(frames.length - 1, contact + FOUL_SLOW_AFTER),
       fouler: f.by, victim: f.on, actors: [f.by, f.on], settledPenalty: false,
-    });
+    };
     this.dress(f);
   }
 
@@ -200,7 +208,7 @@ export class IncidentReplays {
         // (A second foul before the first one's tail is on tape: the first is cut with what there is.)
         this.settleFoul(m, buffer, recorded, true);
         const by = nameOf(m, e.by);
-        this.foul = { by: e.by, on: e.on, at: recorded, penalty: e.penalty, card: null, clip: null,
+        this.foul = { by: e.by, on: e.on, at: recorded, penalty: e.penalty, card: null, clip: null, due: false,
           caption: by ? `FOUL BY ${by}` : 'FOUL' };
       } else if (e.type === 'offside') {
         this.settleFoul(m, buffer, recorded, true);
@@ -227,14 +235,14 @@ export class IncidentReplays {
         this.offsidePass = null;
       } else if (e.type === 'card') {
         const f = this.foul;
-        if (f && f.by === e.player && (!f.clip || this.queue.includes(f.clip))) {
+        if (f && f.by === e.player) {
           // A foul, its card and penalty award share one clip.
           f.card = e.color === 'red' ? 'red' : 'yellow';
           this.dress(f);
         } else this.capture(e.color === 'red' ? 'red' : 'yellow', e.color === 'red' ? 'RED CARD REPLAY' : 'YELLOW CARD REPLAY', buffer, [e.player]);
       } else if (e.type === 'restart' && e.kind === 'penalty') {
         const f = this.foul;
-        if (f && (!f.clip || this.queue.includes(f.clip))) {
+        if (f) {
           f.penalty = true;
           this.dress(f);
         } else this.capture('penalty-award', 'PENALTY REPLAY', buffer, [m.restart?.taker ?? -1].filter(i => i >= 0));
@@ -314,14 +322,23 @@ export class IncidentReplays {
    */
   settling(m: Match): boolean {
     if (m.phase !== 'out') return false;
-    return (!!this.foul && !this.foul.clip) || (!!this.penalty && this.penalty.settledAt >= 0);
+    if (this.queue[0]?.kind === 'offside' && m.phaseT < OFFSIDE_LIVE_S) return true;
+    return (!!this.foul && !this.foul.clip && (this.foul.penalty || !!this.foul.card)) || (!!this.penalty && this.penalty.settledAt >= 0);
   }
 
   /** Advantage stays live. A settled penalty is safe to hold even when a keeper now owns the live ball. */
   waiting(m: Match): boolean {
     if (!this.queue.length || m.phase === 'goal' || m.phase === 'kickoff') return false;
+    // (The flag has its moment in the live picture first: the men pull up, the plate says OFFSIDE.)
+    if (this.queue[0].kind === 'offside' && m.phase === 'out' && m.phaseT < OFFSIDE_LIVE_S) return false;
     return this.queue[0].settledPenalty || m.phase === 'out' || m.phase === 'restart' || m.phase === 'halftime' || m.phase === 'fulltime' ||
       (m.phase === 'shootout' && m.shootout?.stage === 'result');
+  }
+
+  /** Tapped past: everything still due at this stoppage goes. */
+  drop(m: Match): void {
+    while (this.waiting(m)) this.take(m);
+    this.foul = null;
   }
 
   take(m: Match): IncidentReplay | null {

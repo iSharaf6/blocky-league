@@ -1,28 +1,32 @@
 /**
- * The SHOP (from the coins on the main menu). A compact rail on the left, grouped the way players shop:
- * - FEATURED: this week's shelf (a set as the hero and four looks, new every Monday) and every THEMED SET, with a
- *   COMPLETE THE SET price for the ones you have started;
- * - LOOKS: premium KITS, PLAYER looks (hair, headgear, armband, boots, gloves, shades; by slot), BALLS;
+ * The SHOP (from the coins on the main menu). The sections on the left, all of them in sight; one shelf of tiles in the
+ * middle, a page at a time (ui/pager.ts: nothing scrolls); the picked thing on the right, its button always in one place.
+ * - FEATURED: the set of the week and today's deal; every THEMED SET, with a COMPLETE THE SET price for the ones you
+ *   have started; the looks of the week (new every Monday);
+ * - SIGNATURES: the twelve matching collections, for gems;
+ * - LOOKS: premium KITS and BALLS (TO GET, YOURS), PLAYER looks (by kind: squads, hats, hair, boots...);
  * - GOALS: goal explosions (GOAL FX), sprint TRAILS, CELEBrations;
- * - STADIUM style for your home ground (by slot);
+ * - STADIUM style for your home ground (by kind: worlds, songs, shows, mascots...);
  * - SCOUT: scout packs for MY CLUB (a random card, earned tokens only) and the way into the transfer market;
  * - STORE: everything to do with money and gems, in five sections: GEMS (the gem packs where a store sells them,
  *   the iOS and Android apps: platform/iap.ts; the free daily gems), COINS (gems swapped for coins at a shown rate,
  *   FREE COINS from a few rewarded ads a day), OFFERS (the PRO bundle, the Starter Pack, NO ADS, the Coin Doubler),
  *   CLUB (the Scouting Network, and what else gems do), and CLUB PASS (its rewards and both purchase options).
- * Every look is master and detail (docs/UX.md): tiles on the left, the picked look live on a 3D stage on the right
- * (ui/shopStage.ts) with one-tap BUY, TRY IT ON (your whole team in it, with your ball, lawn and goal explosion) and,
- * for kits, the whole line-up and a night view. Rules live in meta/shop.ts; this file only draws them.
+ * Every look is master and detail (docs/UX.md): the picked look live on a 3D stage on the right (ui/shopStage.ts) with
+ * one-tap BUY, TRY IT ON (your whole team in it, with your ball, lawn and goal explosion) and, for kits, the whole
+ * line-up and a night view. Rules live in meta/shop.ts, what is on a shelf and in what order in ui/shopShelf.ts; this
+ * file only draws them.
  * Honest by design: every price on show, no timers, nothing random for money or gems, nothing that changes a match,
  * and every gem spend asks once with its price (ui/gemUi.ts confirmGems).
  */
 import type { AppContext } from '../app';
+import { goalSongs, previewGoalSong, stopGoalSong } from '../audio/goalSongs';
 import { sfx } from '../audio/sfx';
 import { localDay } from '../core/day';
 import { BOTTOM_DIVISION, STAT_SHORT, KEY_STATS, SQUAD_MAX, clubRating, type ClubState } from '../meta/career';
 import { PRESET_CLUBS, makeTeam } from '../meta/data';
 import {
-  BUNDLES, PHONE_SETS, BUNDLE_OFF, CAT_LABEL, FREE_AD_COINS, freeAdCoins, FREE_AD_DAILY_CAP, LOOK_WHO, PACKS, PACK_OVR_CAP, PACK_TOKENS, RARITIES, RARITY_OVR, SHOP_CATS,
+  BUNDLES, PHONE_SETS, BUNDLE_OFF, CAT_LABEL, FREE_AD_COINS, freeAdCoins, FREE_AD_DAILY_CAP, PACKS, PACK_OVR_CAP, PACK_TOKENS, RARITIES, RARITY_OVR, SHOP_CATS,
   SLOT_LABEL, DEAL_OFF, ITEM_TIER_NAMES, bundleItems, bundleMissing, bundleOf, bundlePrice, bundleValue, buyBundle, buyItem, cardWageRoom, claimFreeAd,
   dailyDeal, equipItem, equippedId, equippedSlots, featuredShelf, freeAdsLeft, freePackReady, isEquipped, isSlotCat, itemKey, itemTier,
   makeRoom, markSeen, nextDeal, openPack, owns, packLevel, packPrice, pendingCard, priceOn, releaseCandidate, rerollDeal, scoutTokens, seasonPassItems, sellCard,
@@ -62,12 +66,13 @@ import { faceHtml, hydrateFaces } from './preview';
 import { unveilSignings, unveilWhere } from './signingUnveil';
 import { ShopStage, type StageClub, type StageShow, type StageWear } from './shopStage';
 import { sep } from './text';
-import { gemPackBadge } from './storeOffers';
-import { layoutScale } from './fitBox';
+import { bestGemPack, gemPackBadge } from './storeOffers';
+import { forgetPage } from './pager';
+import { TO_GET, kindOf, kindWord, kindsOf, shelfOrder, type Kind } from './shopShelf';
 import { plainName } from '../core/displayName';
 
-/** A name with a word too long for a narrow tile's line (CHECKERBOARD): its tile sets it a size smaller. */
-const longWord = (name: string): boolean => name.split(/\s+/).some((w) => w.length > 10);
+/** A name with a word too long for a narrow tile's line (CANNONBALL): its tile sets it a size smaller. */
+const longWord = (name: string): boolean => name.split(/\s+/).some((w) => w.length > 9);
 import './shop.css';
 import './store.css';
 
@@ -100,46 +105,17 @@ export function shopOpen(): boolean {
   return open;
 }
 
-// This session's memory (docs/UX.md 8): the last tab, the look picked per category, the slot filter, the featured
-// pick, TRY IT ON and the kit view, and each list's scroll.
+// This session's memory (docs/UX.md 8): the last tab, the kind on show on each tab, the thing picked on each shelf
+// ("look:squad"), the featured pick, TRY IT ON and the kit view. (Each shelf's page is the pager's to remember.)
 let lastTab: ShopTab | null = null;
-const lastPick: Partial<Record<ShopCat, string>> = {};
-const lastSlot: Partial<Record<ShopCat, string>> = {};
+const lastKind: { [tab: string]: string | undefined } = {};
+const lastPick: { [shelf: string]: string | undefined } = {};
 let lastFeat: FeatPick | null = null;
 let tryMode = false;
 let kitView: 'solo' | 'team' = 'solo';
-const scrolls = new Map<string, number>();
 
-/** What FEATURED has picked: a set, or one of the shelf's looks. */
-type FeatPick = { kind: 'set'; id: string } | { kind: 'item'; cat: ShopCat; id: string };
-
-/** Note every keyed list's scroll (`data-scroll-key`) before the panel is redrawn... */
-function keepScrolls(panel: HTMLElement): void {
-  panel.querySelectorAll<HTMLElement>('[data-scroll-key]').forEach((el) => {
-    scrolls.set(el.dataset.scrollKey ?? '', el.classList.contains('x') ? el.scrollLeft : el.scrollTop);
-  });
-}
-
-/** ...and put it back after (a list never jumps to the top because something was bought or picked). */
-function restoreScrolls(panel: HTMLElement): void {
-  panel.querySelectorAll<HTMLElement>('[data-scroll-key]').forEach((el) => {
-    const v = scrolls.get(el.dataset.scrollKey ?? '');
-    if (v === undefined) return;
-    if (el.classList.contains('x')) el.scrollLeft = v;
-    else el.scrollTop = v;
-  });
-}
-
-/**
- * Scroll `el` into view inside its own list only (scrollIntoView could move the fixed panel too). Layout offsets
- * (the list is positioned), not client rects: the panel may still be mid entrance animation.
- */
-function revealIn(list: HTMLElement, el: HTMLElement): void {
-  const top = el.offsetTop - 12;
-  const bottom = el.offsetTop + el.offsetHeight + 10;
-  if (top < list.scrollTop) list.scrollTop = Math.max(0, top);
-  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
-}
+/** What FEATURED has picked: a set (`part`: one of its looks, seen by itself), or one of the week's looks. */
+type FeatPick = { kind: 'set'; id: string; part?: number } | { kind: 'item'; cat: ShopCat; id: string };
 
 export interface ShopOpts {
   tab?: ShopTab;
@@ -153,20 +129,20 @@ export interface ShopOpts {
 }
 
 /**
- * The rail: icon, label and group (a gap between groups: FEATURED, the LOOKS, the GOALS, the rest, the money). GOALS
- * holds the goal explosions, trails and celebrations behind chips, so the rail keeps 8 rows a thumb can hit.
+ * The rail: every section in sight, no scroll. The two shop windows and the STORE take a whole row (`wide`), the looks
+ * between them stand two by two, so each is a square a thumb can hit.
  */
 type RailTab = ShopTab | 'goals';
-const RAIL: readonly { tab: RailTab; label: string; icon: string; group: number }[] = [
-  { tab: 'featured', label: 'FEATURED', icon: 'star', group: 0 },
-  { tab: 'signature', label: 'SIGNATURES', icon: 'crown', group: 0 },
-  { tab: 'kit', label: 'KITS', icon: 'shirt', group: 1 },
-  { tab: 'look', label: 'PLAYERS', icon: 'crown', group: 1 },
-  { tab: 'ball', label: 'BALLS', icon: 'ball', group: 1 },
-  { tab: 'goals', label: 'GOALS', icon: 'burst', group: 2 },
-  { tab: 'decor', label: 'STADIUM', icon: 'flag', group: 2 },
-  { tab: 'players', label: 'SCOUT', icon: 'duo', group: 3 },
-  { tab: 'coins', label: 'STORE', icon: 'gift', group: 4 },
+const RAIL: readonly { tab: RailTab; label: string; icon: string; wide?: true }[] = [
+  { tab: 'featured', label: 'FEATURED', icon: 'star', wide: true },
+  { tab: 'signature', label: 'SIGNATURES', icon: 'crown', wide: true },
+  { tab: 'kit', label: 'KITS', icon: 'shirt' },
+  { tab: 'look', label: 'PLAYERS', icon: 'happy' },
+  { tab: 'ball', label: 'BALLS', icon: 'ball' },
+  { tab: 'goals', label: 'GOALS', icon: 'burst' },
+  { tab: 'decor', label: 'STADIUM', icon: 'flag' },
+  { tab: 'players', label: 'SCOUT', icon: 'duo' },
+  { tab: 'coins', label: 'STORE', icon: 'gift', wide: true },
 ];
 /** The GOALS section's chips. */
 const GOALS: readonly { tab: ShopCat; label: string }[] = [
@@ -175,24 +151,34 @@ const GOALS: readonly { tab: ShopCat; label: string }[] = [
 const isGoals = (t: ShopTab): boolean => t === 'goalfx' || t === 'trail' || t === 'celebration';
 let lastGoals: ShopCat = 'goalfx';
 
-/** The slots of the slot categories, in shop order (the filter chips). */
-const SLOTS: { readonly [k in 'look' | 'decor']: readonly string[] } = {
-  look: ['hair', 'head', 'arm', 'boots', 'gloves', 'shades'],
-  decor: ['pitch', 'net', 'flags', 'seats', 'tifo', 'kickoff', 'lights', 'mascot'],
-};
-/** The chip words (short, no hyphens). */
-const SLOT_CHIP: { readonly [k: string]: string } = {
-  squad: 'SQUAD SKINS', hair: 'HAIR', head: 'HEAD', arm: 'ARMBAND', boots: 'BOOTS', gloves: 'GLOVES', shades: 'SHADES',
-  pitch: 'PITCH', net: 'NETS', flags: 'FLAGS', seats: 'SEATS', tifo: 'CROWD', kickoff: 'KICK OFF', lights: 'LIGHTS', mascot: 'MASCOT',
-};
-
 /** Kits and looks with a glowing part (the stage offers the NIGHT view for them). */
-const GLOWS = new Set(['deepsea', 'squadrobot', 'inferno', 'bolt', 'galaxy', 'neonglow', 'pass10', 'pass11', 'headband', 'halo', 'flamehair', 'bootneon', 'bootlight', 'shadestar', 'glovefire']);
+const GLOWS = new Set(['deepsea', 'squadrobot', 'squadalien', 'squadskeleton', 'inferno', 'bolt', 'galaxy', 'neonglow', 'pass10', 'pass11', 'headband', 'halo', 'flamehair', 'bootneon', 'bootlight', 'shadestar', 'glovefire']);
+
+/** Something in here is new and in reach: a red block on the corner, the word itself is on the tile. */
+const NEW_DOT = '<i class="sh-dot new" role="img" aria-label="New"></i>';
+
+/** A set's looks in one word each, where the kind's chip word is too long or too many. */
+const PIECE_WORD: { readonly [slot: string]: string } = { squad: 'TEAM', head: 'HAT', arm: 'BAND', mascot: 'MASCOT', world: 'WORLD', song: 'SONG', kickoff: 'SHOW' };
+
+/** What a player look is and who wears it (meta/shop.ts LOOK_WHO), and when a goal song plays, in the detail's top line. */
+const LOOK_LINE: { readonly [slot: string]: string } = {
+  song: 'EVERY GOAL, HOME OR AWAY',
+  squad: 'YOUR WHOLE TEAM', hair: 'HAIR FOR YOUR CAPTAIN', head: 'HAT FOR YOUR CAPTAIN', arm: 'ARMBAND FOR YOUR CAPTAIN', boots: 'BOOTS FOR THE WHOLE TEAM',
+  gloves: 'GLOVES FOR YOUR KEEPERS', shades: 'SHADES FOR CELEBRATIONS',
+};
 
 /** What the whole team turns into, as a set's card says it. */
 const SQUAD_WORD: { readonly [k: string]: string } = {
   squadrobot: 'ROBOTS', squadastro: 'ASTRONAUTS', squadgold: 'GOLD STATUES', squaddino: 'DINOSAURS', squadshark: 'SHARKS', squadginger: 'GINGERBREAD MEN',
+  squadknight: 'KNIGHTS', squadninja: 'NINJAS', squadpirate: 'PIRATES', squadpanda: 'PANDAS', squadalien: 'ALIENS', squadskeleton: 'SKELETONS',
 };
+
+/** How tall a tile's picture is drawn (70 px of tile at 3 to 1 on the sharpest phones). Half as wide again as it is tall:
+    a wide tile shows all of it, a square one its middle, so nothing on sale ever loses its head or its feet. */
+const STILL_PX = typeof devicePixelRatio === 'number' && devicePixelRatio > 1.4 ? 216 : 160;
+/** The moment of a look's own loop its tile shows (s): the kit facing the lens, the diorama going, the move at its best. */
+const STILL_AT: { readonly [k: string]: number } = { decor: 2.2, bundle: 0.6, kit: 0.01, look: 1, ball: 0.95 };
+const MOVE_AT: { readonly [k: string]: number } = { classic: 0.4, knee: 1.5, shush: 1.6, plane: 0.9, robot: 0.6, backflip: 1.32, pile: 2.6 };
 
 const RARITY_NAME: { readonly [k in Rarity]: string } = { common: 'COMMON', rare: 'RARE', epic: 'EPIC', legend: 'LEGEND' };
 
@@ -302,19 +288,20 @@ export function openShop(app: AppContext, opts: ShopOpts = {}): void {
   };
   const tab = opts.tab ?? lastTab ?? 'featured';
   if (opts.section) lastStore = opts.section;
-  if (opts.pick) {
-    if (tab === 'featured') lastFeat = { kind: 'set', id: opts.pick };
-    else if (isCat(tab)) lastPick[tab] = opts.pick;
+  if (opts.pick && tab === 'featured') {
+    lastFeat = { kind: 'set', id: opts.pick };
+    lastKind.featured = 'sets';
   }
-  shopScreen(app, tab, back, backLabel, clubOf);
+  if (opts.pick && tab === 'signature') lastPick.signature = opts.pick;
+  shopScreen(app, tab, back, backLabel, clubOf, isCat(tab) ? opts.pick : undefined);
 }
 
-function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel: string, clubOf: () => ClubState | null): void {
+function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel: string, clubOf: () => ClubState | null, pick0?: string): void {
   const scr = mountMeta(app, 'sh-screen shell');
   const save = app.save;
   shopOf(save);
   if ([...syncSignatureEntitlements(save), ...syncMasteryRewards(save)].length) app.persist();
-  let signaturePick = passItemId(seasonOf(save).id);
+  let signaturePick = lastPick.signature && signatureSet(lastPick.signature) ? lastPick.signature : passItemId(seasonOf(save).id);
   let signaturePiece = -1;
   let tab: ShopTab = tab0 === 'coins' && !coinsTab() ? 'featured' : tab0;
   if (isGoals(tab)) lastGoals = tab as ShopCat;
@@ -322,18 +309,9 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
   onMetaClose(() => {
     open = false;
   });
-  /** The item on the stage, per category (this session's pick, else the equipped one, else the first). */
-  const pickOf = (cat: ShopCat): string => {
-    const id = lastPick[cat];
-    if (id && shopItem(cat, id)) return id;
-    if (isSlotCat(cat)) return Object.values(equippedSlots(save, cat))[0] ?? shopItems(cat).find((x) => !x.pass)?.id ?? '';
-    return equippedId(save, cat);
-  };
-  const pick = {} as { [k in ShopCat]: string };
-  for (const c of SHOP_CATS) pick[c] = pickOf(c);
   const shelf = featuredShelf(today());
   let feat: FeatPick = lastFeat ?? { kind: 'set', id: shelf.bundle.id };
-  /** The picked tile is brought into view on the next draw (on opening, and after a jump to it). */
+  /** The page with the picked tile is turned to on the next draw (on opening, on a new shelf, after a jump to it). */
   let revealPick = true;
   const club = stageClub(app, clubOf());
   const stage = new ShopStage(club);
@@ -407,31 +385,34 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     const off = busy !== '' ? 'disabled' : '';
     const have = gems(save);
     const label = (p: IapProduct) => esc(busy === p.id ? 'ONE MOMENT' : p.price);
-    // A gem pack: what you get in big numbers (doubled on the first buy, and it says so), the store's price.
+    const best = bestGemPack(packs);
+    // A gem pack: what you get in big numbers (doubled on the first buy, and it says so), the store's price. The one
+    // that gives the most for the money is the big gold one, worked out from the numbers shown (ui/storeOffers.ts).
     const pack = (p: IapProduct, i: number) => {
       const total = p.gems * (p.firstBonus ? FIRST_BUY_MULT : 1);
       const badge = gemPackBadge(p);
-      return `<button class="sh-iap gem ${p.tag ? 'tagged' : ''} ${busy === p.id ? 'wait' : ''}" data-a="iap" data-id="${esc(p.id)}" ${off}
-        aria-label="${fmt(total)} gems, ${esc(p.price)}${p.firstBonus ? ', doubled on your first buy' : badge ? `, ${badge.toLowerCase()}` : ''}">
-        ${badge ? `<i class="sh-ribbon ${p.firstBonus ? 'first' : p.tag === 'BEST VALUE' ? 'best' : 'pop'}">${badge}</i>` : ''}
-        <span class="sh-pile gems">${gemPile(i + 1)}</span>
-        <b>${fmt(total)}</b>
+      const top = p.id === best;
+      return `<button class="sh-iap gem ${top ? 'best' : p.tag ? 'tagged' : ''} ${busy === p.id ? 'wait' : ''}" data-a="iap" data-id="${esc(p.id)}" ${off}
+        aria-label="${fmt(total)} gems, ${esc(p.price)}${top ? ', best value' : ''}${p.firstBonus ? ', doubled on your first buy' : badge ? `, ${badge.toLowerCase()}` : ''}">
+        <i class="sh-ribbon ${p.firstBonus ? 'first' : badge ? 'pop' : 'none'}">${badge}</i>
+        <span class="sh-pile gems">${gemPile(i + 1)}${top ? '<i class="sh-bestv">BEST VALUE</i>' : ''}</span>
+        <b>${p.firstBonus ? `<s>${fmt(p.gems)}</s> ` : ''}${fmt(total)}</b>
         <small>${p.firstBonus ? 'GEMS, DOUBLED' : p.bonusPct ? `GEMS +${p.bonusPct}%` : 'GEMS'}</small>
         <em class="sh-tag price buy">${label(p)}</em>
       </button>`;
     };
     // Gems swapped for coins: the coins in big numbers, the gem price on the tag (a tap asks once, with the price).
-    const swap = (o: (typeof COIN_OFFERS)[number], i: number) => `<button class="sh-iap ${o.tag ? 'tagged' : ''} ${have < o.gems ? 'poor' : ''}" data-a="swap" data-id="${o.id}"
+    const swap = (o: (typeof COIN_OFFERS)[number], i: number) => `<button class="sh-iap ${o.tag === 'BEST VALUE' ? 'best' : o.tag ? 'tagged' : ''} ${have < o.gems ? 'poor' : ''}" data-a="swap" data-id="${o.id}"
         aria-label="${fmt(o.coins)} coins for ${o.gems} gems${o.tag ? `, ${o.tag.toLowerCase()}` : ''}">
-        ${o.tag ? `<i class="sh-ribbon ${o.tag === 'BEST VALUE' ? 'best' : 'pop'}">${o.tag}</i>` : ''}
+        <i class="sh-ribbon ${o.tag === 'BEST VALUE' ? 'best' : o.tag ? 'pop' : 'none'}">${o.tag ?? ''}</i>
         <span class="sh-pile">${coinPile(i + 1)}</span>
         <b>${fmt(o.coins)}</b>
         <small>COINS</small>
         <em class="sh-tag price ${have < o.gems ? 'poor' : 'buy'}">${gemPrice(o.gems)}</em>
       </button>`;
-    // A compact offer: icon, name, a few words, the price on its button (or OWNED).
-    const offer = (cls: string, p: IapProduct, icon: string, name: string, what: string, btn: string) => `<section class="sh-offer ${cls}">
-        <span class="sh-offart" aria-hidden="true">${icon}</span>
+    // An offer: a picture, its name, what is in it, and the price on its own button (or OWNED).
+    const offer = (cls: string, p: IapProduct, art: string, name: string, what: string, btn: string, part = '', set = '') => `<section class="sh-offer ${cls}"${part ? ` data-pg-sec="${part}"` : ''}>
+        ${set ? `<button class="sh-offart" data-a="seeset" data-set="${set}" aria-label="See the ${name}">${art}</button>` : `<span class="sh-offart" aria-hidden="true">${art}</span>`}
         <div class="sh-offtxt"><b>${name}</b><small>${what}</small></div>
         ${p.owned ? '<em class="sh-tag own">OWNED</em>' : `<button class="btn ${btn} sh-offbuy" data-a="iap" data-id="${esc(p.id)}" ${off} aria-label="${name}, ${esc(p.price)}">${label(p)}</button>`}
       </section>`;
@@ -445,73 +426,74 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     const passPending = !!save.iap?.pendingPass;
     // The pass has its own section so its full reward list and both prices have room on phones.
     // Tiers already reached unlock at once.
+    // (The season's two PASS AWARDS lead it: they are what the pass is for.)
+    const awards = cyc ? cycleAwards(cyc.n).map((a) => shopItem(a.cat, a.id)).filter((x): x is ShopItem => !!x) : [];
     const passCard = `<section class="sh-passcard ${passOn ? 'on' : ''}">
-          <div class="sh-pc-details"><span class="sh-pc-ic" aria-hidden="true">${pixelIcon('crown', '#ffd23a', 4)}</span>
+          <div class="sh-pc-details">
           <b class="sh-pc-name">CLUB PASS</b>
           <small class="sh-pc-theme">${theme}</small>
+          ${awards.length ? `<div class="sh-pc-awards">${awards.map((it, i) => `<button data-a="passawards" aria-label="${esc(it.name)}, pass tier ${AWARD_TIERS[i]}">${artOf(it)}<b>${esc(it.name.toUpperCase())}</b><small>TIER ${AWARD_TIERS[i]}</small></button>`).join('')}</div>` : ''}
           <ul class="sh-pc-facts">
             <li><b>+${fmt(totals.coins)}</b>COINS</li>
             <li><b>+${fmt(totals.gems)}</b>GEMS</li>
-            <li><b>${newLooks}</b>${cyc ? 'PASS AWARDS' : 'NEW PASS LOOKS'}</li>
+            <li><b>${newLooks}</b>${cyc ? 'AWARDS' : 'NEW LOOKS'}</li>
           </ul>
-          <small class="sh-pc-note">${cyc ? 'THIS SEASON ONLY. A NEW PASS EVERY 30 DAYS. REACHED TIERS UNLOCK AT ONCE' : 'PERMANENT FOR THIS JOURNEY. CEREMONY NOW; THE REST ON ITS TIERS. OWNED LOOKS ARE ALREADY YOURS'}</small>
-          </div><div class="sh-pc-actions">${cyc ? '<button class="btn btn-white" data-a="passawards">SEE THE AWARDS</button>' : `<button class="btn btn-white" data-a="signaturepick" data-id="${passItemId(season.id)}">PREVIEW ALL SIX</button>`}
+          </div><div class="sh-pc-actions">${cyc ? '<button class="btn btn-white" data-a="passawards">SEE THE AWARDS</button>' : `<button class="btn btn-white" data-a="signaturepick" data-id="${passItemId(season.id)}">SEE ALL SIX LOOKS</button>`}
           ${passOn ? `<em class="sh-tag own sh-pc-on">${cyc ? 'ON THIS SEASON' : 'OWNED FOR GOOD'}</em>` : `
             ${pass ? `<button class="btn btn-yellow btn-lg sh-pc-buy" data-a="iap" data-id="${esc(pass.id)}" ${off} ${passPending ? 'disabled' : ''} aria-label="Get the Club Pass, ${esc(pass.price)}"><small>GET IT</small><b>${label(pass)}</b></button>` : ''}
             <button class="btn btn-white sh-pc-gems" data-a="passgems" ${off} ${passPending ? 'disabled' : ''} aria-label="Get the Club Pass for ${GEM_PRICES.clubPass} gems">${pass ? 'OR' : 'GET IT'} ${gemPrice(GEM_PRICES.clubPass)}</button>`}
-          ${passPending ? '<small class="sh-pc-note">STORE PAYMENT PENDING. NO NEED TO BUY AGAIN</small>' : ''}</div>
+          <small class="sh-pc-note">${passPending ? 'STORE PAYMENT PENDING. NO NEED TO BUY AGAIN' : cyc ? 'THIS SEASON ONLY. A NEW PASS EVERY 30 DAYS. REACHED TIERS UNLOCK AT ONCE' : 'PERMANENT FOR THIS JOURNEY. REACHED TIERS UNLOCK AT ONCE'}</small></div>
         </section>`;
     // OFFERS is the shelf of the app store's products: a portal sells none, and may not point at the app that does,
     // so its builds have no OFFERS section at all (the literal checks drop the section and its copy with it).
     const secs = STORE_SECS.filter((x) => x.sec !== 'offers'
       || !(import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || (import.meta.env.DEV && devPortal())));
-    const chips = `<div class="chips sh-slots sh-secs x" data-scroll-key="sh-store-sections" role="group" aria-label="Store sections">${secs.map((x) =>
-      `<button class="${x.sec === sec ? 'on' : ''}" data-a="sec" data-v="${x.sec}" aria-pressed="${x.sec === sec}">${x.label}</button>`).join('')}</div>`;
+    const chips = chipsHtml('sec', secs.map((x) => ({ id: x.sec, label: x.label, have: 0, total: 0 })), sec, 'Store sections');
     let main = '';
     if (sec === 'gems') {
       // The gem packs (the app), the free daily gems (an ad, where there are ads), and where gems come from in play.
-      const earn = `<p class="sh-earn"><b>FREE BY PLAYING</b>BOARD GOALS +${GEM_REWARDS.boardObjective}${sep()}CUPS +${GEM_REWARDS.cup}${sep()}WEEKLY +${GEM_REWARDS.weekly}${sep()}DAILY GIFT${sep()}SEASON TIERS</p>`;
+      const earn = `<p class="sh-earn"><b>FREE BY PLAYING</b>BOARD GOALS +${GEM_REWARDS.boardObjective}, CUPS +${GEM_REWARDS.cup}, WEEKLY GOALS +${GEM_REWARDS.weekly}, DAILY GIFTS AND SEASON TIERS</p>`;
       // (A top-up is only mentioned where something is sold: the app's store. Elsewhere every gem is earned.)
       main = `${packs.length ? `<div class="sh-iaps n5">${packs.map(pack).join('')}</div>` : ''}
-        <div class="sh-offers n1"><p class="sh-earn"><b>GEMS GIVE YOUR CLUB AN IDENTITY</b>Guaranteed signature collections, the Club Pass, and useful shortcuts. ${!(import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki') && iap.storefront ? 'Earn them playing or buy a top-up.' : 'Earn them by playing.'}<button class="btn btn-blue" data-a="signaturepick">PREVIEW SIGNATURE COLLECTIONS</button></p>${ads.portal !== 'none' ? gemAdHtml() : ''}${earn}</div>`;
+        <div class="sh-offers">${ads.portal !== 'none' ? gemAdHtml() : ''}${earn}<p class="sh-earn buys"><span><b>WHAT GEMS GET YOU</b>Matching sets, the Club Pass and shortcuts. ${!(import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki') && iap.storefront ? 'Earn them playing or buy a top-up.' : 'Earn them by playing.'}</span><button class="btn btn-blue" data-a="signaturepick">SEE THE SETS</button></p></div>`;
     } else if (sec === 'coins') {
       const extra = [
         ads.portal !== 'none' ? freeHtml(false) : '',
-        doubler && !doubler.owned ? offer('doubler', doubler, pixelIcon('bolt', '#ffd23a', 3), 'COIN DOUBLER', 'MATCH FEES X2', 'btn-white') : '',
+        doubler && !doubler.owned ? offer('doubler', doubler, pixelIcon('bolt', '#ffd23a', 3), 'COIN DOUBLER', 'EVERY MATCH PAYS DOUBLE, FOR GOOD', 'btn-yellow') : '',
       ].filter(Boolean);
       main = `<div class="sh-iaps">${COIN_OFFERS.map(swap).join('')}</div>
-        <div class="sh-offers n${extra.length}">${extra.join('')}</div>`;
+        ${extra.length ? `<div class="sh-offers">${extra.join('')}</div>` : ''}`;
     } else if (!(import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki') && sec === 'offers') {
       // State the bundle contents. Localized StoreKit prices cannot support a saving calculated from US defaults.
       // The PRO bundle only appears while neither permanent benefit is owned.
       const list2 = [
-        pro && proOffered(save) ? offer('pro', pro, pixelIcon('crown', '#ffd23a', 3), 'PRO BUNDLE', `NO ADS + DOUBLER + ${fmt(pro.gems)} GEMS`, 'btn-yellow') : '',
-        starter && !starter.owned ? offer('starter', starter, pixelIcon('ball', '#ffd23a', 3), 'STARTER PACK', `${fmt(starter.coins)} COINS + ${fmt(starter.gems)} GEMS${owns(save, 'ball', 'gold') ? '' : ' + GOLD BALL'}`, 'btn-yellow') : '',
-        noAds ? offer('noads', noAds, pixelIcon('film', '#fff', 3), 'REMOVE ADS', 'NO AD BREAKS, FOR GOOD', 'btn-red') : '',
-        doubler ? offer('doubler', doubler, pixelIcon('bolt', '#ffd23a', 3), 'COIN DOUBLER', 'MATCH FEES X2, FOR GOOD', 'btn-white') : '',
+        pro && proOffered(save) ? offer('pro', pro, pixelIcon('crown', '#ffd23a', 4), 'PRO BUNDLE', `NO ADS + DOUBLER + ${fmt(pro.gems)} GEMS`, 'btn-yellow', 'OFFERS') : '',
+        starter && !starter.owned ? offer('starter', starter, owns(save, 'ball', 'gold') ? pixelIcon('gift', '#ffd23a', 4) : artOf(shopItem('ball', 'gold')!), 'STARTER PACK', `${fmt(starter.coins)} COINS + ${fmt(starter.gems)} GEMS${owns(save, 'ball', 'gold') ? '' : ' + GOLD BALL'}`, 'btn-yellow', 'OFFERS') : '',
+        noAds ? offer('noads', noAds, pixelIcon('film', '#fff', 4), 'REMOVE ADS', 'NO AD BREAKS, FOR GOOD', 'btn-red', 'OFFERS') : '',
+        doubler ? offer('doubler', doubler, pixelIcon('bolt', '#ffd23a', 4), 'COIN DOUBLER', 'EVERY MATCH PAYS DOUBLE, FOR GOOD', 'btn-yellow', 'OFFERS') : '',
         // The themed sets: their parts named, and gone from here once the player has any of them (iap.ts setOffered).
         ...list.flatMap((p) => {
           const b = BUNDLES.find((x) => x.id === entryOf(p.id)?.set);
           if (!b || (!p.owned && !setOffered(save, { items: b.parts }))) return [];
-          return [offer('set', p, pixelIcon('star', b.accent, 3), b.name.toUpperCase(), p.owned ? 'YOURS, ALL OF IT' : setDealText(b, p.gems), 'btn-blue')];
+          return [offer('set', p, pic(setShow(b), pixelIcon('gift', '#fff', 4)), b.name.toUpperCase(), p.owned ? 'YOURS, ALL OF IT' : setDealWords(b, p.gems), 'btn-blue', 'WHOLE SETS', b.id)];
         }),
       ].filter(Boolean);
       main = list2.length
-        ? `<div class="sh-offers wide n${list2.length}">${list2.join('')}</div>`
-        : '<div class="sh-offers n1"><p class="sh-earn"><b>NO OFFERS HERE</b>THE STORE IS IN THE IPHONE AND IPAD APP. EVERYTHING ELSE IS EARNED BY PLAYING</p></div>';
+        ? `<div class="pgr sh-offpages" data-key="shop:offers">${list2.join('')}</div>`
+        : '<div class="sh-offers"><p class="sh-earn"><b>NO OFFERS HERE</b>THE STORE IS IN THE IPHONE AND IPAD APP. EVERYTHING ELSE IS EARNED BY PLAYING</p></div>';
     } else if (sec === 'pass') {
       main = passCard;
     } else {
       main = clubHtml();
     }
     return `${chips}
-      <div class="sh-storemain pane-scroll s-${sec}" data-scroll-key="sh-store-${sec}">${main}
+      <div class="sh-storemain s-${sec}">${main}</div>
       <div class="sh-foot">
         ${iap.storefront ? `<button class="btn btn-white sh-restore" data-a="restore" ${off}>${busy === 'restore' ? 'ONE MOMENT' : 'RESTORE'}</button>` : ''}
         <p class="sh-fine">${iap.storefront && !iap.available ? '<b>STORE NOT READY YET.</b> ' : ''}No cash value. Gems and coins never buy anything random. Signature items are cosmetic.${
           // (ONLINE is in the web builds only: a portal has no such mode to speak of.)
           import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || (import.meta.env.DEV && devPortal()) ? '' : ' Online friendlies use preset teams.'}</p>
-      </div></div>`;
+      </div>`;
   };
 
   /** The STORE's CLUB section: the Scouting Network (permanent tiers, each a stated guarantee) and what else gems do. */
@@ -575,7 +557,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       </section>`;
   };
 
-  // The STORE: fixed section tabs, with one scrollable product area. No card or price is squeezed to fit the screen height.
+  // The STORE: its sections, one screen of products (the offers in pages), and the small print with RESTORE at the foot.
   const coinsHtml = (): string => `<div class="sh-content sh-money v3">${storeHtml()}</div>`;
 
   // ---- tile art (3D stills of the real thing, taken one a frame after a draw; flat art stands in till then)
@@ -584,21 +566,20 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
   let stillRaf = 0;
   /** Stills that depend on what the team wears are keyed by it (a kit's still shows the captain's hair, and so on). */
   const stillKey = (show: StageShow): string =>
-    `${show.cat}:${show.id}|${kitKey}${show.cat === 'kit' || show.cat === 'look' || show.cat === 'bundle' ? `|${wearKey}` : ''}`;
+    `${show.cat}:${show.id}|${kitKey}${show.cat === 'kit' || show.cat === 'look' || show.cat === 'bundle' || show.cat === 'celebration' ? `|${wearKey}` : ''}`;
   const takeStill = () => {
     stillRaf = 0;
-    const job = stillQueue.shift();
-    if (!job || !scr.panel.isConnected) return;
-    let url = stills.get(job.key);
-    if (!url) {
-      // (A kit faces the lens at the start of its turn; a stadium style once its diorama is going; a set as it lines up.)
-      const t = job.show.cat === 'goalfx' || job.show.cat === 'trail' || job.show.cat === 'celebration' ? undefined : job.show.cat === 'decor' ? 2.2 : job.show.cat === 'bundle' ? 0.6 : job.show.cat === 'kit' ? 0.01 : 1;
-      url = stage.still(job.show, t, 144) ?? undefined;
-      if (url) stills.set(job.key, url);
+    if (!scr.panel.isConnected) return;
+    // (As many as a frame has room for, one at the least: a page of tiles is dressed in a blink on a desktop.)
+    const t0 = performance.now();
+    while (stillQueue.length && performance.now() - t0 < 5) {
+      const { show, key } = stillQueue.shift()!;
+      const t = show.cat === 'goalfx' || show.cat === 'trail' ? undefined : show.cat === 'celebration' ? MOVE_AT[show.id] : STILL_AT[show.cat] ?? 1;
+      const url = stills.get(key) ?? stage.still(show, t, STILL_PX * 1.5, STILL_PX);
+      if (!url) continue;
+      stills.set(key, url);
+      scr.panel.querySelectorAll<HTMLElement>(`.sh-art[data-still="${CSS.escape(key)}"]`).forEach((art) => (art.innerHTML = `<img class="sh-img" src="${url}" alt="" draggable="false">`));
     }
-    // (A set of celebrations wears the still of its first: data-still names whose picture a set's tile is waiting for.)
-    const sel = `.sh-art[data-still="${CSS.escape(job.key)}"], ` + (job.show.cat === 'bundle' ? `.sh-set[data-set="${CSS.escape(job.show.id)}"] .sh-art` : `.sh-tile[data-cat="${job.show.cat}"][data-id="${CSS.escape(job.show.id)}"] .sh-art`);
-    if (url) scr.panel.querySelectorAll<HTMLElement>(sel).forEach((art) => (art.innerHTML = `<img class="sh-img" src="${url}" alt="" draggable="false">`));
     if (stillQueue.length) stillRaf = requestAnimationFrame(takeStill);
   };
   onMetaClose(() => cancelAnimationFrame(stillRaf));
@@ -613,6 +594,12 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     return null;
   };
 
+  /** A picture of `show`, taken for real on the stage; `flat` stands in until it is there. */
+  const pic = (show: StageShow, flat: string): string => {
+    const url = queueStill(show);
+    return `<span class="sh-art" data-still="${esc(stillKey(show))}">${url ? `<img class="sh-img" src="${url}" alt="" draggable="false">` : flat}</span>`;
+  };
+
   const flatArt = (it: ShopItem): string => {
     if (it.cat === 'goalfx') return burstArt(it.id === 'club' ? [club.kit.shirt, club.kit.shirt2, 0xffd23a, 0xfbfbf4] : GOAL_FX_COLORS[it.id as keyof typeof GOAL_FX_COLORS]);
     if (it.cat === 'trail') return trailArt(TRAIL_COLORS[it.id as keyof typeof TRAIL_COLORS]);
@@ -623,20 +610,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     return pixelIcon(CAT_ICON[it.cat], it.cat === 'ball' ? '#fbfbf4' : '#ffd23a', 5);
   };
 
-  const artOf = (it: ShopItem): string => {
-    let url: string | null | undefined;
-    if (it.cat === 'celebration' || it.cat === 'ball') {
-      // A characteristic moment of each move (seconds into its loop on the stage), taken at once.
-      const key = `${it.cat}:${it.id}|${it.cat === 'celebration' ? `${kitKey}|${wearKey}` : ''}`;
-      url = stills.get(key);
-      if (!url && stage.ok) {
-        const at: { [k: string]: number } = { classic: 0.4, knee: 1.5, shush: 1.6, plane: 0.9, robot: 0.6, backflip: 1.32, pile: 2.6 };
-        url = stage.still({ cat: it.cat, id: it.id }, it.cat === 'ball' ? 0.95 : at[it.id], 144) ?? undefined;
-        if (url) stills.set(key, url);
-      }
-    } else url = queueStill({ cat: it.cat, id: it.id });
-    return url ? `<img class="sh-img" src="${url}" alt="" draggable="false">` : flatArt(it);
-  };
+  const artOf = (it: ShopItem): string => pic({ cat: it.cat, id: it.id }, flatArt(it));
 
   // ---- items: state, tiles, detail
 
@@ -655,23 +629,33 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
   };
 
   const seen = () => new Set(shopOf(save).seen);
+  /** What was new as each category was first opened on this visit: its NEW tags stay until he leaves the shop. */
+  const newHere = new Map<ShopCat, Set<string>>();
+  const isNew = (it: ShopItem): boolean => {
+    let set = newHere.get(it.cat);
+    if (!set) {
+      const s = seen();
+      newHere.set(it.cat, (set = new Set(shopItems(it.cat).filter((x) => freshOf(x, s)).map((x) => x.id))));
+    }
+    return set.has(it.id) && !owns(save, it.cat, it.id);
+  };
   /** NEW: in reach of the wallet and not yet shown here. */
   const freshOf = (it: ShopItem, s = seen()): boolean => it.price > 0 && it.price <= save.coins && !owns(save, it.cat, it.id) && !s.has(itemKey(it.cat, it.id));
 
   const tileHtml = (it: ShopItem, selected: boolean, fresh: boolean) => {
     const s = stateOf(it);
     const tag =
-      s === 'on' ? `<em class="sh-tag on">${isSlotCat(it.cat) ? 'WORN' : 'EQUIPPED'}</em>`
+      s === 'on' ? `<em class="sh-tag on">${it.cat === 'decor' ? 'IN USE' : it.cat === 'look' ? 'WORN' : 'EQUIPPED'}</em>`
         : s === 'owned' ? '<em class="sh-tag own">OWNED</em>'
           : s === 'pass' ? '<em class="sh-tag pass">CLUB PASS</em>'
             : `<em class="sh-tag price ${s}">${coin(priceOf(it))}</em>`;
-    return `<button class="sh-tile ${s} ${selected ? 'sel' : ''} ${popKey === itemKey(it.cat, it.id) ? 'pop' : ''}" data-a="pick" data-cat="${it.cat}" data-id="${esc(it.id)}"
+    return `<button class="sh-tile k-${it.slot ?? it.cat} ${s} ${selected ? 'sel' : ''} ${popKey === itemKey(it.cat, it.id) ? 'pop' : ''}" data-a="pick" data-cat="${it.cat}" data-id="${esc(it.id)}" data-sk="item:${it.cat}:${esc(it.id)}"
         aria-label="${esc(it.name)}, ${s === 'on' ? 'equipped' : s === 'owned' ? 'owned' : s === 'pass' ? 'Club Pass' : `${priceOf(it)} coins`}" aria-pressed="${selected}">
-      ${fresh ? '<i class="sh-new">NEW</i>' : dealOf(it) && s !== 'on' && s !== 'owned' ? `<i class="sh-new deal">${DEAL_OFF}% OFF</i>` : ''}
+      ${artOf(it)}
+      ${s === 'on' || s === 'owned' ? '' : dealOf(it) ? `<i class="sh-new deal">${DEAL_OFF}% OFF</i>` : fresh ? '<i class="sh-new">NEW</i>' : ''}
       ${tierHtml(it)}
-      <span class="sh-art">${artOf(it)}</span>
+      ${it.cat === 'decor' && decorBonusShort(it.id) ? `<small class="sh-perk">${decorBonusShort(it.id)}</small>` : ''}
       <b${longWord(it.name) ? ' class="lw"' : ''}>${esc(it.name.toUpperCase())}</b>
-      ${it.cat === 'decor' ? `<small class="sh-perk">${decorBonusShort(it.id)}</small>` : ''}
       ${tag}
     </button>`;
   };
@@ -679,95 +663,114 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
   /** The first set an item belongs to (the detail's COMPLETE THE SET chip). */
   const setOf = (it: ShopItem): Bundle | undefined => BUNDLES.find((b) => b.parts.some((p) => p.cat === it.cat && p.id === it.id));
 
+  /** One button of the action row: a small word and the price. Every one is the same height, in the same place. */
+  const act = (cls: string, a: string, word: string, price = '', attrs = ''): string =>
+    `<button class="btn btn-lg sh-act ${cls}" ${a ? `data-a="${a}"` : 'disabled'} ${attrs}><span>${word}</span>${price ? `<b class="sh-now">${price}</b>` : ''}</button>`;
+  const row = (...btns: string[]): string => `<div class="sh-btns">${btns.join('')}</div>`;
+
   /** The detail pane's action: BUY (one tap), EQUIP, EQUIPPED (and TAKE OFF for a slot), or what's missing. */
   const actionHtml = (it: ShopItem): string => {
     const s = stateOf(it);
-    const lv = it.level !== undefined && s !== 'on' && s !== 'owned' && s !== 'pass' ? `FREE AT LV ${it.level}` : '';
-    const line = (txt: string, cls = '') => (txt ? `<p class="sh-short ${cls}" id="sh-short">${txt}</p>` : '');
-    if (s === 'on') {
-      return isSlotCat(it.cat)
-        ? '<div class="sh-btns"><button class="btn btn-white btn-lg sh-act" disabled>WORN</button><button class="btn btn-white btn-lg sh-act" data-a="off">TAKE OFF</button></div>'
-        : '<div class="sh-btns"><button class="btn btn-white btn-lg sh-act" disabled>EQUIPPED</button></div>';
-    }
-    if (s === 'owned') return `<div class="sh-btns"><button class="btn btn-go btn-lg sh-act" data-a="equip">${isSlotCat(it.cat) ? 'WEAR IT' : 'EQUIP'}</button></div>`;
-    if (s === 'pass' && it.award) {
-      const cyc = seasonOf(save).cycle;
-      const i = cyc ? cycleAwards(cyc.n).findIndex((a) => a.cat === it.cat && a.id === it.id) : -1;
-      return `<div class="sh-btns"><button class="btn btn-blue btn-lg sh-act" data-a="passawards">OPEN THE CLUB PASS</button></div>
-        ${line(cyc && i >= 0 ? `PASS AWARD${sep()}${cycleLabel(cyc.id)} PASS TIER ${AWARD_TIERS[i]}` : 'PASS AWARD. EARNED ON THE CLUB PASS ONLY', 'pass')}`;
-    }
-    if (s === 'pass') {
-      const collectionId = /pass\d{2}$/.exec(it.id)?.[0] ?? passItemId(seasonOf(save).id);
-      const current = collectionId === passItemId(seasonOf(save).id);
-      return `<div class="sh-btns"><button class="btn btn-blue btn-lg sh-act" data-a="signaturepick" data-id="${esc(collectionId)}">PREVIEW COLLECTION</button></div>
-        ${line(current ? 'EARNED ON THIS JOURNEY OR BOUGHT AS A COLLECTION' : 'PERMANENT GEM COLLECTION. EARNED GEMS WORK TOO', 'pass')}`;
-    }
+    if (s === 'on') return isSlotCat(it.cat) ? row(act('btn-white', '', it.cat === 'decor' ? 'IN USE' : 'WORN'), act('btn-white', 'off', 'TAKE OFF')) : row(act('btn-white', '', 'EQUIPPED'));
+    if (s === 'owned') return row(act('btn-go', 'equip', it.cat === 'decor' ? 'USE IT' : it.cat === 'look' ? 'WEAR IT' : 'EQUIP'));
+    if (s === 'pass' && it.award) return row(act('btn-blue', 'passawards', 'OPEN THE CLUB PASS'));
+    if (s === 'pass') return row(act('btn-blue', 'signaturepick', 'SEE ITS SET', '', `data-id="${esc(/pass\d{2}$/.exec(it.id)?.[0] ?? passItemId(seasonOf(save).id))}"`));
     const price = priceOf(it);
-    const was = price < it.price ? `<s class="sh-was">${fmt(it.price)}</s>` : '';
-    if (s === 'buy') return `<div class="sh-btns"><button class="btn btn-yellow btn-lg sh-act" data-a="buy">BUY <span class="sh-pr">${was}<span class="sh-now">${coin(price)}</span></span></button></div>${line(lv, 'free')}`;
+    const was = price < it.price ? ` <s class="sh-was">${fmt(it.price)}</s>` : '';
+    if (s === 'buy') return row(act('btn-yellow', 'buy', `BUY${was}`, coin(price)));
     // Short of coins: gems can cover the difference (a stated price, asked once), else the way to more coins.
     const need = topUpGems(price - save.coins);
-    return `<div class="sh-btns">
-        <button class="btn btn-white btn-lg sh-act poor" data-a="buy" aria-describedby="sh-short"><span class="sh-pr">${was}<span class="sh-now">${coin(price)}</span></span></button>
-        ${gems(save) >= need
-          ? `<button class="btn btn-blue btn-lg sh-more" data-a="topup" aria-label="Cover the ${fmt(price - save.coins)} coins you are short with ${need} gems">ADD ${gemPrice(need)}</button>`
-          : '<button class="btn btn-blue btn-lg sh-more" data-a="getcoins">GET COINS</button>'}
-      </div>
-      ${line(`${fmt(price - save.coins)} SHORT${lv ? `${sep()}${lv}` : ''}`)}`;
+    return row(
+      act('btn-white poor', 'buy', `${fmt(price - save.coins)} SHORT${was}`, coin(price)),
+      gems(save) >= need
+        ? act('btn-blue sh-more', 'topup', 'BUY WITH', `+${gemPrice(need)}`, `aria-label="Cover the ${fmt(price - save.coins)} coins you are short with ${need} gems"`)
+        : act('btn-blue sh-more', 'getcoins', 'GET COINS'),
+    );
   };
 
-  /** The kind line: the category, the slot and who wears it, the rarity. */
+  /** The kind line: the rarity, what it is, and the level that earns it free. */
   const kindHtml = (it: ShopItem): string => {
-    // (Rarity first: on a phone the line is cut at the end. Who wears a look, and where a stadium style shows, after.)
     const t = itemTier(it);
-    const parts = t === 'common' ? [] : [`<b class="t-${t}">${ITEM_TIER_NAMES[t]}</b>`];
-    if (it.cat === 'look' && it.slot) parts.push(`${SLOT_LABEL[it.slot].toUpperCase()} FOR ${LOOK_WHO[it.slot as keyof typeof LOOK_WHO]}`);
-    else if (it.cat === 'decor' && it.slot) parts.push(`HOME GROUND ${SLOT_LABEL[it.slot].toUpperCase()}`);
-    else parts.push(CAT_LABEL[it.cat].toUpperCase());
-    return parts.join(sep());
+    const what = (it.slot ? LOOK_LINE[it.slot] : undefined) ?? (it.slot ? SLOT_LABEL[it.slot] : CAT_LABEL[it.cat]).toUpperCase();
+    const free = it.level !== undefined && !it.pass && !owns(save, it.cat, it.id) ? `<em class="sh-free">FREE AT LV ${it.level}</em>` : '';
+    return `${t === 'common' ? '' : `<i class="sh-rar t-${t}">${ITEM_TIER_NAMES[t]}</i>`}<span>${what}</span>${free}`;
+  };
+  /** Two lines on what it does: a stadium style's bonuses, how a pass look is earned, else its own words. */
+  const noteHtml = (it: ShopItem): string => {
+    if (stateOf(it) === 'pass' && it.award) {
+      const cyc = seasonOf(save).cycle;
+      const i = cyc ? cycleAwards(cyc.n).findIndex((a) => a.cat === it.cat && a.id === it.id) : -1;
+      return `<p class="sh-blurb pass">${cyc && i >= 0 ? `PASS AWARD${sep()}${cycleLabel(cyc.id)} PASS TIER ${AWARD_TIERS[i]}` : 'EARNED ON THE CLUB PASS ONLY'}</p>`;
+    }
+    const perks = it.cat === 'decor' ? decorBonusParts(it.id) : [];
+    return `${perks.length ? `<p class="sh-bonus" aria-label="What it does at your home matches">${perks.map((x) => `<i>${x}</i>`).join('')}</p>` : ''}
+        <p class="sh-blurb">${esc(it.blurb)}</p>`;
   };
 
-  /** What the picked look is (kind, rarity, name, a line on wide screens) and its action. */
-  const infoHtml = (it: ShopItem): string => `
+  /** What the picked thing is, the looks in it if it is a set, and its action: three rows that never move or scroll. */
+  const infoRows = (kindLine: string, name: string, note: string, strip: string, action: string): string => `
       <div class="sh-id">
-        <small class="sh-kind">${kindHtml(it)}</small>
-        <h3 class="sh-name">${esc(it.name.toUpperCase())}</h3>
-        ${it.cat === 'decor' ? `<p class="sh-bonus" aria-label="What it does at your home matches">${decorBonusParts(it.id).map((x) => `<i>${x}</i>`).join('')}</p>` : ''}
-        <p class="sh-blurb">${esc(it.blurb)}</p>
+        <small class="sh-kind">${kindLine}</small>
+        <h3 class="sh-name${name.length > 21 ? ' long' : ''}">${esc(name.toUpperCase())}</h3>
+        ${note ? `<div class="sh-note${strip ? ' tall' : ''}">${note}</div>` : ''}
       </div>
-      <div class="sh-actrow">${actionHtml(it)}</div>`;
+      ${strip}
+      <div class="sh-actrow">${action}</div>`;
+  const infoHtml = (it: ShopItem): string => infoRows(kindHtml(it), it.name, noteHtml(it), '', actionHtml(it));
+
+  /** The looks in a set as a strip of pictures: a tap puts that one on the stage, ALL puts the whole set back. */
+  const stripHtml = (items: readonly ShopItem[], on: number, a: string): string => `<div class="sh-strip" role="group" aria-label="What is in it" style="--n:${items.length + 1}">
+        <button class="all ${on < 0 ? 'on' : ''}" data-a="${a}" data-i="-1" aria-pressed="${on < 0}"><b>${items.length}</b><small>ALL</small></button>
+        ${items.map((it, i) => {
+          const got = owns(save, it.cat, it.id);
+          return `<button class="${on === i ? 'on' : ''} ${got ? 'got' : ''}" data-a="${a}" data-i="${i}" aria-pressed="${on === i}" aria-label="${esc(it.name)}, ${esc(CAT_LABEL[it.cat])}${got ? ', owned' : ''}">${artOf(it)}<small>${pieceWord(it, items.length < 5)}</small></button>`;
+        }).join('')}
+      </div>`;
 
   /** The stage's own controls: SOLO and TEAM for kits, NIGHT where something glows, TRY IT ON, and the item's set. */
   const stageCtlHtml = (it: ShopItem | null, set: Bundle | null): string => {
     if (!stage.ok) return '';
-    const cosmetic = !!it && it.cat !== 'decor';
-    const view = it?.cat === 'kit' && !tryMode
+    const cosmetic = !!it && it.cat !== 'decor' && !set;
+    const view = it?.cat === 'kit' && (!tryMode || set)
       ? `<div class="sh-seg" role="group" aria-label="Kit view"><button class="${kitView === 'solo' ? 'on' : ''}" data-a="view" data-v="solo" aria-pressed="${kitView === 'solo'}">CAPTAIN</button><button class="${kitView === 'team' ? 'on' : ''}" data-a="view" data-v="team" aria-pressed="${kitView === 'team'}">TEAM</button></div>`
       : '';
     const glow = (it && nighty(it)) || set;
     const night = glow ? `<button class="sh-chip ${stage.night ? 'on' : ''}" data-a="night" aria-pressed="${stage.night}">NIGHT</button>` : '';
     const tryOn = cosmetic ? `<button class="sh-chip try ${tryMode ? 'on' : ''}" data-a="try" aria-pressed="${tryMode}">${tryMode ? 'ITEM VIEW' : 'TRY IT ON'}</button>` : '';
-    const inSet = it ? setOf(it) : undefined;
-    const nudge = inSet && !set
+    // (A goal song is heard, not seen: its button is the one on the stage.)
+    const listen = it?.slot === 'song' ? `<button class="sh-chip sh-listen ${song === it.id ? 'on' : ''}" data-a="listen" aria-pressed="${song === it.id}">${song === it.id ? 'STOP' : 'LISTEN'}</button>` : '';
+    const inSet = it && !set ? setOf(it) : undefined;
+    const nudge = inSet
       ? (() => {
         const have = inSet.parts.length - bundleMissing(save, inSet).length;
         return `<button class="sh-chip set" data-a="seeset" data-set="${inSet.id}" aria-label="Part of the ${esc(inSet.name)}: ${have} of ${inSet.parts.length} owned">${esc(inSet.name.toUpperCase())} ${have}/${inSet.parts.length}</button>`;
       })()
       : '';
-    return `<div class="sh-ctl tl">${view}</div><div class="sh-ctl tr">${night}</div><div class="sh-ctl bl">${tryOn}</div><div class="sh-ctl br">${nudge}</div>`;
+    return `<div class="sh-ctl tl">${view}</div><div class="sh-ctl tr">${night}</div><div class="sh-ctl bl">${tryOn}${listen}</div><div class="sh-ctl br">${nudge}</div>`;
   };
 
-  /** The detail pane: the look live on the stage, its name and the button. It never scrolls. */
-  const detailHtml = (it: ShopItem): string => `<section class="pane sh-detail">
-        <div class="sh-stage ${stage.ok ? '' : 'flat'}">
-          ${stage.ok ? '<canvas class="sh-3d" aria-hidden="true"></canvas>' : `<span class="sh-art big">${flatArt(it)}</span>`}
-          <div class="sh-burst" aria-hidden="true"></div>
-          ${stageCtlHtml(it, null)}
-        </div>
-        <div class="sh-info">${infoHtml(it)}</div>
-      </section>`;
+  /** What the right hand side shows for the tab and the pick: the stage's controls, its colour, and the rows under it. */
+  const detailNow = (): { info: string; ctl: string; tint: string; flat: string } | null => {
+    if (tab === 'signature') return signatureDetail(signatureSet(signaturePick) ?? signatureSets()[0]);
+    if (tab === 'featured' && feat.kind === 'set') return setDetail(bundleOf(feat.id) ?? shelf.bundle, feat.part ?? -1);
+    const it = shownItem();
+    return it ? { info: infoHtml(it), ctl: stageCtlHtml(it, null), tint: '', flat: flatArt(it) } : null;
+  };
 
-  /** Today's deal as a chip over the looks: one look a day at DEAL_OFF % off, honestly rotating. A tap shows it. */
+  /** The detail pane: the picture takes what the rows leave, the rows never scroll, the button is always at the foot. */
+  const detailHtml = (): string => {
+    const d = detailNow();
+    return d ? `<section class="pane sh-detail">
+        <div class="sh-stage ${d.tint ? 'tint' : ''} ${stage.ok ? '' : 'flat'}" style="--sb:${d.tint || '#8fd0f2'}">
+          ${stage.ok ? '<canvas class="sh-3d" aria-hidden="true"></canvas>' : `<span class="sh-art big">${d.flat}</span>`}
+          <div class="sh-burst" aria-hidden="true"></div>
+          ${d.ctl}
+        </div>
+        <div class="sh-info">${d.info}</div>
+      </section>` : '';
+  };
+
+  /** TODAY'S DEAL under the set of the week: one look a day at DEAL_OFF % off, honestly rotating. A tap goes to it. */
   const dealHtml = (): string => {
     const d = dailyDeal(save, today());
     if (!d) return '';
@@ -779,17 +782,19 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     const adOk = ads.rewardedAvailable && adsLeft(save, 'deal', localDay()) > 0;
     dealByAd = adOk;
     const again = `<button class="sh-dealnew" data-a="newdeal" aria-label="A new deal today: ${adOk ? 'watch an ad' : `${GEM_PRICES.dealRefresh} gems`}">${
-      adOk ? `${pixelIcon('film', 'currentColor', 1.2, 'inl')}<span>NEW (AD)</span>` : `${gemArt(1.4)}<span>NEW</span>`}</button>`;
-    return `<button class="sh-dealchip ${got ? 'got' : ''}" data-a="deal" aria-label="Today's deal: ${esc(d.item.name)} ${esc(CAT_LABEL[d.item.cat])}, ${DEAL_OFF}% off, ${d.price} coins">
-        <b>TODAY'S DEAL</b><span>${esc(d.item.name.toUpperCase())}</span><em>${got ? 'OWNED' : `${DEAL_OFF}% OFF`}</em>${got ? '' : `<i class="sh-dealprice">${coin(d.price)}</i>`}
-      </button>${again}`;
+      adOk ? `${pixelIcon('film', 'currentColor', 1.2, 'inl')}<span>NEW (AD)</span>` : `<span>NEW DEAL</span>${gemPrice(GEM_PRICES.dealRefresh)}`}</button>`;
+    return `<div class="sh-deal ${got ? 'got' : ''}"><button class="sh-dealchip" data-a="deal" aria-label="Today's deal: ${esc(d.item.name)} ${esc(CAT_LABEL[d.item.cat])}, ${DEAL_OFF}% off, ${d.price} coins">
+        ${artOf(d.item)}
+        <span class="sh-dealtxt"><small>TODAY'S DEAL</small><b>${esc(d.item.name.toUpperCase())}</b>${got ? '<em class="sh-tag own">OWNED</em>' : `<span><em class="sh-tag price ${save.coins >= d.price ? 'buy' : 'poor'}">${coin(d.price)}</em> <s class="sh-was">${fmt(d.item.price)}</s></span>`}</span>
+        ${got ? '' : `<i class="sh-new deal">${DEAL_OFF}% OFF</i>`}
+      </button>${again}</div>`;
   };
 
   /**
-   * STADIUM's header: your club's ATMOSPHERE from what is worn (and, in ROAD TO GLORY, the ground as built), and what
-   * it is worth at every home match (meta/atmosphere.ts). The stadium style's reason to exist, said in one line.
+   * STADIUM's line in the header: your club's ATMOSPHERE from what is worn (and, in ROAD TO GLORY, the ground as
+   * built), and what it is worth at every home match (meta/atmosphere.ts). The stadium style's reason to exist.
    */
-  const atmoHtml = (): string => {
+  const atmoLine = (): string => {
     let ground: GroundState | null = null;
     try {
       ground = clubOf() ? careerState(app).ground : null;
@@ -803,10 +808,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       a.chants ? `+${a.chants} ${a.chants === 1 ? 'CHANT' : 'CHANTS'}` : '',
       a.show ? `SHOW +${a.show}` : '',
     ].filter(Boolean);
-    return `<div class="sh-atmo" aria-label="Atmosphere ${a.rating} of 100, ${a.word.toLowerCase()}. At your home matches: ${bits.join(', ').toLowerCase()}">
-        <span class="sh-atmotop"><b>ATMOSPHERE</b><em>${a.rating}</em><i class="sh-atmobar"><u style="width:${a.rating}%"></u></i><b class="sh-atmoword">${a.word}</b></span>
-        <small>${bits.join(sep())}</small>
-      </div>`;
+    return `<span class="sh-atmo">ATMOSPHERE <b>${a.rating}</b> ${a.word}${sep()}${bits.join(sep())}</span>`;
   };
 
   /** The items a category lists: Club Pass looks of this month (to earn) and any earned; past months' stay out. */
@@ -816,39 +818,75 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     // (This 30-day season's two PASS AWARDS show too, to be seen on the stage before they're earned.)
     const cyc = seasonOf(save).cycle;
     if (cyc) for (const a of cycleAwards(cyc.n)) if (a.cat === cat) passIds.push(a.id);
-    return shopItems(cat).filter((x) => !x.pass || passIds.includes(x.id) || owns(save, x.cat, x.id));
+    return shopItems(cat).filter((x) => !x.pass || passIds.includes(x.id) || owns(save, x.cat, x.id) || itemKey(x.cat, x.id) === pinned);
   };
 
-  /** A looks tab: slot chips (players, stadium), the tiles (the only thing that scrolls), the stage and BUY. */
+  // ---- shelves: one kind of a category at a time, in an order that stays put while he shops it
+
+  /** A look somebody asked for by name that its tab would not list (another season's pass look): listed for this visit. */
+  let pinned = '';
+  let shelfKey = '';
+  let shelfItems: ShopItem[] = [];
+  const mine = (it: ShopItem): boolean => owns(save, it.cat, it.id);
+  /** The kind on show: the last one looked at there, else the first (the biggest show). '' where a tab has no kinds. */
+  const kindNow = (cat: ShopCat, kinds: readonly Kind[] = kindsOf(cat, listOf(cat), mine)): string =>
+    (kinds.find((k) => k.id === lastKind[cat]) ?? kinds[0])?.id ?? '';
+  const shelfOf = (cat: ShopCat): ShopItem[] => {
+    const kind = kindNow(cat);
+    if (`${cat}:${kind}` !== shelfKey) {
+      const d = dailyDeal(save, today());
+      shelfKey = `${cat}:${kind}`;
+      shelfItems = shelfOrder(listOf(cat).filter((x) => !kind || kindOf(x, mine) === kind), mine, (x) => isEquipped(save, x.cat, x.id), d ? itemKey(d.item.cat, d.item.id) : '');
+    }
+    return shelfItems;
+  };
+  /** The look picked on a category's shelf: the one picked there last, else the first (the best he can still get). */
+  const picked = (cat: ShopCat): ShopItem | undefined => {
+    const on = shelfOf(cat);
+    return on.find((x) => x.id === lastPick[shelfKey]) ?? on[0];
+  };
+  /** Point a category's shelf at `id`: its kind, picked, on the page in sight. */
+  const aim = (cat: ShopCat, id: string): void => {
+    const it = shopItem(cat, id);
+    if (!it) return;
+    pinned = itemKey(cat, id);
+    const kind = kindOf(it, mine);
+    lastKind[cat] = kind;
+    shelfKey = '';
+    lastPick[`${cat}:${kind ?? ''}`] = id;
+    revealPick = true;
+  };
+  /** The list on screen, for the pager to remember its page by. */
+  const pageKey = (): string => `shop:${tab === 'featured' ? featKind() : isCat(tab) ? `${tab}:${kindNow(tab)}` : tab}`;
+
+  /** The chips over a shelf: one a kind, with how many of it he owns. All of them in sight, in one row or two. */
+  const chipsHtml = (a: string, kinds: readonly (Kind & { worn?: boolean; badge?: string })[], on: string, label: string): string => (kinds.length < 2 ? '' : `<div class="sh-kinds ${kinds.length > 5 ? 'two' : ''}" role="group" aria-label="${label}" style="--n:${kinds.length > 5 ? Math.ceil(kinds.length / 2) : kinds.length}">${kinds.map((k) =>
+    `<button class="${k.id === on ? 'on' : ''} ${k.worn ? 'worn' : ''}" data-a="${a}" data-v="${k.id}" aria-pressed="${k.id === on}"><b>${k.label}</b>${k.total ? `<small>${k.id === TO_GET || k.have === k.total ? k.total : `${k.have}/${k.total}`}</small>` : ''}${k.badge ?? ''}</button>`).join('')}</div>`);
+
+  /** A looks tab: its kinds, one page of tiles at a time, the stage and BUY. */
   const catHtml = (cat: ShopCat): string => {
-    const all = listOf(cat);
-    const slots = cat === 'look' || cat === 'decor' ? SLOTS[cat] : null;
-    const slot = slots ? lastSlot[cat] ?? '' : '';
-    const items = slot ? all.filter((x) => x.slot === slot) : all;
     const s = seen();
-    const it = shopItem(cat, pick[cat]) ?? items[0] ?? all[0];
-    const tiles = items.map((x) => tileHtml(x, x.id === it.id, freshOf(x, s))).join('');
-    const mine = all.filter((x) => owns(save, x.cat, x.id)).length;
-    const goalChips = isGoals(cat)
-      ? `<div class="chips sh-slots" role="group" aria-label="Goals">${GOALS.map((g) => `<button class="${g.tab === cat ? 'on' : ''}" data-a="tab" data-v="${g.tab}" aria-pressed="${g.tab === cat}">${g.label}${railBadge(g.tab, s)}</button>`).join('')}</div>`
-      : '';
-    const chips = goalChips || (slots
-      ? `<div class="chips sh-slots pane-scroll x" data-scroll-key="sh-slots-${cat}" role="group" aria-label="Show">
-          <button class="${slot === '' ? 'on' : ''}" data-a="slot" data-v="" aria-pressed="${slot === ''}">ALL</button>
-          ${slots.map((sl) => {
-            const worn = cat === 'look' || cat === 'decor' ? !!equippedSlots(save, cat)[sl] : false;
-            return `<button class="${slot === sl ? 'on' : ''} ${worn ? 'worn' : ''}" data-a="slot" data-v="${sl}" aria-pressed="${slot === sl}">${SLOT_CHIP[sl]}</button>`;
-          }).join('')}
-        </div>`
-      : '');
+    const it = picked(cat);
+    let chips = '';
+    if (isGoals(cat)) {
+      chips = chipsHtml('tab', GOALS.map((g) => {
+        const all = listOf(g.tab);
+        return { id: g.tab, label: g.label, have: all.filter(mine).length, total: all.length, badge: railBadge(g.tab, s) };
+      }), cat, 'Goals');
+    } else {
+      const all = listOf(cat);
+      const kinds = kindsOf(cat, all, mine);
+      const on = isSlotCat(cat) ? equippedSlots(save, cat) : {};
+      chips = chipsHtml('kind', kinds.map((k) => ({
+        ...k, worn: !!on[k.id], badge: all.some((x) => kindOf(x, mine) === k.id && isNew(x)) ? NEW_DOT : '',
+      })), kindNow(cat, kinds), 'Show');
+    }
     return `<div class="sh-content split sh-cat">
         <section class="pane sh-list">
-          <div class="pane-h sh-listh"><span class="sh-count">${mine}/${all.length} OWNED</span><span class="grow"></span>${dealHtml()}</div>
-          ${cat === 'decor' ? atmoHtml() : ''}
           ${chips}
-          <div class="pane-scroll sh-grid" data-scroll-key="sh-${cat}-${slot}">${tiles}</div>
+          <div class="pgr sh-grid ${isSlotCat(cat) ? 'big' : ''}" data-key="${pageKey()}">${shelfOf(cat).map((x) => tileHtml(x, x === it, isNew(x))).join('')}</div>
         </section>
-        ${detailHtml(it)}
+        ${detailHtml()}
       </div>`;
   };
 
@@ -865,46 +903,46 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     const price = bundlePrice(save, b);
     const done = missing.length === 0;
     const sel = feat.kind === 'set' && feat.id === b.id;
-    const url = queueStill(setShow(b));
     const tag = done ? '<em class="sh-tag on">COMPLETE</em>' : `<em class="sh-tag price ${save.coins >= price ? 'buy' : 'poor'}">${coin(price)}</em>`;
-    return `<button class="sh-set ${hero ? 'hero' : ''} ${sel ? 'sel' : ''}" data-a="feat" data-k="set" data-set="${b.id}" style="--sb:${b.bg};--sa:${b.accent}" aria-pressed="${sel}"
+    const pct = done ? '' : `<i class="sh-new ${have ? 'prog' : 'off'}">${have ? `${have}/${items.length}` : `${BUNDLE_OFF}% OFF`}</i>`;
+    const squad = b.parts.find((x) => x.cat === 'look' && shopItem(x.cat, x.id)?.slot === 'squad');
+    const what = squad ? `YOUR TEAM AS ${SQUAD_WORD[squad.id] ?? 'SOMETHING ELSE'}` : b.parts.every((x) => x.cat === 'celebration') ? 'CELEBRATIONS' : '';
+    const icons = [...new Set(b.parts.map((x) => CAT_ICON[x.cat]))].map((x) => pixelIcon(x, '#fff', 2)).join('');
+    return `<button class="sh-tile sh-set ${hero ? 'hero' : ''} ${sel ? 'sel' : ''}" data-a="feat" data-set="${b.id}" data-sk="set:${b.id}" style="--sb:${b.bg};--sa:${b.accent}" aria-pressed="${sel}"
         aria-label="${esc(b.name)}, ${have} of ${items.length} owned, ${done ? 'complete' : `${price} coins`}">
-        ${hero ? '<i class="sh-new feat">THIS WEEK</i>' : ''}
-        ${have > 0 && !done ? `<i class="sh-new prog">${have}/${items.length}</i>` : ''}
-        <span class="sh-art" data-still="${esc(stillKey(setShow(b)))}">${url ? `<img class="sh-img" src="${url}" alt="" draggable="false">` : pixelIcon('gift', '#fff', 5)}</span>
-        <span class="sh-settxt"><b>${esc(b.name.toUpperCase())}</b><small>${done ? `ALL ${items.length} OWNED` : have ? `COMPLETE THE SET: ${missing.length} LEFT` : `${items.length} LOOKS, ${BUNDLE_OFF}% OFF`}</small></span>
-        ${tag}
+        ${pic(setShow(b), pixelIcon('gift', '#fff', 5))}
+        ${pct}
+        ${hero ? `<span class="sh-settxt"><small>SET OF THE WEEK</small><b${longWord(b.name) ? ' class="lw"' : ''}>${esc(b.name.toUpperCase())}</b>${what ? `<em>${what}</em>` : ''}<span class="sh-icons">${icons}<u>${items.length} LOOKS</u></span>${tag}</span>` : `<b>${esc(b.name.toUpperCase())}</b>${tag}`}
       </button>`;
   };
 
+  const FEAT_KINDS = ['week', 'sets', 'looks'] as const;
+  const featKind = (): (typeof FEAT_KINDS)[number] => FEAT_KINDS.find((k) => k === lastKind.featured) ?? 'week';
+  /** Every set, the ones he has started first, then the newest, the finished last. (Settled as he opens the page.) */
+  const setOrder = (): Bundle[] => {
+    const rank = (b: Bundle): number => {
+      const m = bundleMissing(save, b).length;
+      return !m ? 4 : m < b.parts.length ? 0 : PHONE_SETS.includes(b.id) ? 1 : 2;
+    };
+    return BUNDLES.map((b, i) => ({ b, i, r: rank(b) })).sort((x, y) => x.r - y.r || x.i - y.i).map((x) => x.b);
+  };
+  let setList: Bundle[] = [];
+
+  /** FEATURED: the set of the week with today's deal under it; every set; the four looks of the week. A chip each. */
   const featuredHtml = (): string => {
     const s = seen();
-    const started = BUNDLES.filter((b) => {
-      const m = bundleMissing(save, b).length;
-      return m > 0 && m < b.parts.length;
-    });
-    // (The apps' own sets, near the top until he has started one. A portal has none.)
-    const fresh = BUNDLES.filter((b) => PHONE_SETS.includes(b.id) && b.id !== shelf.bundle.id && !started.includes(b) && bundleMissing(save, b).length > 0);
-    const rest = BUNDLES.filter((b) => b.id !== shelf.bundle.id && !fresh.includes(b));
-    const itemTiles = shelf.items.map((x) => {
-      const sel = feat.kind === 'item' && feat.cat === x.cat && feat.id === x.id;
-      return tileHtml(x, sel, freshOf(x, s));
-    }).join('');
-    const detail = feat.kind === 'set' ? bundleDetailHtml(bundleOf(feat.id) ?? shelf.bundle) : detailHtml(shopItem(feat.cat, feat.id) ?? shelf.items[0]);
-    return `<div class="sh-content split sh-cat sh-feat">
-        <section class="pane sh-list">
-          <div class="pane-h sh-listh"><span class="sh-count">THIS WEEK</span><small class="sh-weeknote">NEW SHELF EVERY MONDAY</small><span class="grow"></span>${dealHtml()}</div>
-          <div class="pane-scroll sh-grid sh-featgrid" data-scroll-key="sh-featured">
-            ${setTileHtml(shelf.bundle, true)}
-            ${fresh.length ? `<h4 class="sh-sect">NEW SETS</h4>${fresh.map((b) => setTileHtml(b)).join('')}<h4 class="sh-sect">THIS WEEK'S LOOKS</h4>` : ''}
-            ${itemTiles}
-            ${started.length ? `<h4 class="sh-sect">COMPLETE THE SET</h4>${started.map((b) => setTileHtml(b)).join('')}` : ''}
-            <h4 class="sh-sect">ALL SETS</h4>
-            ${rest.filter((b) => !started.includes(b)).map((b) => setTileHtml(b)).join('')}
-          </div>
-        </section>
-        ${detail}
-      </div>`;
+    const on = featKind();
+    if (on !== 'sets') setList = [];
+    else if (!setList.length) setList = setOrder();
+    const chips = chipsHtml('kind', [
+      { id: 'week', label: 'THIS WEEK', have: 0, total: 0 },
+      { id: 'sets', label: 'ALL SETS', have: BUNDLES.filter((b) => !bundleMissing(save, b).length).length, total: BUNDLES.length, badge: setsReadyBadge() ? NEW_DOT : '' },
+      { id: 'looks', label: 'TOP LOOKS', have: 0, total: 0 },
+    ], on, 'Featured');
+    const list = on === 'week' ? `<div class="sh-week">${setTileHtml(shelf.bundle, true)}${dealHtml()}</div>`
+      : on === 'sets' ? `<div class="pgr sh-grid big" data-key="shop:sets">${setList.map((b) => setTileHtml(b)).join('')}</div>`
+        : `<div class="pgr sh-grid four" data-key="shop:looks">${shelf.items.map((x) => tileHtml(x, feat.kind === 'item' && feat.cat === x.cat && feat.id === x.id, freshOf(x, s))).join('')}</div>`;
+    return `<div class="sh-content split sh-cat sh-feat"><section class="pane sh-list">${chips}${list}</section>${detailHtml()}</div>`;
   };
 
   /**
@@ -916,77 +954,80 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     const c = setCredit(save, { items: b.parts });
     // (The squad skin is what the money is for, so it is said first while he has none.)
     const squad = b.parts.find((x) => x.cat === 'look' && shopItem(x.cat, x.id)?.slot === 'squad' && !owns(save, x.cat, x.id));
-    if (squad && !c.have) return `YOUR WHOLE TEAM AS ${SQUAD_WORD[squad.id]} + ${b.parts.length - 1} LOOKS${gemsIn ? ` + ${fmt(gemsIn)} GEMS` : ''}`;
-    return `${c.have ? `THE ${b.parts.length - c.have} LOOKS YOU NEED` : `${b.parts.length} LOOKS`}${gemsIn ? ` + ${fmt(gemsIn)} GEMS` : ''}${c.have ? ` + ${fmt(c.coins)} COINS FOR THE ${c.have} YOU HAVE` : ''}`;
+    if (squad && !c.have) return `YOUR TEAM AS ${SQUAD_WORD[squad.id] ?? 'SOMETHING ELSE'}, ${b.parts.length - 1} MORE LOOKS${gemsIn ? `, ${fmt(gemsIn)} GEMS` : ''}`;
+    return `${c.have ? `THE LAST ${b.parts.length - c.have}` : b.parts.length} LOOKS${gemsIn ? `, ${fmt(gemsIn)} GEMS` : ''}${c.have ? `, ${fmt(c.coins)} COINS FOR THE ${c.have} YOU OWN` : ''}`;
+  };
+  /** The same on its card in the STORE, beside its picture (a tap on it shows the set, every look in it). */
+  const setDealWords = (b: Bundle, gemsIn: number): string => {
+    const c = setCredit(save, { items: b.parts });
+    return [`${c.have ? 'THE LAST ' : ''}${b.parts.length - c.have} LOOKS`, gemsIn ? `${fmt(gemsIn)} GEMS` : '', c.have && c.coins ? `${fmt(c.coins)} COINS` : ''].filter(Boolean).join(' + ');
   };
   const setMoneyHtml = (b: Bundle): string => {
     if (import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || !iap.storefront) return '';
     const p = iap.shelf().find((x) => entryOf(x.id)?.set === b.id);
     if (!p || p.owned || !setOffered(save, { items: b.parts })) return '';
-    return `<button class="btn btn-blue btn-lg sh-more" data-a="iap" data-id="${esc(p.id)}" ${busy ? 'disabled' : ''} aria-label="${esc(b.name)}: ${esc(setDealText(b, p.gems).toLowerCase())}, ${esc(p.price)}">${busy === p.id ? 'ONE MOMENT' : `${p.gems ? `SET + ${gemPrice(p.gems)}` : `ALL ${b.parts.length}`} ${esc(p.price)}`}</button>`;
+    return act('btn-blue sh-more', 'iap', busy === p.id ? 'ONE MOMENT' : p.gems ? `SET + ${gemPrice(p.gems)}` : `ALL ${b.parts.length}`, busy === p.id ? '' : esc(p.price),
+      `data-id="${esc(p.id)}" ${busy ? 'disabled' : ''} aria-label="${esc(b.name)}: ${esc(setDealText(b, p.gems).toLowerCase())}, ${esc(p.price)}"`);
   };
 
-  /** A set's detail: the full look on the stage, its parts (tap one to see it), the honest price and BUY SET. */
-  const bundleDetailHtml = (b: Bundle): string => {
+  /** A set's detail: the full look on the stage, its looks as pictures (a tap shows one by itself), the price and BUY SET. */
+  const setDetail = (b: Bundle, part: number): { info: string; ctl: string; tint: string; flat: string } => {
     const items = bundleItems(b);
+    const strip = stripHtml(items, part, 'part');
+    const it = items[part];
+    const flat = pixelIcon('gift', '#fff', 6);
+    if (it) return { info: infoRows(kindHtml(it), it.name, '', strip, actionHtml(it)), ctl: stageCtlHtml(it, b), tint: b.bg, flat };
     const missing = bundleMissing(save, b);
     const price = bundlePrice(save, b);
-    const full = bundleValue(b, missing);
-    const done = missing.length === 0;
-    const parts = items.map((it) => {
-      const got = owns(save, it.cat, it.id);
-      return `<button class="sh-part ${got ? 'got' : ''} ${it.slot === 'squad' ? 'squad' : ''}" data-a="part" data-cat="${it.cat}" data-id="${esc(it.id)}" aria-label="${esc(it.name)} ${esc(CAT_LABEL[it.cat])}${got ? ', owned' : ''}">
-          ${pixelIcon(CAT_ICON[it.cat], got ? '#26262e' : '#fbfbf4', 2)}<span>${esc(it.name.toUpperCase())}${it.slot === 'squad' && !got ? ' <em>YOUR WHOLE TEAM</em>' : ''}</span>${got ? '<i aria-hidden="true">OWNED</i>' : ''}
-        </button>`;
-    }).join('');
-    const action = done
-      ? '<div class="sh-btns"><button class="btn btn-go btn-lg sh-act" data-a="wearset">WEAR THE WHOLE SET</button></div>'
-      : `<div class="sh-btns"><button class="btn ${save.coins >= price ? 'btn-yellow' : 'btn-white poor'} btn-lg sh-act" data-a="buyset">${missing.length < items.length ? 'COMPLETE IT' : 'BUY SET'} <span class="sh-pr"><s class="sh-was">${fmt(full)}</s><span class="sh-now">${coin(price)}</span></span></button>
-          ${save.coins < price
-            ? gems(save) >= topUpGems(price - save.coins)
-              ? `<button class="btn btn-blue btn-lg sh-more" data-a="topupset" aria-label="Cover the ${fmt(price - save.coins)} coins you are short with ${topUpGems(price - save.coins)} gems">ADD ${gemPrice(topUpGems(price - save.coins))}</button>`
-              : setMoneyHtml(b) || '<button class="btn btn-blue btn-lg sh-more" data-a="getcoins">GET COINS</button>'
-            : ''}</div>
-          <p class="sh-short free">SAVE ${fmt(full - price)}${missing.length < items.length ? `${sep()}ONLY THE ${missing.length} YOU DON'T OWN` : ''}</p>`;
-    return `<section class="pane sh-detail sh-setdetail">
-        <div class="sh-stage ${stage.ok ? '' : 'flat'}" style="--sb:${b.bg}">
-          ${stage.ok ? '<canvas class="sh-3d" aria-hidden="true"></canvas>' : `<span class="sh-art big">${pixelIcon('gift', '#fff', 6)}</span>`}
-          <div class="sh-burst" aria-hidden="true"></div>
-          ${stageCtlHtml(null, b)}
-        </div>
-        <div class="sh-info">
-          <div class="sh-id">
-            <small class="sh-kind">THEMED SET${sep()}${items.length} LOOKS${sep()}${BUNDLE_OFF}% OFF</small>
-            <h3 class="sh-name">${esc(b.name.toUpperCase())}</h3>
-            <p class="sh-blurb">${esc(b.blurb)}</p>
-          </div>
-          <div class="sh-parts">${parts}</div>
-          <div class="sh-actrow">${action}</div>
-        </div>
-      </section>`;
+    const need = topUpGems(price - save.coins);
+    const was = `<s class="sh-was">${fmt(bundleValue(b, missing))}</s>`;
+    const action = !missing.length ? row(act('btn-go', 'wearset', 'WEAR THE WHOLE SET'))
+      : save.coins >= price ? row(act('btn-yellow', 'buyset', `${missing.length < items.length ? `GET THE LAST ${missing.length}` : 'BUY THE SET'} ${was}`, coin(price)))
+        : row(
+          act('btn-white poor', 'buyset', `${missing.length < items.length ? `LAST ${missing.length}` : 'SET'} ${was}`, coin(price)),
+          gems(save) >= need ? act('btn-blue sh-more', 'topupset', 'BUY WITH', `+${gemPrice(need)}`, `aria-label="Cover the ${fmt(price - save.coins)} coins you are short with ${need} gems"`)
+            : setMoneyHtml(b) || act('btn-blue sh-more', 'getcoins', 'GET COINS'),
+        );
+    return { info: infoRows(`<span>SET OF ${items.length}</span><em class="sh-free">${missing.length ? `${BUNDLE_OFF}% OFF` : 'COMPLETE'}</em>`, b.name, `<p class="sh-blurb">${esc(b.blurb)}</p>`, strip, action), ctl: stageCtlHtml(null, b), tint: b.bg, flat };
   };
 
-  /** A signature piece in a word (three of the six share the collection's own name). */
-  const pieceWord = (it: ShopItem): string => ({ kit: 'KIT', goalfx: 'GOAL', trail: 'TRAIL', ball: 'BALL', celebration: 'MOVE' } as { [k: string]: string })[it.cat]
-    ?? SLOT_LABEL[it.slot!].toUpperCase();
+  /** A look of a set in a word, short enough to stand under its picture. */
+  const pieceWord = (it: ShopItem, few = false): string => (few && it.cat === 'celebration' ? it.name.toUpperCase() : undefined) ?? ({ kit: 'KIT', goalfx: 'GOAL', trail: 'TRAIL', ball: 'BALL', celebration: 'MOVE' } as { [k: string]: string })[it.cat]
+    ?? PIECE_WORD[it.slot ?? ''] ?? kindWord(it.slot ?? '');
 
-  /** Every collection shows its actual six pieces, a shared live preview, and the exact owned-item discount. */
+  /** The twelve collections as cards: its captain in its kit, how many of the six are his, what the rest cost. */
   const signatureHtml = (): string => {
-    const set = signatureSet(signaturePick) ?? signatureSets()[0];
+    // (His own season's leads: the one his play is already earning.)
+    const now = passItemId(seasonOf(save).id);
+    const cards = signatureSets().sort((a, b) => Number(b.id === now) - Number(a.id === now)).map((x) => {
+      const left = signatureMissing(save, x).length;
+      const on = x.id === signaturePick;
+      const kit = x.items.find((it) => it.cat === 'kit') ?? x.items[0];
+      return `<button class="sh-tile sh-sig ${on ? 'sel' : ''}" style="--sb:${x.colour}" data-a="signaturepick" data-id="${x.id}" data-sk="sig:${x.id}" aria-pressed="${on}" aria-label="${esc(x.name)}, ${6 - left} of 6 owned${left ? `, ${signaturePrice(save, x)} gems` : ''}">
+          ${artOf(kit)}
+          ${left < 6 && left ? `<i class="sh-new prog">${6 - left}/6</i>` : ''}
+          <b>${esc(x.name.toUpperCase())}</b>
+          ${left ? `<em class="sh-tag gems">${gemPrice(signaturePrice(save, x))}</em>` : '<em class="sh-tag own">ALL OWNED</em>'}
+        </button>`;
+    }).join('');
+    return `<div class="sh-content split sh-cat sh-signature"><section class="pane sh-list"><div class="pgr sh-grid big" data-key="shop:signature">${cards}</div></section>${detailHtml()}</div>`;
+  };
+  /** A collection's detail: all six on the stage or one by itself, and the exact price of what he doesn't own yet. */
+  const signatureDetail = (set: ReturnType<typeof signatureSets>[number]): { info: string; ctl: string; tint: string; flat: string } => {
     const missing = signatureMissing(save, set);
-    const price = signaturePrice(save, set);
-    const current = set.id === passItemId(seasonOf(save).id);
-    const tiles = signatureSets().map((s) => `<button class="sh-signature-tile ${s.id === set.id ? 'sel' : ''}" style="--signature:${s.colour}" data-a="signaturepick" data-id="${s.id}" aria-pressed="${s.id === set.id}"><b>${esc(s.name.toUpperCase())}</b><small>${6 - signatureMissing(save, s).length} OF 6 OWNED</small></button>`).join('');
+    const it = set.items[signaturePiece];
     // (The piece on the stage, by itself: the last one missing is cheaper as COMPLETE.)
-    const one = signaturePiece >= 0 && missing.length > 1 && missing.includes(set.items[signaturePiece]);
-    const action = !missing.length ? '<button class="btn btn-go btn-lg" data-a="signaturewear">EQUIP ALL SIX</button>'
-      : `${one ? `<button class="btn btn-go btn-lg" data-a="signatureone">THIS ONE ${gemPrice(GEM_PRICES.signaturePiece)}</button>` : ''}<button class="btn btn-blue btn-lg" data-a="signaturebuy">${missing.length < 6 ? 'COMPLETE' : one ? 'ALL SIX' : 'BUY AND EQUIP'} ${gemPrice(price)}</button>`;
-    const journeyAction = `<button class="btn btn-white" data-a="signatureseason">${current ? 'OPEN THIS JOURNEY' : 'SELECT THIS JOURNEY'}</button>`;
-    return `<div class="sh-content split sh-cat sh-signature"><section class="pane sh-list"><div class="pane-h"><b>SIGNATURE COLLECTIONS</b></div><div class="sh-signature-grid pane-scroll" data-scroll-key="sh-signatures">${tiles}</div></section>
-      <section class="sh-detail"><div class="sh-stage ${stage.ok ? '' : 'flat'}" style="--sb:${set.colour}">${stage.ok ? '<canvas class="sh-3d" aria-hidden="true"></canvas>' : pixelIcon('crown', '#ffd23a', 5)}</div>
-      <div class="sh-info"><div class="sh-id"><small class="sh-kind">GEM IDENTITY COLLECTION${sep()}PERMANENT</small><h3 class="sh-name">${esc(set.name.toUpperCase())}</h3><p class="sh-blurb">Your own match spectacle, from the captain's look to the walkout and both goals. Choose a piece to see it move. Cosmetic only.</p></div>
-      <div class="sh-signature-pieces"><button class="${signaturePiece < 0 ? 'on' : ''}" data-a="signaturepart" data-i="-1">FULL CLUB</button>${set.items.map((it, i) => `<button class="${signaturePiece === i ? 'on' : ''}" data-a="signaturepart" data-i="${i}" aria-pressed="${signaturePiece === i}" aria-label="${esc(it.name)}, ${esc(CAT_LABEL[it.cat])}">${pieceWord(it)}${owns(save, it.cat, it.id) ? ' OWNED' : ''}</button>`).join('')}</div>
-      <small>${missing.length < 6 ? `${6 - missing.length} OWNED. YOU PAY FOR ${missing.length} ONLY.` : 'ALL SIX GUARANTEED, NEVER RANDOM.'} EARNED GEMS WORK TOO, OR ITS CLUB JOURNEY.</small><div class="sh-actrow">${action}${journeyAction}</div></div></section></div>`;
+    const one = !!it && missing.length > 1 && missing.includes(it);
+    const action = !missing.length ? row(act('btn-go', 'signaturewear', 'WEAR ALL SIX'))
+      : row(...(one ? [act('btn-go', 'signatureone', 'JUST THIS', gemPrice(GEM_PRICES.signaturePiece))] : []),
+        act('btn-blue', 'signaturebuy', missing.length < 6 ? `GET THE LAST ${missing.length}` : one ? 'ALL SIX' : 'BUY ALL SIX', gemPrice(signaturePrice(save, set))));
+    const current = set.id === passItemId(seasonOf(save).id);
+    return {
+      info: infoRows(`<span>${it ? `ONE OF SIX${owns(save, it.cat, it.id) ? ', YOURS' : ''}` : missing.length && missing.length < 6 ? `${6 - missing.length} OWNED. YOU PAY FOR ${missing.length} ONLY` : 'ALL SIX, YOURS FOR GOOD'}</span>`, it?.name ?? set.name,
+        '<p class="sh-blurb">All six guaranteed, never random. Cosmetic only. Gems you earn by playing work too, and so does its club journey.</p>', stripHtml(set.items, signaturePiece, 'signaturepart'), action),
+      ctl: `<div class="sh-ctl br"><button class="sh-chip" data-a="signatureseason">${current ? 'OPEN ITS JOURNEY' : 'EARN IT: ITS JOURNEY'}</button></div>`,
+      tint: set.colour, flat: pixelIcon('crown', '#ffd23a', 5),
+    };
   };
 
   // ---- players (scout packs + the market)
@@ -1033,7 +1074,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
           <button class="btn btn-white" data-a="squad">SQUAD</button>
           <button class="btn btn-blue" data-a="market">MARKET</button>
         </section>
-        <div class="sh-packs pane-scroll" data-scroll-key="sh-packs">
+        <div class="sh-packs">
           ${freePackReady(save, day) ? pack('scout', true) : ''}
           ${pack('scout', false)}
           ${pack('elite', false)}
@@ -1203,10 +1244,14 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
 
   // ---- the stage: what it shows for the tab and the pick
 
-  /** The item the detail pane shows now (null on FEATURED with a set picked, and on the non-look tabs). */
+  /** The look the detail pane shows now (null with a whole set picked, and on the tabs without looks). */
   const shownItem = (): ShopItem | null => {
-    if (tab === 'featured') return feat.kind === 'item' ? shopItem(feat.cat, feat.id) ?? null : null;
-    return isCat(tab) ? shopItem(tab, pick[tab]) ?? null : null;
+    if (tab === 'featured') {
+      if (feat.kind === 'item') return shopItem(feat.cat, feat.id) ?? null;
+      const p = bundleOf(feat.id)?.parts[feat.part ?? -1];
+      return p ? shopItem(p.cat, p.id) ?? null : null;
+    }
+    return isCat(tab) ? picked(tab) ?? null : null;
   };
 
   /** TRY IT ON's mix: everything equipped with `it` put on. */
@@ -1223,8 +1268,50 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
   /** Looks with something to see under the floodlights (glowing trim, neon, the light show): the stage offers NIGHT. */
   const nighty = (it: ShopItem): boolean => GLOWS.has(it.id) || it.cat === 'kit' || it.cat === 'look' || it.cat === 'decor';
 
+  // ---- goal songs: the one on trial, from the tap to its last note
+
+  let song = '';
+  let songTimer = 0;
+  /** LISTEN or STOP, as it stands (the button alone: nothing else on the screen changes with a song). */
+  const drawListen = (): void => scr.panel.querySelectorAll<HTMLElement>('.sh-listen').forEach((b) => {
+    const on = !!song && shownItem()?.id === song;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.textContent = on ? 'STOP' : 'LISTEN';
+  });
+  const stopSong = (): void => {
+    window.clearInterval(songTimer);
+    song = '';
+    stopGoalSong();
+    drawListen();
+  };
+  onMetaClose(stopSong);
+  /** The look just tapped is a song: play it. Anything else: quiet. */
+  const hear = (it: ShopItem | null): void => {
+    if (it?.slot !== 'song') {
+      stopSong();
+      return;
+    }
+    window.clearInterval(songTimer);
+    song = previewGoalSong(it.id) ? it.id : '';
+    if (!song) say('TURN MUSIC ON TO HEAR IT', 'info');
+    drawListen();
+    // (It ends by itself after its last note; one that never came up, on a slow phone, is given up on.)
+    let begun = false;
+    let waits = 0;
+    if (song) songTimer = window.setInterval(() => {
+      const on = !!goalSongs.playing?.preview;
+      begun ||= on;
+      if (on || (!begun && ++waits < 40)) return;
+      window.clearInterval(songTimer);
+      song = '';
+      drawListen();
+    }, 250);
+  };
+
   /** Put the right show on the stage for the tab, the pick and TRY IT ON. */
   const stageFor = () => {
+    if (song && shownItem()?.id !== song) stopSong();
     if (tab === 'signature') {
       const set = signatureSet(signaturePick);
       if (!set) return;
@@ -1244,14 +1331,15 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     // (The night view goes off where there is no NIGHT button to turn it off again.)
     const shown = shownItem();
     if (stage.night && !(tab === 'featured' && feat.kind === 'set') && !(shown && nighty(shown))) stage.setNight(false);
-    if (tab === 'featured' && feat.kind === 'set') {
+    if (tab === 'featured' && feat.kind === 'set' && !shown) {
       const b = bundleOf(feat.id);
       stage.set(b ? setShow(b) : { cat: 'bundle', id: feat.id });
       return;
     }
     const it = shownItem();
     if (!it) return;
-    if (tryMode && it.cat !== 'decor') {
+    // (A look of a set is seen as it is: TRY IT ON is for a look by itself, and its button is not there to turn it off.)
+    if (tryMode && it.cat !== 'decor' && !(tab === 'featured' && feat.kind === 'set')) {
       stage.setTryOn(tryWear(it));
       stage.set({ cat: 'tryon', id: itemKey(it.cat, it.id) });
       return;
@@ -1268,7 +1356,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     if (t === 'featured') return setsReadyBadge();
     const cats: ShopCat[] = t === 'goals' ? GOALS.map((g) => g.tab) : isCat(t as ShopTab) ? [t as ShopCat] : [];
     const n = cats.reduce((k, c) => k + shopItems(c).filter((x) => freshOf(x, s)).length, 0);
-    return n ? '<i class="sh-dot new">NEW</i>' : '';
+    return n ? NEW_DOT : '';
   };
   /** A started set you can now afford to complete: FEATURED says so. */
   const setsReadyBadge = (): string => {
@@ -1281,50 +1369,40 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
 
   const railHtml = (): string => {
     const s = seen();
-    let lastGroup = -1;
     return RAIL.filter((r) => r.tab !== 'coins' || coinsTab()).map((r) => {
-      const gap = r.group !== lastGroup && lastGroup >= 0 ? 'gap' : '';
-      lastGroup = r.group;
       const money = r.tab === 'coins';
       const label = r.label;
       const on = r.tab === tab || (r.tab === 'goals' && isGoals(tab));
-      return `<button class="sh-rb ${gap} ${on ? 'on' : ''} ${money ? 'money' : ''} ${r.tab === 'featured' ? 'feat' : ''}" data-a="tab" data-v="${r.tab}" aria-pressed="${on}" aria-label="${label}">
+      return `<button class="sh-rb ${r.wide ? 'wide' : ''} ${on ? 'on' : ''} ${money ? 'money' : ''} ${r.tab === 'featured' ? 'feat' : ''}" data-a="tab" data-v="${r.tab}" aria-pressed="${on}" aria-label="${label}">
           <span class="sh-ri" aria-hidden="true">${pixelIcon(r.icon, on ? '#ffd23a' : money ? '#26262e' : '#fbfbf4', 2)}</span><span class="sh-rl">${label}</span>${railBadge(r.tab, s)}
         </button>`;
     }).join('');
   };
 
-  let drawnTab: ShopTab | null = null;
+  /** The header's line: what the tab is for, or what the stadium does for him. */
+  const subLine = (): string => {
+    if (tab === 'decor') return atmoLine();
+    if (tab === 'signature') return 'SIX MATCHING LOOKS IN EVERY SET';
+    if (tab === 'featured') return 'NEW EVERY MONDAY';
+    return iap.storefront ? 'EARN COINS AND GEMS PLAYING OR TOP UP' : 'COINS AND GEMS COME FROM PLAYING';
+  };
+
   const draw = () => {
     lastTab = tab;
     lastFeat = feat;
+    // (Only what this page shows is worth taking pictures of.)
+    stillQueue.length = 0;
+    if (revealPick) forgetPage(pageKey());
+    revealPick = false;
     const body = tab === 'players' ? playersHtml() : tab === 'coins' ? coinsHtml() : tab === 'featured' ? featuredHtml() : tab === 'signature' ? signatureHtml() : catHtml(tab);
-    keepScrolls(scr.panel);
     scr.render(
-      `${topBar(backLabel, 'SHOP', iap.storefront ? 'EARN COINS AND GEMS PLAYING OR TOP UP' : 'COINS AND GEMS COME FROM PLAYING', shownCoins)}
+      `${topBar(backLabel, 'SHOP', subLine(), shownCoins)}
       <div class="mc-body sh-body">
-        <nav class="sh-rail pane-scroll" data-scroll-key="sh-rail" aria-label="Shop sections">${railHtml()}</nav>
+        <nav class="sh-rail" aria-label="Shop sections">${railHtml()}</nav>
         ${body}
       </div>`,
       handlers,
     );
-    restoreScrolls(scr.panel);
-    if (tab !== drawnTab) {
-      // Keep the selected section visible when entering Store from a wallet shortcut. Only its rail moves.
-      const rail = scr.panel.querySelector<HTMLElement>('.sh-rail');
-      const active = rail?.querySelector<HTMLElement>('.sh-rb.on');
-      if (rail && active) {
-        const box = rail.getBoundingClientRect();
-        const item = active.getBoundingClientRect();
-        // (Screen pixels to layout pixels: the fit box scales the screen, ui/fitBox.ts.)
-        const k = layoutScale(rail);
-        if (item.top < box.top) rail.scrollTop += (item.top - box.top) / k;
-        else if (item.bottom > box.bottom) rail.scrollTop += (item.bottom - box.bottom) / k;
-        if (item.left < box.left) rail.scrollLeft += (item.left - box.left) / k;
-        else if (item.right > box.right) rail.scrollLeft += (item.right - box.right) / k;
-      }
-    }
-    drawnTab = tab;
     hydrateFaces(scr.panel);
     // The wallet runs down to its new total after a purchase.
     const span = scr.panel.querySelector<HTMLElement>('.mc-top .coins span');
@@ -1340,41 +1418,42 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       markSeen(save, tab);
       app.persist();
     }
-    const list = scr.panel.querySelector<HTMLElement>('.sh-grid');
-    const sel = list?.querySelector<HTMLElement>('.sh-tile.sel, .sh-set.sel');
-    if (revealPick && list && sel) revealIn(list, sel);
-    revealPick = false;
   };
 
-  /** A tile tap: the look goes on the stage at once and the detail pane follows; the list is left where it was. */
-  const showPick = () => {
+  /** What is picked, as its tile is marked (`data-sk`). */
+  const pickKey = (): string => {
+    if (tab === 'signature') return `sig:${signaturePick}`;
+    if (tab === 'featured' && feat.kind === 'set') return `set:${feat.id}`;
     const it = shownItem();
-    scr.panel.querySelectorAll<HTMLElement>('.sh-tile, .sh-set').forEach((t) => {
-      const on = it ? t.dataset.cat === it.cat && t.dataset.id === it.id : t.dataset.set === (feat.kind === 'set' ? feat.id : '');
+    return it ? `item:${it.cat}:${it.id}` : '';
+  };
+
+  /** A tap on a tile: it goes on the stage at once and the detail follows. The tiles, their page and the canvas stay. */
+  const showPick = () => {
+    lastFeat = feat;
+    const key = pickKey();
+    scr.panel.querySelectorAll<HTMLElement>('[data-sk]').forEach((t) => {
+      const on = t.dataset.sk === key;
       t.classList.toggle('sel', on);
       t.setAttribute('aria-pressed', String(on));
     });
-    const detail = scr.panel.querySelector<HTMLElement>('.sh-detail');
-    if (!detail) return;
-    // (The stage canvas stays: only the info and the stage's controls are redrawn.)
-    if (tab === 'featured' && feat.kind === 'set') {
+    const stg = scr.panel.querySelector<HTMLElement>('.sh-detail > .sh-stage');
+    const info = scr.panel.querySelector<HTMLElement>('.sh-detail > .sh-info');
+    const d = detailNow();
+    if (!stg || !info || !d) {
       draw();
       return;
     }
-    if (!it) return;
-    if (detail.classList.contains('sh-setdetail')) {
-      draw();
-      return;
-    }
-    const info = detail.querySelector<HTMLElement>('.sh-info');
-    if (info) info.innerHTML = infoHtml(it);
-    const stg = detail.querySelector<HTMLElement>('.sh-stage');
-    if (stg) {
-      stg.querySelectorAll('.sh-ctl').forEach((c) => c.remove());
-      stg.insertAdjacentHTML('beforeend', stageCtlHtml(it, null));
-    }
-    const flat = scr.panel.querySelector<HTMLElement>('.sh-stage.flat .sh-art.big');
-    if (flat) flat.innerHTML = flatArt(it);
+    // (A finger or a controller that was on the strip or the controls stays on them.)
+    const had = document.activeElement instanceof HTMLElement && (info.contains(document.activeElement) || stg.contains(document.activeElement)) ? { ...document.activeElement.dataset } : null;
+    info.innerHTML = d.info;
+    stg.classList.toggle('tint', !!d.tint);
+    stg.style.setProperty('--sb', d.tint || '#8fd0f2');
+    stg.querySelectorAll('.sh-ctl').forEach((c) => c.remove());
+    stg.insertAdjacentHTML('beforeend', d.ctl);
+    const flat = stg.querySelector<HTMLElement>('.sh-art.big');
+    if (flat) flat.innerHTML = d.flat;
+    if (had?.a) [...scr.panel.querySelectorAll<HTMLElement>(`.sh-detail [data-a="${had.a}"]`)].find((x) => x.dataset.i === had.i && x.dataset.v === had.v)?.focus({ preventScroll: true });
   };
 
   /** Bought: it goes straight on, the coins run down, the tile pops, the stage bursts, a line says so. */
@@ -1393,20 +1472,18 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     say(msg, 'good');
   };
 
-  /** Jump to an item: its tab, picked, its slot chip on, its tile in view. */
+  /** Jump to an item: its tab, its kind, picked, its page in view. */
   const goItem = (cat: ShopCat, id: string) => {
     tab = cat;
-    pick[cat] = id;
-    lastPick[cat] = id;
-    const it = shopItem(cat, id);
-    if (it?.slot && lastSlot[cat]) lastSlot[cat] = it.slot;
-    revealPick = true;
+    if (isGoals(cat)) lastGoals = cat;
+    aim(cat, id);
     stageFor();
     draw();
   };
 
   /** To a section of the STORE tab. */
   const goStore = (to: StoreSec): void => {
+    stopSong();
     tab = 'coins';
     sec = to;
     lastStore = to;
@@ -1419,13 +1496,17 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
   const handlers = {
     signaturepick: (el: HTMLElement) => {
       const id = el.dataset.id;
+      const here = tab === 'signature';
       if (id && signatureSet(id)) signaturePick = id;
+      lastPick.signature = signaturePick;
       tab = 'signature'; signaturePiece = -1;
-      stageFor(); draw();
+      stageFor();
+      if (here) showPick();
+      else { revealPick = true; draw(); }
     },
     signaturepart: (el: HTMLElement) => {
       signaturePiece = Number(el.dataset.i ?? -1);
-      stageFor(); draw();
+      stageFor(); showPick();
     },
     signatureseason: () => {
       if (selectJourney(seasonOf(save), signaturePick)) app.persist();
@@ -1479,23 +1560,18 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       stageFor();
       draw();
     },
-    slot: (el: HTMLElement) => {
-      if (!isCat(tab)) return;
+    kind: (el: HTMLElement) => {
       const v = el.dataset.v ?? '';
-      if ((lastSlot[tab] ?? '') === v) return;
-      lastSlot[tab] = v;
-      // The pick follows the filter (the first look of that slot, or the one worn there).
-      const it = shopItem(tab, pick[tab]);
-      if (v && it?.slot !== v) {
-        const worn = isSlotCat(tab) ? equippedSlots(save, tab)[v] : undefined;
-        const first = worn ?? listOf(tab).find((x) => x.slot === v)?.id;
-        if (first) {
-          pick[tab] = first;
-          lastPick[tab] = first;
-          stageFor();
-        }
+      if (tab === 'featured') {
+        if (featKind() === v) return;
+        lastKind.featured = v;
+        feat = v === 'looks' ? { kind: 'item', cat: shelf.items[0].cat, id: shelf.items[0].id } : { kind: 'set', id: v === 'week' ? shelf.bundle.id : setOrder()[0].id };
+      } else {
+        if (!isCat(tab) || kindNow(tab) === v) return;
+        lastKind[tab] = v;
       }
       revealPick = true;
+      stageFor();
       draw();
     },
     // TODAY'S DEAL: its tab, with the look on the stage and its tile in view.
@@ -1507,41 +1583,43 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       const cat = el.dataset.cat as ShopCat | undefined;
       const id = el.dataset.id;
       if (!cat || !id) return;
-      if (tab === 'featured') {
-        if (feat.kind === 'item' && feat.cat === cat && feat.id === id) return;
-        const wasSet = feat.kind === 'set';
-        feat = { kind: 'item', cat, id };
-        stageFor();
-        if (wasSet) draw();
-        else showPick();
-        return;
+      if (tab === 'featured') feat = { kind: 'item', cat, id };
+      else if (isCat(tab)) {
+        shelfOf(tab);
+        lastPick[shelfKey] = id;
       }
-      if (!isCat(tab) || id === pick[tab]) return;
-      pick[tab] = id;
-      lastPick[tab] = id;
       stageFor();
       showPick();
+      hear(shownItem());
     },
     feat: (el: HTMLElement) => {
       const id = el.dataset.set;
-      if (!id || (feat.kind === 'set' && feat.id === id)) return;
+      if (!id) return;
       feat = { kind: 'set', id };
       stageFor();
-      draw();
+      showPick();
     },
     part: (el: HTMLElement) => {
-      const cat = el.dataset.cat as ShopCat | undefined;
-      const id = el.dataset.id;
-      if (cat && id) goItem(cat, id);
+      if (feat.kind !== 'set') return;
+      feat = { kind: 'set', id: feat.id, part: Number(el.dataset.i ?? -1) };
+      stageFor();
+      showPick();
+      hear(shownItem());
     },
     seeset: (el: HTMLElement) => {
       const id = el.dataset.set;
       if (!id) return;
       tab = 'featured';
+      lastKind.featured = 'sets';
       feat = { kind: 'set', id };
+      setList = [];
       revealPick = true;
       stageFor();
       draw();
+    },
+    listen: () => {
+      if (song) stopSong();
+      else hear(shownItem());
     },
     view: (el: HTMLElement) => {
       const v = el.dataset.v === 'team' ? 'team' : 'solo';
@@ -1571,7 +1649,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
         }
         return;
       }
-      bought([r.item], before, `${r.item.name.toUpperCase()} IS YOURS. ${isSlotCat(r.item.cat) ? 'YOU WEAR IT NOW' : 'EQUIPPED'}!`);
+      bought([r.item], before, `${r.item.name.toUpperCase()} IS YOURS. ${r.item.cat === 'decor' ? 'IN USE NOW' : r.item.cat === 'look' ? 'YOU WEAR IT NOW' : 'EQUIPPED'}!`);
     },
     buyset: (): void => {
       const b = feat.kind === 'set' ? bundleOf(feat.id) : undefined;
@@ -1886,6 +1964,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     b?.classList.add('nope');
   };
 
+  if (pick0 && isCat(tab)) aim(tab, pick0);
   stageFor();
   draw();
   // (In the app the next ad loads after each one plays: the FREE COINS card lights up again when it's in.)

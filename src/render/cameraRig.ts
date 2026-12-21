@@ -191,6 +191,26 @@ const TENSION_W = 1.2;
 const DRAMA_IN = 0.34;
 const DRAMA_LOOK = 0.75;
 const DRAMA_W = 3.2;
+/**
+ * THE STORY of a stoppage (CameraRig.story): the broadcast lens leans over the spot where it happened and comes in on
+ * it, by up to these shares, in at STORY_IN rad/s and gently out again at STORY_OUT.
+ */
+const STORY_ZOOM = 0.2;
+const STORY_LOOK = 0.55;
+const STORY_IN = 6;
+const STORY_OUT = 3;
+/**
+ * A matched move (CameraRig.glideTo): one shot flies into the next instead of cutting to it, eased at both ends. A
+ * broadcast framing that jumps (a goal kick's, a throw in's) is joined up like this by itself where the session asks
+ * for it (`joined`), as long as it is no further than JOIN_MAX m: its length follows the distance.
+ */
+const JOIN_MAX = 26;
+/** Round a celebrating man to a better angle (s). */
+const CELEB_ROUND_S = 0.9;
+/** Over the taker's shoulder back out to the gantry (s). */
+const BEHIND_OUT_S = 0.75;
+const JOIN_MIN_S = 0.5;
+const JOIN_MAX_S = 0.95;
 /** The controlled player's feet kept clear of the bottom HUD too: that extra pull eases at this rate (rad/s). */
 const FEET_W = 2;
 /**
@@ -353,6 +373,22 @@ export class CameraRig {
   touchLayout = false;
   /** 0..1 progress of the pre-match fly-in. */
   introT = 0;
+  /** What a stoppage is about (m on the pitch), while the picture leans in on it; null: nothing. See STORY_ZOOM. */
+  story: { x: number; z: number } | null = null;
+  private storyE = new Ease();
+  private storyX = 0;
+  private storyZ = 0;
+  /** A broadcast framing that jumps is flown to, never cut to (the session's matches; a bare rig cuts as it always did). */
+  joined = false;
+  /** The matched move in progress: seconds gone of how many, and the lens and look it set off from. */
+  private moveT = 0;
+  private moveS = 0;
+  private readonly moveP = new THREE.Vector3();
+  private readonly moveL = new THREE.Vector3();
+  private moveFov = FOV;
+  private moveRound = false;
+  /** Where the picture was looking as last drawn. */
+  private readonly lookAt = new THREE.Vector3();
   /** The last update() cut to its shot (rather than gliding): whatever depends on the framing can snap too. */
   private cutNow = true;
   /** Broadcast lens velocity (look target, position), m/s: the spring follow's state. */
@@ -393,6 +429,7 @@ export class CameraRig {
   setMode(m: CamMode): void {
     if (m !== this.mode) {
       this.mode = m;
+      this.moveS = 0;
       // Every change of camera is a cut, like TV: never fly from one shot to another.
       this.snap = true;
       this.post = 0;
@@ -408,6 +445,8 @@ export class CameraRig {
   /** Cut to the current shot now. */
   cut(): void {
     this.snap = true;
+    this.moveS = 0;
+    this.storyE.snap(0);
     this.celebT = 0;
     this.celebFresh = true;
     this.resetEasing();
@@ -466,6 +505,50 @@ export class CameraRig {
     shot.py = lerp(shot.py, p.py, w);
     shot.pz = lerp(shot.pz, p.pz, w);
     shot.fov = lerp(shot.fov, p.fov, w);
+  }
+
+  /**
+   * The next shot (a new mode, a cut) is flown into from the picture as it is, over `seconds`: a matched move, not a
+   * cut. `from`: set off from this lens instead (a staged shot that has just been left).
+   */
+  glideTo(seconds: number, from?: SceneShot): void {
+    if (from) {
+      this.moveP.set(from.px, from.py, from.pz);
+      this.moveL.set(from.tx, from.ty, from.tz);
+      this.moveFov = from.fov;
+    } else {
+      this.moveP.copy(this.camera.position);
+      this.moveL.copy(this.lookAt);
+      this.moveFov = this.camera.fov;
+    }
+    this.moveT = 0;
+    this.moveRound = false;
+    this.moveS = Math.max(0.01, seconds);
+    this.snap = true;
+    this.resetEasing();
+  }
+
+  /**
+   * glideTo for two shots of the same thing: the lens goes round what it is looking at (bearing, height and distance
+   * eased), never across it, so the subject stays put in the middle of the picture all the way.
+   */
+  swoopTo(seconds: number): void {
+    this.glideTo(seconds);
+    this.moveRound = true;
+  }
+
+  /** A matched move is flying the lens. */
+  get gliding(): boolean {
+    return this.moveS > 0;
+  }
+
+  /** The lens as drawn now (a staged move sets off from it). */
+  lens(out: SceneShot): SceneShot {
+    const p = this.camera.position;
+    out.px = p.x; out.py = p.y; out.pz = p.z;
+    out.tx = this.lookAt.x; out.ty = this.lookAt.y; out.tz = this.lookAt.z;
+    out.fov = this.camera.fov;
+    return out;
   }
 
   /** Cut only if the new framing is far from the current one (> 8 m); otherwise glide to it. */
@@ -951,6 +1034,7 @@ export class CameraRig {
           // The move's own angle, exactly: a cut onto it (or to it, from the free angle), then held still.
           const want = f.lockAngle!;
           if (this.celebFresh || Math.abs(wrapAngle(want - this.celebAz)) > 0.6) {
+            if (!this.celebFresh && this.joined) this.swoopTo(CELEB_ROUND_S);
             this.celebAz = want;
             this.snap = true;
           }
@@ -968,7 +1052,9 @@ export class CameraRig {
           if (this.celebT <= 0) {
             const want = this.pickCelebrateAngle(sx, sz, dist, f.subject ?? -1, g, this.celebFresh, f.groupFacing, heading);
             // A big change of side is a cut to the reverse angle, never a whip round him.
+            // (In a session's match the lens goes round him to it, one easy orbit.)
             if (!this.celebFresh && Math.abs(wrapAngle(want - this.celebAz)) > 1.8) {
+              if (this.joined) this.swoopTo(CELEB_ROUND_S);
               this.celebAz = want;
               this.snap = true;
             }
@@ -1073,7 +1159,8 @@ export class CameraRig {
             }
             // The men themselves, not the ball: a loose ball rolling away must not drag the contact out of frame.
             if (lens.look) { tx = lens.look.x; tz = lens.look.z; } else if (n) { tx = sx / n; tz = sz / n; }
-            ty = 0.9;
+            // (Looking a little over them: their heads stay clear of the call at the top of the picture.)
+            ty = lens.look ? 0.9 : 1.5;
             px = lens.x; py = lens.y; pz = lens.z;
             fov = lens.fov;
             rate = 7;
@@ -1212,9 +1299,32 @@ export class CameraRig {
       pz += sz;
       fov *= 1 - DRAMA_IN * dw;
     }
-    // The over-the-shoulder set-piece camera is a different camera: cut to it and back, never fly.
+    // THE STORY: lean over where it happened and come in on it a little (see STORY_ZOOM), broadcast lens only.
+    const st = this.mode === 'broadcast' && !behind ? this.story : null;
+    if (st) {
+      if (this.storyE.x < 0.02) {
+        this.storyX = st.x;
+        this.storyZ = st.z;
+      }
+      const k = 1 - Math.exp(-6 * dt);
+      this.storyX += (st.x - this.storyX) * k;
+      this.storyZ += (st.z - this.storyZ) * k;
+    }
+    const sw = this.mode === 'broadcast' && !behind ? this.storyE.to(st ? 1 : 0, st ? STORY_IN : STORY_OUT, dt) : this.storyE.snap(0);
+    if (sw > 1e-3) {
+      const sx = (this.storyX - tx) * STORY_LOOK * sw;
+      const sz = (this.storyZ - tz) * STORY_LOOK * sw;
+      tx += sx;
+      tz += sz;
+      px += sx;
+      pz += sz;
+      fov *= 1 - STORY_ZOOM * sw;
+    }
+    // The over-the-shoulder set-piece camera is a different camera: cut to it (under the wipe) and, the kick followed
+    // to its end, flown back out of to the gantry.
     if (behind !== this.behind) {
       this.behind = behind;
+      if (this.joined && !behind && this.mode === 'broadcast') this.glideTo(BEHIND_OUT_S);
       this.snap = true;
     }
     // Low cameras (goal line, celebrations) step around anyone standing where the lens would be. (The card
@@ -1234,12 +1344,12 @@ export class CameraRig {
     // for a kick-off or a set piece, a new stoppage framing): a cut, never a 50 m whip pan.
     if (this.softCutReq) {
       this.softCutReq = false;
-      if (Math.hypot(px - this.pos.x, pz - this.pos.z) > CUT_JUMP || Math.hypot(tx - this.target.x, tz - this.target.z) > CUT_JUMP) this.snap = true;
+      if (Math.hypot(px - this.pos.x, pz - this.pos.z) > CUT_JUMP || Math.hypot(tx - this.target.x, tz - this.target.z) > CUT_JUMP) this.join(px, py, pz);
     }
     const easing = this.cornerEase > 0 && this.mode === 'broadcast' && !behind;
     this.cornerEase = easing ? Math.max(0, this.cornerEase - dt) : 0;
     if (!easing && (glide || this.mode === 'replay') && this.hasWant && (Math.hypot(tx - this.wantT.x, tz - this.wantT.z) > CUT_JUMP || Math.hypot(px - this.wantP.x, py - this.wantP.y, pz - this.wantP.z) > CUT_JUMP)) {
-      this.snap = true;
+      this.join(px, py, pz);
     }
     // The framing's own velocity (fed forward to the spring follow, see FOLLOW_FF): frame to frame, through a
     // critically damped low-pass (sustained motion comes through, a dribbler's weave mostly doesn't); nothing
@@ -1292,12 +1402,32 @@ export class CameraRig {
     }
     cam.fov = this.fov;
     cam.position.copy(this.pos);
+    this.lookAt.copy(this.target);
+    if (this.moveS > 0) {
+      // A matched move: from the last picture into this one, both alive.
+      this.moveT += dt;
+      const u = Math.min(1, this.moveT / this.moveS);
+      const e = u * u * u * (u * (u * 6 - 15) + 10);
+      if (u >= 1) this.moveS = 0;
+      else {
+        this.lookAt.lerpVectors(this.moveL, this.target, e);
+        if (this.moveRound) {
+          const ax = this.moveP.x - this.moveL.x, az = this.moveP.z - this.moveL.z;
+          const bx = this.pos.x - this.target.x, bz = this.pos.z - this.target.z;
+          const a = Math.atan2(az, ax);
+          const ang = a + wrapAngle(Math.atan2(bz, bx) - a) * e;
+          const r = lerp(Math.hypot(ax, az), Math.hypot(bx, bz), e);
+          cam.position.set(this.lookAt.x + Math.cos(ang) * r, lerp(this.moveP.y, this.pos.y, e), this.lookAt.z + Math.sin(ang) * r);
+        } else cam.position.lerpVectors(this.moveP, this.pos, e);
+        cam.fov = lerp(this.moveFov, this.fov, e);
+      }
+    }
     if (this.punch > 0.001 && dt > 0) {
       cam.position.x += Math.sin(time * 61) * this.punch;
       cam.position.y += Math.sin(time * 47 + 1) * this.punch;
       this.punch = damp(this.punch, 0, 7, dt);
     }
-    cam.lookAt(this.target);
+    cam.lookAt(this.lookAt);
     cam.updateProjectionMatrix();
     // Screen shake: the whole picture jolts by whole pixels (the projection's centre moves), so the ball and
     // the players shake with the stands, and nothing the framing or the follow spring reads is touched.
@@ -1309,6 +1439,15 @@ export class CameraRig {
       e[9] -= (2 * sh.y) / h;
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     }
+  }
+
+  /** The wanted shot has jumped to (px, py, pz): fly to it in a session's match (never far: JOIN_MAX), else cut. */
+  private join(px: number, py: number, pz: number): void {
+    const d = Math.hypot(px - this.camera.position.x, py - this.camera.position.y, pz - this.camera.position.z);
+    if (this.joined && this.mode === 'broadcast' && !this.behind && d < JOIN_MAX) {
+      this.glideTo(Math.min(JOIN_MAX_S, JOIN_MIN_S + d * 0.028));
+    }
+    this.snap = true;
   }
 
   /**

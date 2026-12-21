@@ -223,35 +223,104 @@
   cursor: pointer;
 }
 
-.cr-scroll {
-  padding: 0 3px 4px 0;
-}
+/* The pane under the tabs: pages (ui/pager.ts), or one screen of its own. Nothing in it scrolls. */
+.cr-scroll { flex: 1 1 auto; min-height: 0; padding: 0 1px 2px; }
+.cr-pages { --pg-cols: 1; --pg-rows: 1; }
+.cr-page { display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.cr-page > * { flex: none; }
 
-/* The league table, compact, its header pinned while it scrolls. */
-.cr-scroll .mc-tablewrap { overflow: visible; }
+/* The league table, its eight rows sharing the page's height. */
+.cr-page > .mc-tablewrap { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.cr-page .mc-table { height: 100%; }
 .cr-scroll .mc-table { border-spacing: 0 3px; font-size: 14px; }
 
 .cr-scroll .mc-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 2px 3px;
+  position: static;
+  height: 18px;
+  padding: 0 3px;
   font-size: 12px;
-  background: var(--cream);
+  background: none;
 }
+.cr-scroll .mc-table th .mc-legend { margin: 0; display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; font-size: 11px; letter-spacing: 0.3px; white-space: nowrap; }
+.cr-scroll .mc-table th .mc-legend i { width: 10px; height: 10px; margin: 0; }
+.cr-scroll .mc-table th .mc-legend i.down { margin-left: 6px; }
 
-/* Under the fit box (a phone's frame scaled to fit) the header rides with the rows instead: Safari placed the pinned
-   header a row low under the box's scale, over the leader's row (`__uiAudit()` cover, 22 October). */
-#ui.fit .cr-scroll .mc-table th { position: static; }
-
-.cr-scroll .mc-table td { padding: 5px 3px 4px; }
+.cr-scroll .mc-table td { padding: 0 3px; }
 .cr-scroll .mc-table td.club { font-size: 14px; }
 .cr-scroll .mc-table td.pos { width: 28px; }
 .cr-scroll .mc-table .xs { display: none; }
-.cr-scroll .mc-legend { margin: 2px 0 0; font-size: 12px; }
 
-/* Your season: slim rows; a tap opens that matchday's other results under it. */
-.cr-fx { gap: 4px; }
+/* Your season: a tile a match (ui/cup.ts fixtureTile). When, home or away, who, and the score in the colour of the result. */
+.cr-fixtures { --pg-w: 160px; --pg-h: 36px; --pg-gap: 6px; }
+
+.fx-tile {
+  appearance: none;
+  position: relative;
+  display: grid;
+  grid-template-columns: 29px 18px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0 3px 0 4px;
+  border: 2px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  font: 400 14px var(--round);
+  text-align: left;
+}
+button.fx-tile { cursor: pointer; }
+button.fx-tile:active { transform: translateY(1px); }
+.fx-tile .mc-ysmd { font-size: 11px; line-height: 1; letter-spacing: 0; }
+.fx-tile .mc-chip { padding: 3px 0 2px; font-size: 12px; text-align: center; }
+.fx-tile .mc-kd { width: 10px; height: 16px; margin: 0; }
+.fx-tile:not(:has(.mc-kd)) { grid-template-columns: 29px 18px minmax(0, 1fr) auto; }
+.fx-tile .fx-who { min-width: 0; font: 400 13px/1 var(--round); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-sc { min-width: 32px; padding: 5px 3px 4px; font: 400 13px/1 var(--round); text-align: center; white-space: nowrap; background: var(--cream-2); color: var(--ink-2); }
+.fx-sc small { margin-left: 2px; font-size: max(9px, var(--fs-floor, 0px)); }
+.fx-sc.w { background: var(--go); color: #fff; }
+.fx-sc.d { background: var(--yellow); color: var(--ink); }
+.fx-sc.l { background: var(--red); color: #fff; }
+.fx-tile.cup { background: #fff6d2; }
+.fx-tile.wc-ys { background: #eaf7fe; border-color: #2f8fd6; }
+.fx-tile.next { border-color: var(--blue); box-shadow: inset 0 0 0 2px var(--blue); background: #eaf2ff; }
+.fx-tile.next .fx-sc { background: var(--blue); color: #fff; font-size: 11px; }
+
+/* One part of the pane opened over its list (a matchday's results, a part of the club): a way back, its name, its rows. */
+.cr-in { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.cr-inh { flex: none; display: flex; align-items: center; gap: 10px; min-height: 34px; }
+.cr-inh > b { flex: 1 1 auto; min-width: 0; font: 400 16px/1 var(--round); letter-spacing: 0.5px; color: var(--ink); }
+.panel .cr-inh .btn { min-height: 34px; padding: 6px 12px 5px; font-size: 13px; }
+.cr-rows { flex: 1 1 auto; --pg-gap: 6px; }
+.cr-mdrows { flex: 1 1 auto; min-height: 0; display: grid; grid-auto-rows: minmax(0, 52px); gap: 6px; }
+.cr-mdrows .mc-fx { min-height: 0; padding: 0 8px; font-size: 14px; }
+.cr-mdrows .mc-fx :is(.h, .a) { white-space: normal; line-height: 1.05; }
+.cr-mdrows .mc-fx.you { background: var(--yellow); border-color: var(--ink); }
+
+/* The club, a tile each part: what it is, and the one thing worth knowing about it now. */
+.cr-parts { flex: 1 1 auto; --pg-w: 150px; --pg-h: 46px; --pg-gap: 6px; padding: 0 1px 2px; }
+.fv-tile {
+  appearance: none;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 0 8px 0 10px;
+  border: 3px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+  box-shadow: 0 2px 0 var(--cream-2);
+  cursor: pointer;
+}
+.fv-tile:active { transform: translateY(1px); box-shadow: none; }
+.fv-tile .picon { width: 22px; height: 22px; }
+.fv-tile span { display: grid; gap: 3px; min-width: 0; }
+.fv-tile small { font: 400 max(11px, var(--fs-floor, 0px))/1 var(--round); letter-spacing: 0.4px; color: var(--ink-2); white-space: nowrap; }
+.fv-tile b { font: 400 15px/1.05 var(--round); color: var(--blue-d); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fv-tile.hot { background: var(--yellow); }
+.fv-tile.hot small, .fv-tile.hot b { color: var(--ink); }
+.fv-tile:has(b:not(:empty)) b { min-width: 0; }
 
 .cr-scroll .mc-ys {
   /* (36: a cup tie's FINAL, beside its yellow stripe, fits its column.) */
@@ -262,35 +331,10 @@
   font: 400 14px var(--round);
 }
 
-.mc-ys.cr-ys {
-  appearance: none;
-  width: 100%;
-  text-align: left;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.mc-ys.cr-ys.open { box-shadow: inset 0 -3px 0 var(--blue); }
 .cr-scroll .mc-ysmd { font-size: 12px; }
 .cr-scroll .mc-ys .mc-chip { font-size: 12px; padding: 3px 5px 2px; }
 .cr-scroll .sc { min-width: 46px; padding: 4px 6px 3px; font-size: 14px; }
 .cr-scroll .mc-wdl { height: 24px; font-size: 13px; line-height: 24px; }
-
-.cr-others {
-  display: grid;
-  gap: 3px;
-  margin: -1px 0 2px 14px;
-}
-
-.cr-scroll .cr-others .mc-fx {
-  min-height: 30px;
-  gap: 6px;
-  padding: 2px 6px;
-  border-width: 1px;
-  font-size: 13px;
-}
-
-.cr-others .sc { min-width: 40px; padding: 3px 4px 2px; font-size: 13px; }
 
 /* The BLOCKY CUP tab: your run and the cabinet in one strip, the draw under it with each round's prize on top. */
 .cr-scroll .cup-head {
@@ -339,7 +383,13 @@
 }
 
 .cr-scroll .cup-bracket.compact .ct-row { padding: 2px 4px 1px; font-size: 13px; }
-.cr-scroll .cup-bracket.compact .cup-ties { gap: 5px; }
+.cr-scroll .cup-bracket.compact .cup-ties { gap: 4px; }
+.cr-page > .cup-bracket { flex: 1 1 auto; min-height: 0; }
+.cr-page > .cup-head { margin: 0; }
+.cr-page .cup-bracket.compact .ct-row { padding: 1px 4px 0; line-height: 1.25; }
+.cr-page .ct-row span em { margin-left: 3px; font-size: max(10px, var(--fs-floor, 0px)); letter-spacing: 0; }
+/* (Settled on penalties, the score needs the room the division tag had.) */
+.cr-page .ct-row:has(b small) span em { display: none; }
 .cr-scroll .ct-row .mc-kd { width: 10px; height: 10px; margin: 0 5px 0 1px; }
 .cr-scroll .cup-bracket.compact .cup-winner { padding: 6px 2px 4px; font-size: 13px; }
 .cr-scroll .cup-winner .picon { width: 28px; height: 28px; }
@@ -472,8 +522,26 @@
   .cr-next .mc-play { min-height: 46px; padding-top: 10px; padding-bottom: 8px; }
 }
 
+@container app (max-height: 400px) {
+  /* The draw's eight clubs, whole above the pages' bar. */
+  .cr-page .cup-bracket.compact .ct-row { padding: 1px 4px; font-size: 12px; line-height: 1.1; }
+  .cr-page .cup-bracket.compact .cup-ties { gap: 3px; }
+  /* A season with two cups in it: the big word and the money both whole. */
+  .cr-sum .cr-main:has(.cup-sumline + .cup-sumline) .mc-result { padding: 5px 10px; gap: 4px; }
+  .cr-sum .cr-main:has(.cup-sumline + .cup-sumline) .mc-result b { font-size: 26px; }
+  .cr-sum .cr-main:has(.cup-sumline + .cup-sumline) .mc-result em { display: none; }
+  .cr-sum .cr-main:has(.cup-sumline + .cup-sumline) { gap: 5px; }
+  .cr-sum .mc-table { font-size: 13px; }
+}
+
 @container app (max-height: 380px) {
   .panel .cr-quick .btn { min-height: 44px; }
+  .cr-sum .mc-prize { gap: 2px; padding: 5px 10px; }
+  .cr-sum .cr-scroll .mc-table { font-size: 12px; border-spacing: 0 2px; }
+  .cr-sum .cr-scroll .mc-table td.club { font-size: 12px; }
+  .cr-sum .cr-scroll .mc-table th { height: 14px; font-size: 11px; }
+  .cr-sum .cr-scroll .mc-table :is(td, td.pts, td.pos) { line-height: 1.05; }
+  .cr-next .mc-play, .panel .btn.gl-sim { min-height: 42px; padding-top: 7px; padding-bottom: 6px; }
   .cup-trophy-screen .cup-big .picon { width: 90px; height: 90px; }
   .cup-trophy-screen .panel .cup-champ-title { font-size: 30px; }
   .mc-road-screen .rg-ladder li { padding: 4px 10px 3px; }
@@ -497,9 +565,18 @@
   .cr-next .mc-pay { font-size: 14px; }
   .panel .cr-quick .btn { min-height: 56px; font-size: 14px; gap: 5px; }
   .cr-tabs .seg button { min-height: 44px; font-size: 14px; }
+  .cr-page .mc-table { height: auto; }
   .cr-scroll .mc-table td { padding: 8px 4px 7px; }
   .cr-scroll .mc-ys { min-height: 44px; }
-  .cr-scroll .cup-bracket.compact .ct-row { padding: 6px 6px 5px; font-size: 15px; }
+  .cr-fixtures { --pg-h: 40px; }
+  /* (LARGE text on a tall screen: a match to a row, its name whole.) */
+  :root.ts-large .cr-fixtures { --pg-cols: 1; }
+  .fx-tile { grid-template-columns: 36px 20px auto minmax(0, 1fr) auto; }
+  .fx-tile:not(:has(.mc-kd)) { grid-template-columns: 36px 20px minmax(0, 1fr) auto; }
+  .cr-parts { --pg-h: 64px; }
+  .fv-tile b { font-size: 18px; }
+  .fv-tile small { font-size: 13px; }
+  .cr-scroll .cup-bracket.compact .ct-row { padding: 6px 4px 5px; font-size: 13px; }
   .cr-scroll .cup-bracket.compact .cup-ties { gap: 12px; }
   .panel.mc .cr-scroll .cup-bracket.compact .cup-rh { font-size: 14px; padding: 5px 2px 4px; }
   .cr-scroll .cup-head { padding: 8px 10px; margin-bottom: 10px; }

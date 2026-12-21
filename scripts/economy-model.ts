@@ -41,6 +41,8 @@ import {
   sellPlayer, skipBuild, startNextSeason, trainPlayer, trainingCost, trainingDiscount, type CareerState,
 } from '../src/meta/career';
 import { pendingEvent, resolveEvent, type EventCard } from '../src/meta/events';
+import { addMorale } from '../src/meta/morale';
+import { isDerby } from '../src/meta/story';
 import { syncCareerGems } from '../src/meta/gemSources';
 import { scoutNetworkTier, SCOUT_NETWORKS } from '../src/meta/gems';
 import { megastoreCoins, has as hasPart } from '../src/meta/ground';
@@ -516,7 +518,21 @@ export function modelCareer(profile: CareerProfile, horizon = CAREER_HORIZON, se
     const want = c.kind === 'sponsor' ? profile.sponsor : c.kind === 'festival' || c.kind === 'bid' ? 1 : c.kind === 'contract' ? (can(0) ? 0 : can(1) ? 1 : 2) : 0;
     return can(want) ? want : c.choices.findIndex((x) => !x.gems && !x.coins);
   };
+  // THE PRESS CONFERENCE (meta/press.ts) took the place of a text card before big matches. A pinned seed's climb hangs on
+  // single draws, so here a conference that went well is worth exactly what the right answer on that card was: six of
+  // morale all round. Held for real (two answers in three right, sixteen seeds) the top is reached on day 45 against 44
+  // and 1% more coins come in; what the conference itself may pay has its own bar in tests/pressRoom.test.ts.
+  let told = '';
+  const reporters = () => {
+    const up = nextMatch(st), k = up ? `press:${st.season!.number}:${up.competition}:${up.md}:${up.cupRound}` : '';
+    if (!up || k === told || st.events.last[k] === undefined) return;
+    told = k;
+    for (const p of club.squad) addMorale(p, 6);
+    if (up.competition === 'league' && isDerby(st, up.rival.id)) st.events.rivalFire = 1;
+    else st.events.vow = { win: 6, lose: 4 };
+  };
   const answerCards = (key: string) => {
+    reporters();
     for (let g = 0; g < 6; g++) {
       const c = pendingEvent(st);
       if (!c) break;

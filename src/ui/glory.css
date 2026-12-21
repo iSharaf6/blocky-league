@@ -245,8 +245,9 @@ button.gl-soon { appearance: none; width: 100%; margin: 0; cursor: pointer; colo
 .gl-brief { flex: none; }
 .gl-brief .seg button { min-height: 28px; font-size: 11px; }
 
-.gl-report { flex: 1 1 auto; min-height: 0; }
-.gl-finds { display: grid; gap: 4px; }
+.gl-report { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.gl-finds { flex: 1 1 auto; --pg-cols: 1; --pg-h: 48px; --pg-gap: 5px; }
+.gl-finds .gl-find { max-height: 64px; }
 .gl-from { margin: 0; font: 400 max(10px, var(--fs-floor, 0px))/1.1 var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
 .gl-find { min-height: 38px; padding: 2px 5px; }
 .panel .btn.gl-sign { display: inline-flex; align-items: center; gap: 4px; }
@@ -340,6 +341,9 @@ button.gl-soon { appearance: none; width: 100%; margin: 0; cursor: pointer; colo
   .gl-focus { min-height: 30px; padding: 3px 3px 2px; }
   .panel .btn.gl-all { min-height: 30px; }
   .gl-staff .sd-part { min-height: 36px; }
+  /* (A scout's orders: what he does now is on the finds card; the next level and the wage stay.) */
+  .gl-info:has(.gl-regions) .gl-facts .sd-fact:not(.next):first-child { display: none; }
+  .gl-info:has(.gl-regions) .gl-facts { gap: 3px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

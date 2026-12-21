@@ -1,5 +1,6 @@
 import { sfx } from '../audio/sfx';
 import { matchAudio } from '../audio/director';
+import { goalSongs } from '../audio/goalSongs';
 import { freeKey, freePadButton, reclaimKeyboard, type Input } from '../core/input';
 import { LiveEdge, kickPrompt, pageHasFocus } from './kickoffNudge';
 import { CAM_ZOOMS, CELEBRATION_LOOK_IDS, type CamZoom, type CelebrationLookId } from '../core/save';
@@ -22,7 +23,7 @@ import {
   HARD_STRIKE, HIT_STOP, KEEPER_FLASH_FRAMES, PLAYER_FLASH_FRAMES, SHAKE_PX, SLOW_POST, TRAIL_LOOK, endHeat, impactBits, kickTrailStyle, trailStrength,
   type TrailStyle,
 } from '../render/juice';
-import { MatchView } from '../render/matchView';
+import { MatchView, apartOnTheMark } from '../render/matchView';
 import { cssHex } from '../render/palette';
 import { SideStage } from '../render/sideStage';
 import { SubScene } from '../render/subScene';
@@ -36,10 +37,12 @@ import { SkillHud } from '../ui/skillHud';
 import { ActionPop } from '../ui/actionPop';
 import { RUSH_RANGE } from '../sim/keeper';
 import { STAND_REACH } from '../sim/dribble';
-import { CutFlash } from '../render/transition';
+import { WIPE_IN_S, Wipe } from '../render/transition';
 import { PITCH_Y, Stadium, bannerTexts, stadiumFill, type StadiumParts } from '../render/stadium';
 import { TIFO_INTRO_FROM, TifoShow, tifoDisplayDue, type TifoOccasion } from './tifoShow';
 import { StadiumDecor } from '../render/stadiumStyle';
+import { worldWeather } from '../render/worlds';
+import { LINEUP_AFTER } from '../render/walkouts';
 import { Weather, type WeatherKind } from '../render/weather';
 import { wetWeather } from '../sim/weather';
 import type { DecorStyle } from '../meta/style';
@@ -55,7 +58,7 @@ import { EdgeArrows, type EdgeMate, type EdgeRect } from '../ui/edgeArrows';
 import { Hud, hudTeam } from '../ui/hud';
 import { crestSvg } from '../ui/crest';
 import { surname } from '../ui/commentary';
-import { PresentHud } from '../ui/presentHud';
+import { PresentHud, type CallKind } from '../ui/presentHud';
 import { safeAreaInsets, type Insets } from '../ui/safeArea';
 import { defendCue, diveCue, keeperCue, keyCap, moveCue, penaltyCue, pressVerb, restartCue, type CoachCtx, type CoachCue } from '../ui/coach';
 import { skillCue } from '../ui/coach';
@@ -80,6 +83,10 @@ import {
 import { SideShow, type SideFacts } from './sideShow';
 import { INTERLUDE_SECONDS, MatchInterlude, applyInterlude, interludeOrder, interludeShot, type MatchInterludeKind } from './matchInterludes';
 import { applyBookingAct } from './bookingAct';
+import {
+  BREAK_FROM_S, FULL_STORY_S, HALF_MENU_S, HalfBreak, MarkRunner, RETURN_S, TAKER_RUN_MAX, breath, outBeat, setsEveryone, takerMark,
+} from './stoppage';
+import { NET_GOAL_HOLD_S, NET_HALFTIME_HOLD_S } from '../net/setup';
 import { MatchTally, type PlayerRating } from './ratings';
 import { encodeState, decodeState, type StateGraph } from './stateCodec';
 import { recoveredMatch, savedHype, restoreHype, savedBlitz, restoreBlitz, savedScenario, restoreScenario } from './matchRecovery';
@@ -120,6 +127,8 @@ export interface SessionOptions extends MatchConfig {
   /** SHOP cosmetics for the human side (render/cosmetics.ts): its goals' explosion colours, its sprint speed lines. */
   goalFx?: string;
   trail?: string;
+  /** The human's GOAL SONG (audio/goalSongs.ts), heard at his own goals, home or away; undefined = the ordinary goal music. */
+  goalSong?: string;
   /** SHOP stadium style for a home match of the human's (meta/style.ts decorOf; render/stadiumStyle.ts draws it). */
   decor?: DecorStyle | null;
   /** A Football Moment to run instead of a full match (src/sim/scenario.ts applies and judges it). */
@@ -215,16 +224,29 @@ const REPLAY_TAIL_S = 0.9;
 const REPLAY_BUILD_RATE = 0.85;
 const REPLAY_SLOW_RATE = 0.5;
 const REPLAY_SLOW_FROM = 1.2;
-/** The decision/result gets a brief beat before its recap; a referee's card holds longer. */
-const INCIDENT_BEAT_S = 0.65;
-/** A foul or a taken penalty has already played out live for the dead-ball beat when its hold begins: a short one. */
-const INCIDENT_SEEN_BEAT_S = 0.3;
 /** Incident clips run at match speed and slow to this through the moment that matters (IncidentReplay.slowFrom / slowTo). */
 const INCIDENT_SLOW_RATE = 0.5;
-/** The offside replay stops on the pass for this long, the line drawn and the lens brought in line with it. */
-const OFFSIDE_FREEZE_S = 1.5;
-/** The foul banner ("FOUL" / "PENALTY!" and its reason line) stays up this long unless a card or the replay takes over. */
-const FOUL_BANNER_S = 1.9;
+/** Offside, one clean look: this much of the pass (frames), then the picture stops on it for this long, the line run out across it. */
+const OFFSIDE_LEAD_FRAMES = 14;
+const OFFSIDE_FREEZE_S = 1.05;
+const OFFSIDE_LINE_S = 0.22;
+/** THE CALL (PresentHud.call) stays up this long (s): a set piece's name, a decision with its reason, one a recap explains. */
+const CALL_S = 1.5;
+const CALL_REASON_S = 2.2;
+const CALL_HELD_S = 9;
+/** The build-up of a goal's replay flies down to the goal line rather than cutting there (s). */
+const REPLAY_MOVE_S = 1;
+/** A lens lower than this (m) is no broadcast shot yet: no names, rings or pips over the men in front of it. */
+const LOW_LENS_Y = 9;
+/** Their taker is still coming this long into a restart (s): the match runs at this rate till he is at the ball. */
+const TAKER_WAIT_S = 0.3;
+const TAKER_WAIT_RATE = 0.2;
+/** A skipped fly-in lands in this long (s). */
+const INTRO_SKIP_S = 0.45;
+const INTRO_NEAR = 0.6;
+/** The sim run on under the wipe to where the restart is set: this many steps a frame at most, this many in all. */
+const RUSH_STEPS = 12;
+const RUSH_MAX = 90;
 /** A foul recalled more than this long after the contact (an advantage that ran on) is no longer announced as one. */
 const FOUL_NOTE_S = 6;
 /**
@@ -238,11 +260,9 @@ const FOUL_FOV_TIGHT = 25;
 /** ...and everyone else within this many metres of the two men is dimmed to this opacity. */
 const FOUL_DIM_RADIUS = 6;
 const FOUL_DIM_ALPHA = 0.22;
-const HALFTIME_HOLD_S = 1.4;
 /** The match camera's key and gamepad button (VIEW / BACK, standard mapping), when no action is bound to them. */
 const CAM_KEY = 'KeyV';
 const CAM_PAD = 8;
-const FULLTIME_HOLD_S = 1.5;
 const SHOOTOUT_HOLD_S = 3.4;
 /**
  * Football Moments (SessionOptions.scenario): the brief holds the sim this long before "GO!"; a settled
@@ -297,8 +317,9 @@ const SPRINT_FX_MS = 7;
 const MEGA_FLY_S = 1.5;
 const FREEZE_MAX_S = 6;
 const FREEZE_TINT = 0x9fdcff;
-/** Referee close-up when a card is shown at a stoppage. */
-const CARD_CAM_S = 1.8;
+/** Referee close-up when a card is shown at a stoppage (a red has longer). */
+const CARD_CAM_S = 1.5;
+const RED_CAM_S = 1.8;
 
 /**
  * Low lenses see through whoever crowds them: anyone (but the taker / the booked player) within LENS_CLEAR m
@@ -366,14 +387,14 @@ type HintKey = 'pass' | 'shoot' | 'through' | 'sprint';
 /** The presentation pace, for tests (seconds; see INTRO_S and friends). */
 export const PRESENTATION = {
   introS: INTRO_S, goalWideS: GOAL_WIDE_S, replayAtS: REPLAY_AT, replayLeadS: REPLAY_LEAD_S, replayTailS: REPLAY_TAIL_S,
-  buildRate: REPLAY_BUILD_RATE, slowRate: REPLAY_SLOW_RATE, slowFromS: REPLAY_SLOW_FROM, halftimeHoldS: HALFTIME_HOLD_S,
-  fulltimeHoldS: FULLTIME_HOLD_S, hitStopTackle: HIT_STOP_TACKLE, hitStopGoal: HIT_STOP_GOAL,
+  buildRate: REPLAY_BUILD_RATE, slowRate: REPLAY_SLOW_RATE, slowFromS: REPLAY_SLOW_FROM, halftimeHoldS: HALF_MENU_S,
+  fulltimeHoldS: FULL_STORY_S, hitStopTackle: HIT_STOP_TACKLE, hitStopGoal: HIT_STOP_GOAL,
   hitStopPost: HIT_STOP.post, hitStopPostSlow: HIT_STOP.postSlow, hitStopSlide: HIT_STOP.slide, hitStopSave: HIT_STOP.save,
   foulBeatS: FOUL_BEAT_S, noReplayAtS: NO_REPLAY_AT, theirGoalAtS: THEIR_GOAL_AT, goalSkipGraceS: GOAL_SKIP_GRACE,
-  incidentBeatS: INCIDENT_BEAT_S,
+  offsideFreezeS: OFFSIDE_FREEZE_S, offsideLeadS: OFFSIDE_LEAD_FRAMES / 60, cardS: CARD_CAM_S, redCardS: RED_CAM_S,
   // The staged shots (game/showcase.ts), each skipped by a tap: the line-up, one substitution, the man of the match.
   lineupS: LINEUP_S, subS: SUB_S, motmS: MOTM_S,
-  tunnelS: INTERLUDE_SECONDS.halftime, returnS: INTERLUDE_SECONDS.return, sportsmanshipS: INTERLUDE_SECONDS.sportsmanship,
+  returnS: RETURN_S, sportsmanshipS: INTERLUDE_SECONDS.sportsmanship,
   victoryS: INTERLUDE_SECONDS.victory, debriefS: INTERLUDE_SECONDS.debrief,
 } as const;
 
@@ -464,6 +485,8 @@ export class MatchSession {
   private goalHypeT = 0;
   private prevButtons = false;
   private introLeft = 0;
+  /** The fixture card is up from here (s of the fly-in left), after a WORLD's opening shot (0: up already, or none due). */
+  private cardAt = 0;
   /** Per-player tallies, keyed by identity (a sub starts at zero; see game/ratings.ts). */
   private readonly tally = new MatchTally();
   private lastPasser: [number, number] = [-1, -1];
@@ -598,8 +621,27 @@ export class MatchSession {
   private ghostWall: { spots: { x: number; z: number }[]; bend: number } = { spots: [], bend: 0 };
   private ghostPath = new Float32Array(GHOST_MAX_PTS * 3);
   private ghostL: GhostLaunch = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
-  /** Replay in / out flash cut. */
-  private flash = new CutFlash();
+  /**
+   * THE WIPE (render/transition.ts): the one way a match changes shot, except where one flies into the next. `cut` is the
+   * change waiting for it to cover the picture, and the one a tap makes instead. Null in the demo and without a page.
+   */
+  private wipe: Wipe | null = null;
+  private cut: { run: () => void; skip: (() => void) | null } | null = null;
+  /** Men and the ball drawn on their way to where the sim has set them (game/stoppage.ts); null in the demo. */
+  private marks: MarkRunner | null = null;
+  /** Sim steps still to run on under the wipe, until the restart is set (see placeRestart). */
+  private rush = 0;
+  /** The wipe is waiting for the sim to set the restart by itself (online: its steps are the lockstep's). */
+  private setting = false;
+  /** Seconds since the referee's whistle stopped play (the breath: stoppage.ts breath); -1 none. */
+  private whistleT = -1;
+  /** The half's last shot (the walk off, the lens climbing), up behind the menu too; and the walk back out (s left). */
+  private brk: HalfBreak | null = null;
+  private returnT = 0;
+  /** A foul, an offside: where the picture leans in on it, while the ball is dead. */
+  private storyAt = { x: 0, z: 0 };
+  private storyOn = false;
+  private readonly markAt = { x: 0, z: 0, facing: 0 };
   /** Goal clips (lastClip / lastPoster) and whether this goal's clip is the live celebration (no replay). */
   private clips = new ClipRecorder();
   private poster: Blob | null = null;
@@ -757,7 +799,12 @@ export class MatchSession {
     // Reduced motion (the setting, or the OS preference): no screen shake, no camera punch.
     const reduce = opt.reducedMotion ?? (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.cam.setReducedMotion(!!reduce);
-    world.scene.add(this.flash.mesh);
+    if (!this.demo) {
+      this.marks = new MarkRunner();
+      const page = typeof document === 'undefined' ? null : document.getElementById('ui');
+      const dress = (i: 0 | 1) => ({ color: opt.kits[i].shirt, crest: crestSvg(teams[i].name, teams[i].short, teams[i].kit, 8) });
+      this.wipe = new Wipe(page, [dress(0), dress(1)]);
+    }
     // The set-piece ghost arc, built now (hidden, no dots) so World.warmShaders compiles it with the rest, not
     // at the first free kick's aim.
     if (!this.demo && this.match.cfg.humanSide >= 0) {
@@ -783,9 +830,13 @@ export class MatchSession {
     // Stadium style (decorative layers over the home ground): the walkout goes off as the fly-in starts (its high
     // shot sees the fireworks over the stands), or soon after a kick-off without one.
     if (opt.decor && !this.demo) {
-      this.decor = new StadiumDecor(this.stadium.decorAnchors(), opt.decor, this.fxKit, this.world.camera);
-      this.decor.setTimeOfDay(opt.timeOfDay ?? 'day');
-      this.decor.kickoffIn(lineup ? LINEUP_S + 0.15 : intro ? 0.15 : 0.8);
+      this.decor = new StadiumDecor(this.stadium.decorAnchors(), opt.decor, this.fxKit, this.world.camera, this.world);
+      // (A WORLD has its own sky: the whole of the light again, with it there.)
+      if (this.decor.world) this.applyTimeOfDay(opt.timeOfDay ?? 'day', opt.weather ?? 'clear');
+      else this.decor.setTimeOfDay(opt.timeOfDay ?? 'day');
+      this.decor.onSound = (id) => sfx.groundSound(id);
+      if (lineup && this.decor.walkout) this.startWalkout();
+      this.decor.kickoffIn(lineup ? LINEUP_S + 0.15 + (this.decor.walkout?.s ?? 0) : intro ? 0.15 : 0.8);
     }
     this.firstYou = !this.demo && !!opt.firstMatch && !this.moment && (opt.humanSide === 0 || opt.humanSide === 1);
     if (!this.demo) {
@@ -883,6 +934,8 @@ export class MatchSession {
     sfx.setAmbienceActive(!this.demo);
     // The crowd's and the music's cues for this match (src/audio/director.ts; never the menu's demo).
     if (!this.demo) matchAudio.begin(this.match, { scenario: !!this.moment });
+    // (Your goal song is recorded now, as the match loads: audio/goalSongs.ts.)
+    if (!this.demo) goalSongs.begin(opt.goalSong, opt.celebration);
     if (this.hud && this.moment) {
       const s = this.moment.spec;
       // Practice waits on its teaching cue, never on a timed intro that swallows the first action.
@@ -928,7 +981,43 @@ export class MatchSession {
     lineupShot(0, this.lineupRow.length, this.sceneShot, this.view.headTop);
   }
 
+  /**
+   * A WALKOUT that brings the team on itself (render/walkouts.ts): its own beat first, your eleven coming down on
+   * parachutes or out through a ring of fire, then the line-up from part way along. The same tap goes past both.
+   */
+  private startWalkout(): void {
+    const d = this.decor!;
+    const w = d.walkout!;
+    d.walkT = 0;
+    w.begin();
+    w.shot(0, this.lineupRow.length, this.sceneShot, this.view.headTop);
+    this.lineupLeft = LINEUP_S * LINEUP_AFTER;
+    const row = this.view.frameHook;
+    this.view.frameHook = (f, dt) => {
+      if (d.walkT >= 0) w.frame(f, this.lineupRow, d.walkT, this.time);
+      else row?.(f, dt);
+    };
+  }
+
+  /** The walkout's beat, a frame at a time; true while it is on. */
+  private stepWalkout(dt: number): boolean {
+    const d = this.decor;
+    const w = d?.walkout;
+    if (!d || !w || d.walkT < 0) return false;
+    d.walkT += dt;
+    if (d.walkT < w.s) w.shot(d.walkT, this.lineupRow.length, this.sceneShot, this.view.headTop);
+    else {
+      d.walkT = -1;
+      w.end();
+      this.lineupPlate(this.opt.humanSide as Side);
+    }
+    return d.walkT >= 0;
+  }
+
   private lineupPlate(side: Side): void {
+    this.hud?.setSkippable(true);
+    // (A walkout has the picture to itself: the plate comes up with the row.)
+    if (this.decor && this.decor.walkT >= 0) return;
     const t = this.match.teams[side];
     const kit = this.opt.kits[side];
     const cap = this.match.players[this.captainIdx(side)];
@@ -941,20 +1030,27 @@ export class MatchSession {
 
   /** The line-up, a frame at a time; a tap, a click or a button moves on to the fly-in. */
   private stepLineup(dt: number): void {
-    this.lineupLeft -= dt;
+    const walking = this.stepWalkout(dt);
+    if (!walking) this.lineupLeft -= dt;
     this.lineupAge += dt;
     const c = this.input.read();
     const btn = c.pass || c.shoot || c.through;
     const skip = this.lineupAge > SCENE_SKIP_GRACE && ((btn && !this.prevButtons) || this.anyPress);
     this.prevButtons = btn;
-    lineupShot(1 - Math.max(0, this.lineupLeft) / LINEUP_S, this.lineupRow.length, this.sceneShot, this.view.headTop);
+    if (!walking) lineupShot(1 - Math.max(0, this.lineupLeft) / LINEUP_S, this.lineupRow.length, this.sceneShot, this.view.headTop);
     this.view.apply(this.prev, this.cur, 1, this.time, dt);
-    if (skip || this.lineupLeft <= 0) this.endLineup();
+    if (skip || this.lineupLeft <= WIPE_IN_S) this.cutVia(() => this.endLineup());
+    // (Still the line-up until the wipe has covered it.)
+    if (this.cut) this.lineupLeft = Math.max(1e-3, this.lineupLeft);
   }
 
   /** On to the fly-in, from part way in (the establishing shot has been had): the fixture card and the walkout go with it. */
   private endLineup(): void {
     this.lineupLeft = 0;
+    if (this.decor && this.decor.walkT >= 0) {
+      this.decor.walkT = -1;
+      this.decor.walkout?.end();
+    }
     this.view.frameHook = null;
     this.sceneKeep = [];
     this.sceneClear = 0;
@@ -967,11 +1063,15 @@ export class MatchSession {
 
   /** The fly-in from `from` (0..1) of the way in: the fixture card and the walkout go with it. */
   private flyIn(from: number): void {
-    this.introLeft = INTRO_S * (1 - from);
-    this.cam.introT = from;
+    // (A WORLD's opening shot comes before it, render/worlds.ts: the fixture card and the walkout wait for the ground.)
+    const far = this.decor?.arriveS ?? 0;
+    this.introLeft = INTRO_S * (1 - from) + far;
+    this.cam.introT = far > 0 ? 0 : from;
     this.cam.setMode('intro');
-    this.fixtureCard(this.introLeft);
-    this.decor?.kickoffIn(0.15);
+    if (far > 0) this.cardAt = INTRO_S * (1 - from);
+    else this.fixtureCard(this.introLeft);
+    this.decor?.arrive();
+    this.decor?.kickoffIn(0.15 + far);
     // (The men are back on their marks this frame, as they are: no cross-fade out of the row.)
     this.view.apply(this.prev, this.cur, 1, this.time, 0);
   }
@@ -1054,12 +1154,16 @@ export class MatchSession {
     if (this.replay || this.incidents().waiting(m) || this.incidents().settling(m) || this.hitStopT > 1e-4 || this.cardT > 0 || this.foulPresentation.waiting) return false;
     if (this.cam.mode !== 'broadcast' || this.cam.behindActive) return false;
     if (m.phase !== 'out' && m.phase !== 'restart' && m.phase !== 'kickoff') return false;
+    // (The whistle has its moment first: what stopped play is seen and named before the touchline has the picture.)
+    if (this.cut || (m.phase === 'out' && m.phaseT < 0.42)) return false;
     // (A penalty keeps its tension: the change is shown at the stoppage after.)
     return m.restart?.kind !== 'penalty';
   }
 
   /** The changes waiting, back to back: each gets subBeatS of the touchline shot. */
   private startSubCut(): void {
+    this.present?.endCall();
+    this.marks?.clear();
     const list = this.subQueue.splice(0, SUB_MAX_SHOWN);
     this.subCut = { list, i: 0, t: 0, per: subBeatS(list.length), age: 0, met: false };
     this.sceneKeep = [];
@@ -1104,15 +1208,12 @@ export class MatchSession {
     const skip = sc.age > SCENE_SKIP_GRACE && ((btn && !this.prevButtons) || this.anyPress);
     this.prevButtons = btn;
     this.acc = 0;
-    if (skip) {
-      this.endSubCut(btn);
-      return;
-    }
-    if (sc.t >= sc.per) {
-      if (++sc.i >= sc.list.length) {
-        this.endSubCut(false);
-        return;
-      }
+    // (Out under the wipe, which starts as the last of them is about to end; the scene moves on behind it till then.)
+    if (skip) this.cutVia(() => this.endSubCut(btn));
+    else if (sc.i + 1 >= sc.list.length && sc.t >= sc.per - (this.wipe ? WIPE_IN_S : 0)) this.cutVia(() => this.endSubCut(false));
+    if (!this.subCut) return;
+    if (sc.t >= sc.per && sc.i + 1 < sc.list.length) {
+      sc.i++;
       this.beginSubBeat();
     }
     const b = sc.list[sc.i];
@@ -1146,6 +1247,192 @@ export class MatchSession {
     this.clearLatch();
     this.acc = 0;
     this.view.apply(this.prev, this.cur, 1, this.time, 0);
+    this.placeRestart();
+  }
+
+  // ------------------------------------------------------------------ every stoppage flows (game/stoppage.ts)
+
+  /**
+   * Change the shot: THE WIPE sweeps across, `run` changes what is behind it while nothing can be seen, and the new
+   * shot is already moving as it clears. A tap before that makes `skip` the change instead, so one tap is always enough.
+   * `side`: whose colours (yours, or the scorer's); `over`: above a menu; `crest: false`: a routine set-up's.
+   */
+  private cutVia(run: () => void, o: { side?: Side; over?: boolean; crest?: boolean; skip?: () => void } = {}): void {
+    if (this.cut) return;
+    // (Covered already: one wipe takes everything that is due behind it.)
+    if (!this.wipe || this.wipe.changed) {
+      if (o.over) this.wipe?.raise();
+      run();
+      return;
+    }
+    this.cut = { run, skip: o.skip ?? null };
+    this.wipe.start(o.side ?? this.wipeSide, !!o.over, o.crest !== false);
+    if (o.crest !== false && !this.demo) sfx.whoosh();
+  }
+
+  private get wipeSide(): Side {
+    return this.match.cfg.humanSide === 1 ? 1 : 0;
+  }
+
+  /** main.ts: a screen over the match comes or goes under the wipe (half time, and back out for the second half). */
+  sweepOver(run: () => void): void {
+    this.cutVia(run, { over: true });
+  }
+
+  /** The wipe's frame, before anything else in it: the shot changes on the one frame it is covered. */
+  private stepWipe(dt: number): void {
+    const w = this.wipe;
+    if (!w) return;
+    if (this.cut?.skip && this.anyPress) {
+      this.cut.run = this.cut.skip;
+      this.cut.skip = null;
+      this.anyPress = false;
+      this.eatButtons = true;
+    }
+    if (w.update(dt)) {
+      const c = this.cut;
+      this.cut = null;
+      c?.run();
+      w.settle();
+    }
+    // (Men still to be set behind it: it waits for them, a few frames.)
+    w.wait = this.rush > 0 || (this.setting && this.match.phase === 'out');
+    if (!w.covered) this.setting = false;
+    this.cam.joined = !w.changed;
+  }
+
+  /**
+   * Behind the wipe: from a recap, the referee or a substitution straight to the restart as the sim sets it. The rest of
+   * the dead-ball beat is stepped out now, several steps a frame, exactly the steps it would have taken: one cut, and the
+   * ball, the taker, the wall and the box are all there as the picture clears.
+   */
+  private placeRestart(): void {
+    this.marks?.clear();
+    this.whistleT = -1;
+    if (this.wipe && !this.driver && this.match.phase === 'out') this.rush = RUSH_MAX;
+  }
+
+  /** Frames for the renderer: the sim's own, or with men on their way to their marks (MarkRunner). */
+  private draw(a: Float32Array, b: Float32Array, alpha: number, dt: number): void {
+    const k = this.marks;
+    if (k?.active) {
+      k.pose(a, b);
+      this.view.apply(k.a, k.b, alpha, this.time, dt);
+    } else this.view.apply(a, b, alpha, this.time, dt);
+  }
+
+  /** The taker is still on his way to the ball (his own press waits for him; the sim is told nothing). */
+  private get takerComing(): boolean {
+    const m = this.match;
+    return !!this.marks && !this.driver && m.phase === 'restart' && !!m.restart && !this.marks.ready(m.restart.taker, this.cur);
+  }
+
+  /**
+   * A restart that sets everyone (a corner, a free kick in range, a penalty), or one whose taker has too far to run: the
+   * wipe goes across just before the sim sets it, so the men are never seen jumping there.
+   */
+  private watchRestart(): void {
+    const m = this.match;
+    const r = m.restart;
+    if (!this.wipe || this.cut || this.wipe.active || m.phase !== 'out' || !r || this.replay || this.cam.mode !== 'broadcast') return;
+    if (this.incidents().waiting(m) || this.incidents().settling(m) || m.phaseT < outBeat(m, r) - WIPE_IN_S - DT * 2) return;
+    let far = setsEveryone(m, r);
+    if (!far && r.taker >= 0) {
+      const k = takerMark(m, r, this.markAt);
+      const f = this.view.frame;
+      far = Math.hypot(f[r.taker * PF] - k.x, f[r.taker * PF + 1] - k.z) > TAKER_RUN_MAX;
+    }
+    if (far) this.cutVia(() => this.coverRestart(), { crest: false });
+  }
+
+  private coverRestart(): void {
+    this.marks?.clear();
+    this.setting = true;
+    if (this.match.phase === 'out' && !this.driver) this.rush = RUSH_MAX;
+    this.cam.cut();
+  }
+
+  /** What was given, in its one place (PresentHud.call). */
+  private callIt(kind: CallKind, title: string, line = '', seconds = CALL_S): void {
+    if (this.moment?.spec.untimed) return;
+    this.present?.call(kind, title, line, seconds);
+  }
+
+  /** The long whistle: the men slow, turn and walk off as the lens lifts off the picture (HalfBreak). */
+  private startBreak(kind: 'half' | 'full'): void {
+    const m = this.match;
+    const brk = (this.brk = new HalfBreak(kind, this.cam.lens({ ...this.sceneShot }), m.score[0] === m.score[1] ? null : m.score[0] > m.score[1] ? 0 : 1));
+    this.view.frameHook = (f, dt) => brk.apply(f, dt);
+    this.sceneKeep = [];
+    this.sceneClear = 0;
+    brk.shot(this.sceneShot);
+    this.cam.setMode('scene');
+    this.view.setMarkerVisible(false);
+    this.present?.hideChant();
+    if (kind === 'half') {
+      this.matchTunnel?.extend(0);
+      this.matchTunnel?.show(true);
+    }
+  }
+
+  /** The break's picture is over (another shot has the lens, or play is about to start). */
+  private endBreak(): void {
+    if (!this.brk) return;
+    this.brk = null;
+    this.view.frameHook = null;
+    this.matchTunnel?.show(false);
+    this.present?.hideScore();
+  }
+
+  /** The score goes up with the whistle: HALF TIME or FULL TIME, the crests, the numbers. */
+  private showHalfScore(tag: string, line = ''): void {
+    if (this.moment) return;
+    const m = this.match;
+    const side = (i: Side) => ({ short: m.teams[i].short, goals: m.score[i], color: cssHex(this.opt.kits[i].shirt),
+      crest: crestSvg(m.teams[i].name, m.teams[i].short, m.teams[i].kit, 3) });
+    this.present?.endCall();
+    this.present?.showScore(tag, side(0), side(1), line);
+  }
+
+  /** Out for the second half: the men jog from the tunnel to their places as the lens comes down on to the kick-off. */
+  private startReturn(from: SceneShot | null): void {
+    if (!this.marks || !this.wipe || this.driver || this.demo) {
+      this.hud?.show('SECOND HALF', '', 'tag', 1.6);
+      return;
+    }
+    const m = this.match;
+    this.returnT = RETURN_S;
+    const apart = new Float32Array(22);
+    apartOnTheMark(this.cur, apart);
+    this.marks.runIn(this.cur, RETURN_S, apart);
+    this.cam.glideTo(RETURN_S, from ?? undefined);
+    this.callIt('play', 'SECOND HALF', `${m.teams[0].short} ${m.score[0]} : ${m.score[1]} ${m.teams[1].short}`, RETURN_S - 0.1);
+    this.hud?.setSkippable(true);
+  }
+
+  private stepReturn(dt: number): void {
+    this.acc = 0;
+    this.returnT -= dt;
+    const c = this.input.read();
+    const btn = c.pass || c.shoot || c.through || c.skill || c.power || c.sprint;
+    const press = RETURN_S - this.returnT > SCENE_SKIP_GRACE && ((btn && !this.prevButtons) || this.anyPress);
+    this.prevButtons = btn;
+    this.marks?.update(dt, this.match, this.cur);
+    this.draw(this.prev, this.cur, 1, dt);
+    if (press && this.returnT > 0 && !this.cut) this.cutVia(() => { this.endReturn(btn); this.cam.cut(); }, { crest: false });
+    else if (this.returnT <= 0) {
+      if (this.cut) this.returnT = 1e-3;
+      else this.endReturn(false);
+    }
+  }
+
+  private endReturn(held: boolean): void {
+    this.returnT = 0;
+    this.marks?.clear();
+    this.hud?.setSkippable(false);
+    this.eatButtons = this.eatButtons || held;
+    this.clearLatch();
+    this.view.setMarkerVisible(this.match.cfg.humanSide >= 0);
   }
 
   /**
@@ -1182,7 +1469,7 @@ export class MatchSession {
     f.replayHit = goalReplay && this.replayT * 60 >= this.replayGoalIdx;
     f.incident = (!!this.replay && !goalReplay) || this.incidents().waiting(m);
     // (A set piece's own view from behind the taker counts: nothing sits over the goal he is aiming at.)
-    f.busy = this.lineupLeft > 0 || !!this.tifo?.on || !!this.subCut || !!this.interlude || (!!this.motm && !this.motmDone) || this.cardT > 0 || this.cam.mode === 'card' ||
+    f.busy = !!this.brk || this.returnT > 0 || this.lineupLeft > 0 || !!this.tifo?.on || !!this.subCut || !!this.interlude || (!!this.motm && !this.motmDone) || this.cardT > 0 || this.cam.mode === 'card' ||
       !!this.so || this.cam.behindActive;
     f.intro = this.introLeft > 0;
     f.interlude = this.interlude?.kind ?? '';
@@ -1190,16 +1477,21 @@ export class MatchSession {
     ss.frame(f);
   }
 
-  /** Dressing-room departures / return, then the post-match greeting. Local presentation, with no sim changes. */
+  /** Staged scenes round the match are for one player against the AI: never online, the demo, or a Football Moment. */
+  private canStory(): boolean {
+    return !(this.driver || this.opt.humanSides || this.demo || this.moment || !this.hud || this.match.cfg.humanSide < 0 || this.interlude || this.subCut || this.match.shootout);
+  }
+
+  /** Full time's one story: the win enjoyed, the beaten side brought together, or a draw's handshakes. No sim changes. */
   private startMatchInterlude(kind: MatchInterludeKind): boolean {
     const m = this.match;
-    if (this.driver || this.opt.humanSides || this.demo || this.moment || !this.hud || m.cfg.humanSide < 0 || this.interlude || this.subCut) return false;
-    if ((kind === 'halftime' && m.phase !== 'halftime') || (kind === 'return' && m.phase !== 'kickoff') ||
-      (!['halftime', 'return'].includes(kind) && (m.phase !== 'fulltime' || !!m.shootout))) return false;
+    if (!this.canStory()) return false;
+    if (m.phase !== 'fulltime' || !!m.shootout) return false;
     const cast = (side: Side) => interludeOrder(m.teamPlayers(side).filter((p) => !isSentOff(p)).map((p) => p.idx), this.captainIdx(side));
     const leadSide = m.score[0] === m.score[1] ? null : m.score[0] > m.score[1] ? 0 : 1;
     const scene = new MatchInterlude(kind, cast(0), cast(1), { humanSide: m.cfg.humanSide as Side, leadSide });
     if (!scene.actors.length) return false;
+    this.endBreak();
     this.cardT = 0;
     this.cardRestart = null;
     this.cardIdentity = null;
@@ -1211,7 +1503,6 @@ export class MatchSession {
     this.sceneClear = 11;
     this.view.celeb.end();
     this.view.frameHook = (f) => applyInterlude(f, scene, this.time);
-    this.matchTunnel?.show(scene.tunnel);
     interludeShot(scene, this.sceneShot, this.view.headTop);
     this.cam.setMode('scene');
     this.cam.cut();
@@ -1220,12 +1511,11 @@ export class MatchSession {
     const [home, away] = m.teams;
     const kit = this.opt.kits[m.cfg.humanSide as Side];
     const human = m.teams[m.cfg.humanSide as Side];
-    const tag = kind === 'halftime' ? 'HALF TIME' : kind === 'return' ? 'SECOND HALF' : 'FULL TIME';
-    const title = kind === 'halftime' ? 'INTO THE TUNNEL' : kind === 'return' ? 'BACK FOR THE SECOND HALF' : kind === 'victory' ? 'A WIN TO ENJOY' : kind === 'debrief' ? 'WE GO AGAIN' : 'RESPECT AT THE WHISTLE';
-    const line = `${home.short} ${m.score[0]} : ${m.score[1]} ${away.short}${kind === 'halftime' ? '   TIME FOR THE TEAM TALK' : kind === 'return' ? '   A FRESH HALF' : kind === 'debrief' ? '   THE CAPTAIN BRINGS THEM TOGETHER' : kind === 'victory' ? '   APPLAUD THE FANS' : '   FOOTBALL FIRST'}`;
-    this.present?.showPlate(tag, title, line, crestSvg(human.name, human.short, kit, 3), cssHex(kit.shirt));
-    this.hud.hideIntro();
-    this.hud.setSkippable(true);
+    const title = kind === 'victory' ? 'A WIN TO ENJOY' : kind === 'debrief' ? 'WE GO AGAIN' : 'RESPECT AT THE WHISTLE';
+    const line = `${home.short} ${m.score[0]} : ${m.score[1]} ${away.short}${kind === 'debrief' ? '   THE CAPTAIN BRINGS THEM TOGETHER' : kind === 'victory' ? '   APPLAUD THE FANS' : '   FOOTBALL FIRST'}`;
+    this.present?.showPlate('FULL TIME', title, line, crestSvg(human.name, human.short, kit, 3), cssHex(kit.shirt));
+    this.hud?.hideIntro();
+    this.hud?.setSkippable(true);
     this.clearLatch();
     this.acc = 0;
     this.view.apply(this.prev, this.cur, 1, this.time, 0);
@@ -1244,14 +1534,33 @@ export class MatchSession {
     if (!done && scene.takeGreeting()) sfx.highFive();
     interludeShot(scene, this.sceneShot, this.view.headTop);
     this.view.apply(this.prev, this.cur, 1, this.time, dt);
-    if (done) this.endMatchInterlude(btn);
+    // (A tap is through the lot, to the result; played out, the wipe is on its way across as the scene ends.)
+    const left = INTERLUDE_SECONDS[scene.kind] - scene.age;
+    if (done && press && left > 0) this.leaveFullTime(btn);
+    else if (done || (this.wipe && left <= WIPE_IN_S)) this.cutVia(() => this.endMatchInterlude(btn), { skip: () => this.toResult() });
+  }
+
+  /** One tap at full time, whatever is on: straight to the result. */
+  private leaveFullTime(held: boolean): void {
+    this.postMatchStoryDone = this.sportsmanshipDone = this.motmDone = true;
+    this.eatButtons = this.eatButtons || held;
+    this.clearLatch();
+    this.anyPress = false;
+    this.cutVia(() => this.toResult(), { over: true });
+  }
+
+  /** (Behind the wipe, whichever picture it was going to: a tap while it is on its way across counts too.) */
+  private toResult(): void {
+    this.postMatchStoryDone = this.sportsmanshipDone = this.motmDone = true;
+    this.interlude = null;
+    this.wipe?.raise();
+    this.finish();
   }
 
   private endMatchInterlude(held: boolean): void {
     const scene = this.interlude;
     if (!scene) return;
     this.interlude = null;
-    this.matchTunnel?.show(false);
     this.matchAward?.end();
     this.motm = null;
     this.cardAct = null;
@@ -1267,18 +1576,8 @@ export class MatchSession {
     this.clearLatch();
     this.acc = 0;
     this.view.apply(this.prev, this.cur, 1, this.time, 0);
-    if (scene.kind === 'halftime') {
-      this.anyPress = false;
-      this.halftimeFired = true;
-      this.onHalftime?.();
-    } else if (scene.kind === 'return') {
-      this.resetView();
-      this.view.setMarkerVisible(this.match.cfg.humanSide >= 0);
-      this.hud?.show('SECOND HALF', '', 'tag', 1.2);
-    } else {
-      this.anyPress = false;
-      this.flow(0); // The next story/award follows; one skip never consumes both scenes or repeats a result.
-    }
+    this.anyPress = false;
+    this.flow(0); // The award follows, then the result: each once.
   }
 
   /**
@@ -1302,7 +1601,7 @@ export class MatchSession {
       this.motm = { idx: p.idx, x: spot.x, z: spot.z, t: 0, lost: m.score[p.side] < m.score[o], mates };
       this.sceneKeep = [p.idx, ...mates];
       this.sceneClear = MOTM_CLEAR;
-      this.view.frameHook = (f) => {
+      const hook = (f: Float32Array): void => {
         const mo = this.motm;
         if (mo) {
           applyMotm(f, mo.idx, mo.x, mo.z, mo.lost, mo.t, mo.t / MOTM_S);
@@ -1315,6 +1614,8 @@ export class MatchSession {
       this.cam.cut();
       this.matchAward?.begin();
       this.matchAward?.update(0, spot.x, spot.z, this.view.headTop, 0, 0, this.motm.lost);
+      this.endBreak();
+      this.view.frameHook = hook;
       const kit = this.opt.kits[p.side];
       const t = m.teams[p.side];
       const bits = [best.goals ? `${best.goals} ${best.goals > 1 ? 'GOALS' : 'GOAL'}` : '', best.assists ? `${best.assists} ${best.assists > 1 ? 'ASSISTS' : 'ASSIST'}` : ''].filter(Boolean);
@@ -1350,6 +1651,10 @@ export class MatchSession {
   private updateScene(): void {
     if (this.interlude) {
       interludeShot(this.interlude, this.sceneShot, this.view.headTop);
+      return;
+    }
+    if (this.brk) {
+      this.brk.shot(this.sceneShot);
       return;
     }
     const mo = this.motm;
@@ -1415,6 +1720,7 @@ export class MatchSession {
   setCelebration(id: string | undefined): void {
     this.opt.celebration = id;
     this.view.celeb.prepare(id);
+    if (!this.demo) goalSongs.setCelebration(id);
   }
 
   /**
@@ -1449,14 +1755,19 @@ export class MatchSession {
     // Night matches: the UI can key off this (vignette, HUD tint); the 3D vignette is the stadium's own.
     if (!this.demo) document.body.classList.toggle('night', tod === 'night');
     this.stadium.setTimeOfDay(tod);
-    this.stadium.setWeather(wx);
+    // (A WORLD of the shop's lets in only the weather it has, render/worlds.ts: no rain under the sea. Drawn and heard only.)
+    const seen = this.demo ? wx : worldWeather(this.opt.decor?.slots?.world, wx);
+    this.stadium.setWeather(seen);
     this.decor?.setTimeOfDay(tod);
+    this.decor?.setWeather(wx);
     this.view.setTimeOfDay(tod, this.stadium.lightTowers);
     // Sunset: the footballers keep only ~8% of the orange light's tint, so a white kit stays white.
     if (tod === 'sunset') setCharacterWhiteBalance(world.sun.color, world.sun.intensity, world.hemi.color, world.hemi.intensity);
+    // (Nor does a WORLD's sky colour anyone's kit.)
+    else if (this.decor?.world) setCharacterWhiteBalance(world.sun.color, world.sun.intensity, world.hemi.color, world.hemi.intensity, 0.3);
     else setCharacterWhiteBalance();
-    this.weather.set(wx, world.quality, this.match.cfg.seed ?? 12345);
-    sfx.setRain(wetWeather(wx));
+    this.weather.set(wx, world.quality, this.match.cfg.seed ?? 12345, seen);
+    sfx.setRain(wetWeather(seen));
   }
 
   /** Broadcast camera distance, live (Settings changed mid-match): the camera cuts to the new framing. */
@@ -1547,6 +1858,11 @@ export class MatchSession {
     this.wearing = this.match.players.map(p => p.def);
     for (const p of this.match.players) this.view.replacePlayer(p.idx, p.def, this.opt.kits[p.side]);
     this.lineupLeft = this.introLeft = 0;
+    this.cardAt = 0;
+    if (this.decor) {
+      this.decor.walkT = -1;
+      this.decor.walkout?.end();
+    }
     // (A match brought back: its tifo is long down.)
     this.tifo?.dispose();
     this.tifo = null;
@@ -1556,6 +1872,15 @@ export class MatchSession {
     this.sceneKeep = [];
     this.sceneClear = 0;
     this.interlude = null;
+    this.brk = null;
+    this.returnT = this.rush = 0;
+    this.whistleT = -1;
+    this.cut = null;
+    this.wipe?.end();
+    this.marks?.clear();
+    this.present?.endCall();
+    this.present?.hideScore();
+    this.cam.story = null;
     this.sideShow?.reset();
     this.matchTunnel?.show(false);
     this.replay = null;
@@ -1650,10 +1975,14 @@ export class MatchSession {
         if (p.def !== before[i]) this.view.replacePlayer(p.idx, p.def, this.opt.kits[side]);
       });
     }
+    // (The high shot the menu was over is where the lens comes down from.)
+    const high = this.brk ? { ...this.sceneShot } : null;
+    this.endBreak();
+    if (this.cam.mode === 'scene') this.cam.setMode('broadcast');
     this.match.continueSecondHalf();
     this.resetView();
     this.halftimeFired = false;
-    if (!this.startMatchInterlude('return')) this.hud?.show('SECOND HALF', '', 'tag', 1.6);
+    this.startReturn(high);
   }
 
   /** The pad for the next sim step: the controls as they are now, plus any press latched since the last step. */
@@ -1683,6 +2012,13 @@ export class MatchSession {
       // SKILL (Q / U, pad LB, the touch SKILL button): a skill move with the ball (sim/skills.ts).
       skill: c.skill || l.skill,
     };
+    // The taker is not at the ball yet: his press waits for him (a tap is kept, a button held counts from when he is).
+    if (this.takerComing) {
+      l.pass = l.pass || pad.pass;
+      l.shoot = l.shoot || pad.shoot;
+      l.through = l.through || pad.through;
+      return { ...pad, pass: false, shoot: false, through: false, power: false, skill: false };
+    }
     this.clearLatch();
     // LEARN THE BASICS: the drill's own buttons (ui/trainer.ts Lesson.filterPad: no SWITCH before the cross is away).
     const lesson = this.moment?.spec.untimed ? Trainer.lesson : null;
@@ -1728,7 +2064,7 @@ export class MatchSession {
     const jy = b[BALL_OFS + 1] - (a[BALL_OFS + 1] + a[BALL_OFS + 4] * DT);
     const jz = b[BALL_OFS + 2] - (a[BALL_OFS + 2] + a[BALL_OFS + 5] * DT);
     const j = Math.hypot(jx, jy, jz);
-    if (j < BALL_GLIDE_MIN || j > BALL_GLIDE_MAX) return;
+    if (j < BALL_GLIDE_MIN || j > (this.match.phase === 'out' ? BALL_GLIDE_MAX * 2 : BALL_GLIDE_MAX)) return;
     a[BALL_OFS] += jx;
     a[BALL_OFS + 1] += jy;
     a[BALL_OFS + 2] += jz;
@@ -1741,7 +2077,7 @@ export class MatchSession {
   /** The drawn ball closes on the sim's; none outside live play or in a replay (a restart, a cut: it is just there). */
   private easeBallGlide(dt: number): void {
     const g = this.view.ballGlide;
-    const k = this.match.phase === 'play' && !this.replay ? Math.exp(-dt / BALL_GLIDE_TAU) : 0;
+    const k = (this.match.phase === 'play' || this.match.phase === 'out') && !this.replay ? Math.exp(-dt / BALL_GLIDE_TAU) : 0;
     g.x *= k;
     g.y *= k;
     g.z *= k;
@@ -1758,12 +2094,14 @@ export class MatchSession {
   }
 
   update(realDt: number): void {
-    this.view.linedUp = this.match.phase === 'kickoff';
+    this.view.linedUp = this.match.phase === 'kickoff' && !(this.returnT > 0);
     const dt = Math.min(realDt, 0.1);
     this.time += dt;
     const m = this.match;
     // (Online: the link is kept up every frame, whatever the screen is doing.)
     this.driver?.frame();
+    // THE WIPE first: where it is covered, this frame is already the next shot's.
+    this.stepWipe(dt);
     const presentationPaused = this.paused || !!this.driver?.paused;
     if (!presentationPaused) this.foulPresentation.tick(dt);
     // (Not while a hit-stop holds the picture: the glide waits with it, or the ball jumps when it lets go.)
@@ -1773,7 +2111,7 @@ export class MatchSession {
 
     // (A press only carries over to the next live step: nothing latched while the sim isn't stepping.)
     const briefing = this.moment !== null && this.moment.briefT > 0;
-    if (this.paused || this.introLeft > 0 || this.replay || briefing || this.subCut || this.interlude || (this.motm && !this.motmDone)) this.clearLatch();
+    if (this.paused || this.introLeft > 0 || this.returnT > 0 || this.replay || briefing || this.subCut || this.interlude || (this.motm && !this.motmDone)) this.clearLatch();
     let held = false;
     if (this.paused) {
       // Frozen: live play, a replay or the pre-match fly-in all wait for the pause menu.
@@ -1791,17 +2129,25 @@ export class MatchSession {
       this.stepTifo(dt);
     } else if (this.introLeft > 0) {
       this.introLeft -= dt;
-      this.cam.introT = Math.min(1, 1 - this.introLeft / INTRO_S);
+      this.cam.introT = Math.max(0, Math.min(1, 1 - this.introLeft / INTRO_S));
+      if (this.cardAt > 0 && this.introLeft <= this.cardAt) {
+        this.cardAt = 0;
+        if (this.introLeft > 0) this.fixtureCard(this.introLeft);
+      }
       const c = this.input.read();
       const btn = c.pass || c.shoot || c.through;
-      if (btn && !this.prevButtons) this.introLeft = 0;
+      const skip = btn && !this.prevButtons;
       this.prevButtons = btn;
-      if (this.introLeft <= 0) {
-        this.cam.setMode('broadcast');
-        // Skipped (or over): the pre-match title card goes with the fly-in, never lingering over the kick-off.
-        this.hud?.hideIntro();
-        // The button that skipped it never doubles as the kick-off (the sim reads a press edge next step).
-        this.eatButtons = btn;
+      // (Skipped from high up, or from a WORLD's opening shot: under the wipe. Nearly down: it lands at a run.)
+      if (skip && this.wipe && this.cam.introT < INTRO_NEAR) {
+        this.cutVia(() => {
+          this.landIntro(btn);
+          this.cam.cut();
+        }, { crest: false });
+      } else if (skip || this.introLeft <= 0) {
+        const near = this.cam.introT;
+        this.landIntro(btn);
+        if (this.wipe && near < 0.97) this.cam.glideTo(INTRO_SKIP_S);
       }
       this.view.apply(this.prev, this.cur, 1, this.time, dt);
     } else if (briefing) {
@@ -1822,6 +2168,8 @@ export class MatchSession {
       const busy = this.motmBeat(dt);
       this.view.apply(this.prev, this.cur, 1, this.time, dt);
       if (!busy) this.flow(0);
+    } else if (this.returnT > 0) {
+      this.stepReturn(dt);
     } else if (this.subCut) {
       this.stepSubCut(dt);
     } else if (this.replay) {
@@ -1836,12 +2184,18 @@ export class MatchSession {
       // (A PERFECT skill move's slow-motion beat: against the AI only, never in an online match's lockstep.)
       const slow = !drv && this.slowT > 0 ? this.slowRate : 1;
       if (this.slowT > 0) this.slowT -= dt;
+      // The whistle's breath: time eases down for a moment as play stops, and comes back.
+      const air = (!drv && this.whistleT >= 0 ? breath(this.whistleT) : 1) *
+        // (Their taker still on his way as the time comes to take it: the kick waits for him to be there.)
+        (this.takerComing && m.restart!.side !== m.cfg.humanSide && m.phaseT > TAKER_WAIT_S ? TAKER_WAIT_RATE : 1);
+      if (this.whistleT >= 0) this.whistleT = this.whistleT + dt > 1 ? -1 : this.whistleT + dt;
+      const most = this.rush > 0 && !drv ? RUSH_STEPS : 6;
       // (LEARN THE BASICS: the cross slowed on its way to the runner, slower as it reaches him: Lesson.pace.)
       const drill = !drv && this.moment?.spec.untimed ? Trainer.lesson?.pace(m) ?? 1 : 1;
-      this.acc += drv ? dt * drv.pace() : dt * Math.min(slow, drill);
+      this.acc += drv ? dt * drv.pace() : this.rush > 0 ? RUSH_STEPS * DT : dt * Math.min(slow, drill, air);
       let steps = 0;
       let waited = false;
-      while (this.acc >= DT && steps < 6) {
+      while (this.acc >= DT && steps < most) {
         let pad: Pad | readonly [Pad, Pad];
         if (drv) {
           const pp = drv.next(() => this.buildPad());
@@ -1859,6 +2213,7 @@ export class MatchSession {
         this.activeBefore = hs === 0 || hs === 1 ? m.activeOf(hs) : -1;
         this.ballSpeedBefore = Math.hypot(m.ball.vel.x, m.ball.vel.y, m.ball.vel.z);
         const livePrev = m.phase === 'play';
+        const was = m.phase;
         const incidentBefore: IncidentStep = { phase: m.phase, restart: m.restart, kickId: m.kickId,
           shootoutStage: m.shootout?.stage };
         m.step(DT, pad);
@@ -1872,15 +2227,31 @@ export class MatchSession {
         if (this.moment) this.judgeMoment();
         for (let i = 0; i < 22; i++) if (this.lunge[i] >= 0 && (this.lunge[i] += DT) >= LUNGE_S) this.lunge[i] = -1;
         writeFrame(m, this.cur, this.time, this.lunge, this.lungeLeg);
-        this.glideBall(m.phase === 'play' && livePrev);
+        // (Out in the stand it comes off the seats the same way: never a jump there either.)
+        this.glideBall((m.phase === 'play' && livePrev) || (m.phase === 'out' && was === 'out'));
         this.buffer.push(m, this.time, this.lunge, this.lungeLeg);
         this.recorded++;
         if (!this.demo && !drv && !this.moment) this.incidents().observe(evs, m, this.buffer, this.recorded, incidentBefore);
         this.acc -= DT;
         steps++;
+        // Whoever the sim has just stood somewhere else is drawn on his way there (never while the wipe covers it).
+        if (this.rush > 0 || this.wipe?.changed) this.marks?.clear();
+        else if (m.phase !== 'play' || was !== 'play') this.marks?.step(m, was, this.prev, this.cur);
+        if (was === 'out' && m.phase !== 'out' && this.wipe?.changed) {
+          // The restart is set, unseen: this is the picture that clears.
+          this.prev.set(this.cur);
+          this.view.ballGlide.x = this.view.ballGlide.y = this.view.ballGlide.z = 0;
+          this.cam.cut();
+        }
+        if (this.rush > 0 && (--this.rush <= 0 || m.phase !== 'out')) {
+          this.rush = 0;
+          this.acc = 0;
+          break;
+        }
         if (this.incidents().waiting(m)) {
           // The whistle's own restart waits while the decision and recap play, rather than being taken by AI.
-          this.acc = 0;
+          // (The newest step is the one drawn as it stops, and the men ease on from it: MarkRunner.hold.)
+          this.acc = DT * 0.999;
           this.clearLatch();
           break;
         }
@@ -1890,25 +2261,24 @@ export class MatchSession {
           break;
         }
       }
-      if (steps === 6) this.acc = 0;
+      if (steps >= most) this.acc = 0;
       this.netWaitS = waited && steps === 0 ? this.netWaitS + dt : 0;
       // (See PHASE_WANT: at about the step rate, keep the drawn frame close to the newest step.)
       const stopped = this.hitStopT > 1e-4;
-      if (dt > DT * 0.8 && dt < DT * 2.5 && !stopped && !waited) this.acc += clamp(PHASE_WANT * DT - this.acc, -PHASE_NUDGE * DT, PHASE_NUDGE * DT);
-      this.view.apply(this.prev, this.cur, stopped ? 1 : clamp(this.acc / DT, 0, 1), this.time, dt);
+      if (dt > DT * 0.8 && dt < DT * 2.5 && !stopped && !waited && air === 1) this.acc += clamp(PHASE_WANT * DT - this.acc, -PHASE_NUDGE * DT, PHASE_NUDGE * DT);
+      this.marks?.update(stopped ? 0 : dt, m, this.cur);
+      if (this.brk) this.brk.age += dt;
+      this.draw(this.prev, this.cur, stopped ? 1 : clamp(this.acc / DT, 0, 1), dt);
       this.updateFrameFx(dt);
       this.updateBlitz(dt);
       this.flow(dt);
+      this.watchRestart();
       // A change made (yours or theirs): its touchline shot, now that play has stopped.
-      if (this.subCutReady()) this.startSubCut();
+      if (this.subCutReady()) this.cutVia(() => this.startSubCut());
       this.tickBooking(presentationPaused ? 0 : dt);
     }
 
-    if (!presentationPaused) {
-      const decision = this.foulPresentation.take(m.phase, m.restart);
-      if (decision?.booking) this.showBooking(decision.booking);
-      if (decision?.verdict) this.showRestart(decision.verdict.kind, true);
-    }
+    if (!presentationPaused && !this.cut) this.showDecision();
 
     // Camera: the live-play focus (ball, controlled player, possession lean, set piece; see camFocus), with
     // the subject swapped for the celebrating scorer / the shootout winners.
@@ -1921,7 +2291,12 @@ export class MatchSession {
       focus.bvx = focus.bvz = 0;
       focus.setPiece = null;
       focus.hold = false;
+    } else if (m.phase === 'out' && this.wipe && m.restart && setsEveryone(m, m.restart)) {
+      // (A corner's framing, a free kick's, comes with the men in it, behind the wipe: until then the picture stays.)
+      focus.setPiece = null;
     }
+    this.cam.story = m.phase === 'out' && this.storyOn && !this.replay ? this.storyAt : null;
+    if (m.phase !== 'out') this.storyOn = false;
     let ax = focus.ax;
     let az = focus.az;
     let avx = 0;
@@ -2036,13 +2411,15 @@ export class MatchSession {
     this.cam.update(this.paused ? 0 : dt, focus, this.time);
     // Low cameras (over the set-piece taker's shoulder, the shootout) drop the name tag and arrow, which would
     // otherwise float over the goal mouth; the referee close-up drops the marker altogether.
-    this.view.setMarkerMode(this.cam.mode === 'card' || this.cam.mode === 'scene' ? 'off' : this.cam.behindActive || this.cam.mode === 'penalty' ? 'ring' : 'full');
+    // (So does one still on its way back up from there: names and rings come with the height to read them from.)
+    const low = this.cam.behindActive || (this.world.camera.position?.y ?? LOW_LENS_Y) < LOW_LENS_Y;
+    this.view.setMarkerMode(this.cam.mode === 'card' || this.cam.mode === 'scene' ? 'off' : low || this.cam.mode === 'penalty' ? 'ring' : 'full');
     // The Mega Dome's arch: never for the menu orbit or the pre-match fly-in (their paths cut through it).
     this.stadium.setArchVisible(this.cam.mode !== 'menu' && this.cam.mode !== 'intro');
     // Team rings: the broadcast shot (and the fly-in landing on it) only; never under a low or close lens.
-    this.view.setTeamRings((this.cam.mode === 'broadcast' && !this.cam.behindActive) || this.cam.mode === 'intro');
+    this.view.setTeamRings((this.cam.mode === 'broadcast' && !low) || this.cam.mode === 'intro');
     // Team pips over the human's team-mates: the broadcast shot only.
-    this.view.setTeamPips(this.cam.mode === 'broadcast' && !this.cam.behindActive && !this.replay);
+    this.view.setTeamPips(this.cam.mode === 'broadcast' && !low && !this.replay);
     // The referee close-up is a clean cinematic frame: the HUD drops its ticker, tags and touch buttons. A staged
     // shot (the line-up, a change, the man of the match) too, and its caption has the banner's place ('staged').
     const cine = this.cam.mode === 'card' || this.cam.mode === 'scene';
@@ -2062,10 +2439,12 @@ export class MatchSession {
     if (wetWeather(this.weather.kind) && !this.paused) this.effects.rain(dt, this.cam.focusX, this.cam.focusZ, 22, 15, this.weather.kind === 'drizzle' ? 40 : 90, this.world.camera.position);
     this.view.faceCamera(this.world.camera);
     this.view.updateReferee(presentationPaused ? 0 : dt, this.time, !this.replay);
+    // (The nets feel what is drawn, in the footage's own time: held with the picture, slowed with it, replayed with it.)
+    this.stadium.meetNets(this.view, held || this.paused ? 0 : this.slowT > 0 && !this.driver ? dt * this.slowRate : dt, this.replay ? this.replayT : -1);
     this.stadium.update(dt, this.time);
     // (The mascot's cutaway, under a second, may take the lens during a goal celebration only: never a replay, and
     // never a celebration filmed from its own angle, the flip or the shush, whose moment it would cut away from.)
-    this.decor?.update(this.paused ? 0 : dt, this.time, m.phase === 'goal' && !this.replay && focus.lockAngle === undefined);
+    this.decor?.update(this.paused ? 0 : dt, this.time, m.phase === 'goal' && !this.replay && focus.lockAngle === undefined, this.introLeft > 0, this.cam.focusX, this.cam.focusZ);
     // THE HOME END's tifo: up through the walkout and its cut-scene until the first kick, then lowered and gone.
     this.tifo?.frame(this.paused ? 0 : dt, this.time, this.tifo.on || this.lineupLeft > 0 || this.introLeft > 0 || (m.phase === 'kickoff' && m.clock < 0.5));
     this.effects.update(held || this.paused ? 0 : dt);
@@ -2089,12 +2468,20 @@ export class MatchSession {
       this.view.setRival(hs === 0 || hs === 1 ? m.activeOf(hs === 0 ? 1 : 0) : -1);
     }
     this.updateGhost(this.paused ? 0 : dt);
-    this.flash.update(this.paused ? 0 : dt);
     this.clips.update(this.paused ? 0 : dt);
     // The clip of a goal with no replay: the celebration, until the kick-off.
     if (this.clipLive && this.clips.recording && m.phase !== 'goal') this.endClip();
     if (this.posterWanted) this.takePoster();
     this.anyPress = false;
+  }
+
+  /** The fly-in is over (or skipped): the broadcast picture, and the title card gone with it, never lingering over the kick-off. */
+  private landIntro(btn: boolean): void {
+    this.introLeft = 0;
+    this.cam.setMode('broadcast');
+    this.hud?.hideIntro();
+    // The button that skipped it never doubles as the kick-off (the sim reads a press edge next step).
+    this.eatButtons = btn;
   }
 
   /** Untimed teaching cards hold players and the ball, rather than letting the AI spoil the setup. */
@@ -2118,7 +2505,7 @@ export class MatchSession {
    * payPlay, platform/ads.ts playIsHeld): CrazyGames' rule is no "gameplay started" while the player cannot play.
    */
   get cutScene(): boolean {
-    return this.introLeft > 0 || !!this.replay || this.incidents().waiting(this.match) || !!this.subCut || !!this.interlude ||
+    return this.introLeft > 0 || this.returnT > 0 || !!this.replay || this.incidents().waiting(this.match) || !!this.subCut || !!this.interlude ||
       (!!this.motm && !this.motmDone) || this.cam.mode === 'card' || this.cam.mode === 'scene';
   }
 
@@ -2136,6 +2523,9 @@ export class MatchSession {
     }
     // A pending incident must finish before substitutions, tunnel scenes or the result screen advance.
     if (this.incidents().waiting(m) || this.incidents().settling(m)) return;
+    // (The next shot is decided, and on its way in under the wipe.)
+    if (this.cut) return;
+    const early = this.wipe ? WIPE_IN_S : 0;
     if (m.phase === 'goal') {
       if (this.demo) {
         if (m.phaseT > Math.max(3.2, this.view.celeb.holdS)) {
@@ -2145,7 +2535,9 @@ export class MatchSession {
         return;
       }
       // A beat on the wide shot (the ball in the net), then cut to the scorer and his team-mates.
-      if (!this.replay && !this.replayDone && this.cam.mode !== 'celebrate' && m.phaseT > this.goalWideS) this.cam.setMode('celebrate');
+      if (!this.replay && !this.replayDone && this.cam.mode !== 'celebrate' && m.phaseT > this.goalWideS - early) {
+        this.cutVia(() => this.cam.setMode('celebrate'), { side: m.goalSide, crest: false });
+      }
       // (A goal explosion's longer wide shot pushes the celebration, the replay and the kick-off back by as much.)
       const late = this.goalWideS - GOAL_WIDE_S;
       if (this.celebDue !== -1 && m.phaseT > late) {
@@ -2158,6 +2550,8 @@ export class MatchSession {
       // (An iconic celebration holds the replay / kick-off until its moment has landed: celeb.holdS.)
       const theirs = m.cfg.humanSide >= 0 && m.goalSide !== m.cfg.humanSide && !this.replayWanted;
       const at = theirs ? THEIR_GOAL_AT + late : Math.max(this.replayWanted ? REPLAY_AT : NO_REPLAY_AT, this.view.celeb.holdS) + late;
+      // (Your WORLD's answer, render/worlds.ts: its cut comes a second into the celebration, and the replay straight after.)
+      const answering = !theirs && !!this.decor?.answering;
       // A tap once the wide shot has had its moment gets on with it: no more celebration, no replay.
       // (LAST GASP's slow motion: a press ends it at once, so the tap through below is never held up by it.)
       if (this.gasp && this.slowT > 0 && this.anyPress) this.slowT = 0;
@@ -2165,69 +2559,108 @@ export class MatchSession {
       this.hud?.setSkippable(skippable);
       if (skippable && this.anyPress) {
         this.replayWanted = false;
-        this.replayDone = true;
         this.hud?.setSkippable(false);
         // (The press that skipped it is never also the kick-off.)
         this.eatButtons = true;
+        this.cutVia(() => this.goalOver());
+        return;
       }
       if (this.moment?.outcome) {
         // The goal settled the moment: no replay, no kick-off; the verdict once the celebration has landed
         // (the party plays on under it).
         if (m.phaseT > at) this.finishMoment();
-      } else if (m.phaseT > at && !this.replayDone) {
+      } else if (m.phaseT > at && !answering && !this.replayDone) {
         // (A big goal: the commentary box has the screen for a moment first. game/sideShow.ts)
         if (this.replayWanted) {
-          if (!this.sideShow?.holdsReplay(m)) this.startReplay();
+          if (!this.sideShow?.holdsReplay(m)) this.cutVia(() => this.startReplay(), { side: m.goalSide, skip: () => this.goalOver() });
         }
-        else this.replayDone = true;
-      } else if (this.replayDone) {
-        this.replayDone = false;
-        this.view.celeb.end();
-        m.resumeAfterGoal();
-        this.cam.setMode('broadcast');
-        this.view.setMarkerVisible(m.cfg.humanSide >= 0);
-        // Straight to the kick-off framing: never a glide from the replayed goal to the centre spot.
-        this.resetView();
-      }
+        else this.cutVia(() => this.goalOver());
+      } else if (this.replayDone) this.goalOver();
     }
     if (this.moment) {
       this.momentFlow(dt);
       return;
     }
-    if (m.phase === 'halftime' && !this.halftimeFired && m.phaseT > HALFTIME_HOLD_S) {
+    if (m.phase === 'halftime' && !this.halftimeFired) {
       if (this.demo) {
-        this.halftimeFired = true;
-        m.continueSecondHalf();
-      } else if (!this.interlude && !this.startMatchInterlude('halftime')) {
-        this.halftimeFired = true;
-        this.onHalftime?.();
+        if (m.phaseT > HALF_MENU_S) {
+          this.halftimeFired = true;
+          m.continueSecondHalf();
+        }
+        return;
+      }
+      if (!this.brk && m.phaseT > BREAK_FROM_S) this.startBreak('half');
+      if (this.brk) this.matchTunnel?.extend((this.brk.age - 0.5) / 0.9);
+      this.hud?.setSkippable(!!this.brk);
+      if (m.phaseT > HALF_MENU_S - early || (!!this.brk && this.brk.age > SCENE_SKIP_GRACE && this.anyPress)) {
+        this.anyPress = false;
+        this.hud?.setSkippable(false);
+        this.cutVia(() => {
+          this.halftimeFired = true;
+          this.present?.hideScore();
+          this.onHalftime?.();
+        }, { over: true });
       }
     }
     if (m.phase === 'shootout' && !this.so && this.hud) this.startShootoutView();
-    if (m.phase === 'fulltime' && !this.finishFired && m.phaseT > (m.shootout ? SHOOTOUT_HOLD_S : FULLTIME_HOLD_S)) {
+    if (m.phase === 'fulltime' && !this.finishFired) {
+      const lift = !this.demo && !m.shootout && !this.postMatchStoryDone;
+      if (lift && !this.brk && m.phaseT > BREAK_FROM_S && m.phaseT <= FULL_STORY_S) this.startBreak('full');
+      if (lift && this.brk) {
+        this.hud?.setSkippable(true);
+        if (this.brk.age > SCENE_SKIP_GRACE && this.anyPress) {
+          this.leaveFullTime(true);
+          return;
+        }
+      }
+      if (m.phaseT <= (m.shootout ? SHOOTOUT_HOLD_S : FULL_STORY_S - early)) return;
       if (this.demo) {
         this.finishFired = true;
         return;
       }
-      if (!this.postMatchStoryDone) {
-        this.postMatchStoryDone = true;
+      // One story of how it ended (the win, the beaten side, a draw's handshakes), then the man of the match, then the
+      // result: each behind one wipe, and a tap at any point goes straight to the result.
+      if (!this.postMatchStoryDone || !this.sportsmanshipDone) {
+        this.postMatchStoryDone = this.sportsmanshipDone = true;
         const human = m.cfg.humanSide;
-        if (human >= 0 && m.score[0] !== m.score[1] &&
-          this.startMatchInterlude(m.score[human as Side] > m.score[(1 - human) as Side] ? 'victory' : 'debrief')) return;
-      }
-      if (!this.sportsmanshipDone) {
-        this.sportsmanshipDone = true;
-        if (this.startMatchInterlude('sportsmanship')) return;
+        const kind: MatchInterludeKind = human < 0 || m.score[0] === m.score[1] ? 'sportsmanship'
+          : m.score[human as Side] > m.score[(1 - human) as Side] ? 'victory' : 'debrief';
+        if (this.canStory()) {
+          this.cutVia(() => { if (!this.startMatchInterlude(kind)) this.flow(0); }, { skip: () => this.toResult() });
+          return;
+        }
       }
       if (this.interlude) return;
       // The man of the match first (a tap moves on), then the result screen.
       if (this.motmBeat(dt)) return;
-      this.finishFired = true;
-      this.onFinish?.({
-        score: [...m.score] as [number, number], humanSide: m.cfg.humanSide, match: m, ratings: this.ratings(), winner: this.winner(),
-        fun: this.fun?.summary(),
-      });
+      this.cutVia(() => this.finish(), { over: true });
     }
+  }
+
+  private finish(): void {
+    const m = this.match;
+    if (this.finishFired) return;
+    this.finishFired = true;
+    this.hud?.setSkippable(false);
+    this.present?.hidePlate();
+    this.present?.hideScore();
+    this.onFinish?.({
+      score: [...m.score] as [number, number], humanSide: m.cfg.humanSide, match: m, ratings: this.ratings(), winner: this.winner(),
+      fun: this.fun?.summary(),
+    });
+  }
+
+  /** Celebration, replay or a tap through both: on to the kick-off, set behind the wipe. */
+  private goalOver(): void {
+    const m = this.match;
+    this.replayDone = false;
+    if (m.phase !== 'goal') return;
+    this.view.celeb.end();
+    m.resumeAfterGoal();
+    this.cam.setMode('broadcast');
+    this.view.setMarkerVisible(m.cfg.humanSide >= 0);
+    // Straight to the kick-off framing: never a glide from the replayed goal to the centre spot.
+    this.resetView();
   }
 
   /**
@@ -2237,7 +2670,15 @@ export class MatchSession {
    */
   private netFlow(): void {
     const m = this.match;
-    if (m.phase === 'goal' && this.cam.mode !== 'celebrate' && m.phaseT > this.goalWideS) this.cam.setMode('celebrate');
+    // (The driver moves the sim on by itself, on the same tick for both: each wipe is timed to be across by then.)
+    const early = this.wipe ? WIPE_IN_S : 0;
+    if (!this.cut && m.phase === 'goal' && this.cam.mode !== 'celebrate' && m.phaseT > this.goalWideS - early && m.phaseT < NET_GOAL_HOLD_S - 1) {
+      this.cutVia(() => this.cam.setMode('celebrate'), { side: m.goalSide, crest: false });
+    }
+    if (early && !this.cut && !this.wipe?.active && ((m.phase === 'goal' && m.phaseT > NET_GOAL_HOLD_S - early - DT) ||
+      (m.phase === 'halftime' && m.phaseT > NET_HALFTIME_HOLD_S - early - DT))) this.cutVia(() => {});
+    if (m.phase === 'halftime' && !this.brk && m.phaseT > BREAK_FROM_S && m.phaseT < 1) this.startBreak('half');
+    if (this.brk) this.matchTunnel?.extend((this.brk.age - 0.5) / 0.9);
     // (A celebration held back for a goal explosion starts as in flow().)
     if (this.celebDue !== -1 && m.phase === 'goal' && m.phaseT > this.goalWideS - GOAL_WIDE_S) {
       const sd = this.celebDue;
@@ -2254,23 +2695,19 @@ export class MatchSession {
         this.view.setMarkerVisible(true);
         this.resetView();
       } else if (was === 'halftime') {
+        this.endBreak();
+        this.cam.setMode('broadcast');
+        this.view.setMarkerVisible(true);
         this.resetView();
-        this.hud?.show('SECOND HALF', '', 'tag', 1.6);
-      }
-      if (m.phase === 'halftime') {
-        const [h, a] = m.teams;
-        this.hud?.show('HALF TIME', `${h.short} ${m.score[0]} - ${m.score[1]} ${a.short}`, 'small', 3.2);
+        this.callIt('play', 'SECOND HALF', '', 1.8);
       }
     }
     // A level tie with IF LEVEL: PENALTIES (MatchSetup.knockout): the shootout, each player taking his own side's
     // kicks and keeping his own goal.
     if (m.phase === 'shootout' && !this.so && this.hud) this.startShootoutView();
-    if (m.phase === 'fulltime' && !this.finishFired && m.phaseT > (m.shootout ? SHOOTOUT_HOLD_S : FULLTIME_HOLD_S)) {
-      this.finishFired = true;
-      this.onFinish?.({
-        score: [...m.score] as [number, number], humanSide: m.cfg.humanSide, match: m, ratings: this.ratings(), winner: this.winner(),
-        fun: this.fun?.summary(),
-      });
+    if (m.phase === 'fulltime' && !m.shootout && !this.brk && !this.finishFired && m.phaseT > BREAK_FROM_S) this.startBreak('full');
+    if (m.phase === 'fulltime' && !this.finishFired && !this.cut && m.phaseT > (m.shootout ? SHOOTOUT_HOLD_S : FULL_STORY_S)) {
+      this.cutVia(() => this.finish(), { over: true });
     }
   }
 
@@ -2333,6 +2770,7 @@ export class MatchSession {
   /** Players were just reset (kick-off): show the new positions this frame and cut the camera to them. */
   private resetView(): void {
     this.foulPresentation.clear();
+    this.marks?.clear();
     writeFrame(this.match, this.cur, this.time);
     this.prev.set(this.cur);
     this.acc = 0;
@@ -2422,6 +2860,8 @@ export class MatchSession {
         this.hold(HIT_STOP_APEX);
         break;
       default:
+        // (A showpiece's own noise: a beam, a cannon, a power chord.)
+        sfx.showSound(c.kind);
         break;
     }
   }
@@ -2689,14 +3129,43 @@ export class MatchSession {
     return this.incidentReplays ??= new IncidentReplays();
   }
 
+  /** The decision's own pictures, once the foul has been seen: the card at the referee, the free kick named. */
+  private showDecision(): void {
+    const m = this.match;
+    const d = this.foulPresentation.take(m.phase, m.restart);
+    if (!d) return;
+    const shot = d.booking;
+    if (shot) {
+      const close = shot.close && m.players[shot.player].def.id === shot.playerId;
+      if (close) this.cutVia(() => this.showBooking(shot), { skip: () => this.leaveIncident() });
+      else this.showBooking(shot);
+    }
+    if (d.verdict) this.showRestart(d.verdict.kind, true);
+  }
+
+  /** The referee's close-up belongs to its own restart and identities, even across paused manager changes. */
+  private get cardHolds(): boolean {
+    const m = this.match;
+    return (m.phase === 'out' || m.phase === 'restart') && m.restart === this.cardRestart &&
+      m.players[this.cardPlayer]?.def.id === this.cardIdentity &&
+      (!this.cardAct || m.players[this.cardAct.idx]?.def.id === this.cardAct.identity);
+  }
+
   private tickBooking(dt: number): void {
     if (!(this.cardT > 0)) return;
     this.cardT -= dt;
-    const m = this.match;
-    // A card close-up belongs to its own restart and identities, even across paused manager changes.
-    if (this.cardT > 0 && (m.phase === 'out' || m.phase === 'restart') && m.restart === this.cardRestart &&
-      m.players[this.cardPlayer]?.def.id === this.cardIdentity &&
-      (!this.cardAct || m.players[this.cardAct.idx]?.def.id === this.cardAct.identity)) return;
+    if (!this.cardHolds) {
+      // (Its stoppage is over, or one of the men in it has been changed: there is nothing left to show.)
+      this.endCard();
+      return;
+    }
+    if (this.cardT > (this.wipe ? WIPE_IN_S : 0)) return;
+    this.cardT = Math.max(this.cardT, this.wipe ? 1e-3 : 0);
+    this.cutVia(() => this.endCard());
+  }
+
+  /** The close-up over: its pins, its act and its lens go with it (behind the wipe). */
+  private endCard(): void {
     this.cardT = 0;
     this.cardRestart = null;
     this.cardIdentity = null;
@@ -2708,37 +3177,86 @@ export class MatchSession {
     if (this.cam.mode === 'card') this.cam.setMode('broadcast');
   }
 
-  /** Let contact and the referee's card read first, while the restart itself stays untouched. */
+  /**
+   * A decision holds the match (the restart untouched under it): the men ease off where they are, then one shot after
+   * another, each behind one wipe: the referee with the card, the recap, and the restart already set. A tap, whichever
+   * of them is up, goes straight to the restart.
+   */
   private incidentReplayHold(dt: number): void {
     this.acc = 0;
     this.incidentHoldT = (this.incidentHoldT ?? 0) + dt;
     this.clearLatch();
-    this.tickBooking(dt);
-    const decision = this.foulPresentation.take(this.match.phase, this.match.restart);
-    if (decision?.booking) this.showBooking(decision.booking);
-    if (decision?.verdict) this.showRestart(decision.verdict.kind, true);
-    this.view.apply(this.prev, this.cur, 1, this.time, dt);
-    // A fresh tap moves it on: past the card close-up to the replay (which the next tap skips). A thumb already
-    // down when play stopped is not one, and nothing is skipped before the decision has been up for a moment.
+    this.marks?.hold(dt, this.prev, this.cur);
+    this.draw(this.prev, this.cur, 1, dt);
+    // A thumb already down when play stopped is no tap, and nothing is skipped before the decision has been up a moment.
     const c = this.input.read();
     const btn = c.pass || c.shoot || c.through || c.sprint || c.skill || !!(c as { power?: boolean }).power;
     const first = this.incidentHoldT <= dt;
-    const tap = !first && this.incidentHoldT > 0.4 && ((btn && !this.prevButtons) || this.anyPress);
+    const tap = !first && this.incidentHoldT > 0.25 && ((btn && !this.prevButtons) || this.anyPress);
     this.prevButtons = btn;
     this.anyPress = false;
-    if (tap && this.cardT > 0 && !this.foulPresentation.waiting) {
-      this.cardT = 1e-6;
-      this.tickBooking(1);
+    if (this.cut) return;
+    if (this.cardT > 0) {
+      this.cardT -= dt;
+      if (tap) this.cutVia(() => this.leaveIncident());
+      else if (!this.cardHolds) this.endCard();
+      else if (this.cardT <= (this.wipe ? WIPE_IN_S : 0)) {
+        this.cardT = Math.max(this.cardT, 1e-3);
+        this.cutVia(() => {
+          this.endCard();
+          this.nextIncident();
+        }, { skip: () => this.leaveIncident() });
+      }
+      return;
     }
-    // (A foul or a taken penalty was watched live up to the hold; an offside flag gets its full beat.)
-    const seen = this.incidents().next?.kind !== 'offside';
-    if (this.foulPresentation.waiting || this.cardT > 0 || this.incidentHoldT < (seen ? INCIDENT_SEEN_BEAT_S : INCIDENT_BEAT_S)) return;
+    if (tap) {
+      this.cutVia(() => this.leaveIncident());
+      return;
+    }
+    if (this.foulPresentation.waiting) return;
+    this.showDecision();
+    if (this.cut || this.cardT > 0) return;
+    this.cutVia(() => this.nextIncident(), { skip: () => this.leaveIncident() });
+  }
+
+  private nextIncident(): void {
     const clip = this.incidents().take(this.match);
-    if (clip) this.startIncidentReplay(clip);
+    if (clip && clip.frames.length >= 2) this.startIncidentReplay(clip);
+    else this.leaveIncident();
+  }
+
+  /** Whatever of a decision is up or still to come is over: back to the match, with its restart set. */
+  private leaveIncident(): void {
+    this.incidents().drop(this.match);
+    this.foulPresentation.clear();
+    if (this.cardT > 0 || this.cam.mode === 'card') this.endCard();
+    this.incidentHoldT = 0;
+    this.anyPress = false;
+    this.eatButtons = true;
+    this.clearLatch();
+    this.present?.endCall();
+    const r = this.match.restart;
+    if (r && (this.match.phase === 'out' || this.match.phase === 'restart')) this.showRestart(r.kind, true);
+    this.cam.setMode(this.match.phase === 'shootout' ? 'penalty' : 'broadcast');
+    this.acc = 0;
+    this.prev.set(this.cur);
+    this.marks?.clear();
+    this.view.apply(this.prev, this.cur, 1, this.time, 0);
+    this.cam.cut();
+    this.view.setMarkerVisible(this.match.cfg.humanSide >= 0);
+    this.placeRestart();
   }
 
   private startIncidentReplay(clip: IncidentReplay): void {
     if (clip.frames.length < 2) return;
+    // OFFSIDE is one look: a moment of the pass, then the picture stopped on it. The build-up was seen live.
+    if (clip.offside && clip.releaseIdx !== undefined) {
+      const from = Math.max(0, clip.releaseIdx - OFFSIDE_LEAD_FRAMES);
+      clip.frames = clip.frames.slice(from, clip.releaseIdx + 2);
+      clip.releaseIdx -= from;
+      clip.actionIdx = Math.min(clip.actionIdx - from, clip.frames.length - 1);
+    }
+    this.marks?.clear();
     this.replay = clip.frames;
     this.replayIncident = clip;
     this.incidentHoldT = 0;
@@ -2770,11 +3288,26 @@ export class MatchSession {
     this.incidentFroze = false;
     this.skillHud?.clear();
     this.cam.setMode('replay');
-    this.flash.play(0xfbfbf4, 0.7, 0.2);
+    this.cam.cut();
+    if (clip.offside) this.offsideLens(clip);
     this.view.apply(clip.frames[0], clip.frames[1], 0, this.time, 0);
     this.hud?.setSkippable(false);
-    this.hud?.setReplay(true, clip.label, clip.caption);
+    // (What was given and by whom is on the call, where it has been since the whistle: the badge says only REPLAY.)
+    this.hud?.setReplay(true);
+    this.callClip(clip);
     this.view.setMarkerVisible(false);
+  }
+
+  /** The clip's own line on the one plate: what was given, and who did it. */
+  private callClip(clip: IncidentReplay): void {
+    const who = clip.caption;
+    if (clip.kind === 'offside') this.callIt('offside', 'OFFSIDE', who.replace(/^OFFSIDE ?/, ''), CALL_HELD_S);
+    else if (clip.kind === 'yellow' || clip.kind === 'red') this.callIt(clip.kind, clip.kind === 'red' ? 'RED CARD' : 'YELLOW CARD', who, CALL_HELD_S);
+    else if (clip.kind === 'penalty-award') this.callIt('penalty', 'PENALTY!', who, CALL_HELD_S);
+    else if (clip.kind === 'penalty-result') {
+      const [verb, ...name] = who.split(' ');
+      this.callIt('ball', `PENALTY ${clip.label.replace(/^PENALTY | REPLAY$/g, '')}`, verb === 'SAVED' ? who : name.join(' '), CALL_HELD_S);
+    } else this.callIt('foul', 'FOUL', who.replace(/^FOUL /, ''), CALL_HELD_S);
   }
 
   /**
@@ -2829,17 +3362,14 @@ export class MatchSession {
   }
 
   /**
-   * The offside replay's stop on the pass: the line drawn across the pitch where the sim judged it (level with the
-   * second-last defender, the ball or halfway), the attacker and that defender ringed, and the lens brought round
-   * in line with the line from the main stand's side, so he is seen beyond it rather than guessed at an angle.
+   * The offside look's lens, from its first frame to its last: in line with the line where the sim judged it (level with
+   * the second-last defender, the ball or halfway), from the main stand's side, so the man is seen beyond it rather than
+   * guessed at an angle. It drifts in a little all the while (stepReplay): the picture never goes dead.
    */
-  private showOffsideLine(clip: IncidentReplay): void {
+  private offsideLens(clip: IncidentReplay): void {
     const o = clip.offside;
     if (!o || clip.releaseIdx === undefined) return;
-    const m = this.match;
     const fr = clip.frames[clip.releaseIdx];
-    const side = m.players[o.attacker]?.side ?? 0;
-    this.view.incidentMarks?.offside(o.lineX, m.attackDir(side), o.attacker, o.defender);
     const ax = fr[o.attacker * PF];
     const az = fr[o.attacker * PF + 1];
     const dz = o.defender >= 0 ? fr[o.defender * PF + 1] : az;
@@ -2848,11 +3378,17 @@ export class MatchSession {
     const aspect = this.cam.camera?.aspect ?? 16 / 9;
     const distance = Math.max(20, radius / (Math.tan(30 * Math.PI / 360) * Math.min(1, Math.max(0.2, aspect))) * 1.25);
     this.cam.replayActors = [o.attacker, o.defender].filter((i) => i >= 0);
-    this.cam.replayLens = { x: o.lineX, y: 0.9 + distance * 0.66, z: midZ + distance * 0.74, fov: 30,
-      look: { x: (o.lineX + ax) / 2, z: midZ } };
-    // An inspection shot is a new angle, not a dolly through the players and stands during the short hold.
-    this.cam.cut();
-    this.flash.play(0xfbfbf4, 0.28, 0.1);
+    this.cam.replayLens = { x: o.lineX, y: 0.9 + distance * 0.66, z: midZ + distance * 0.74, fov: 31,
+      look: { x: (o.lineX + ax) / 2, z: midZ - distance * 0.06 } }; // (A little past them: clear of the call at the top.)
+  }
+
+  /** The picture has stopped on the pass: the line runs out across the pitch, both men ringed. */
+  private showOffsideLine(clip: IncidentReplay): void {
+    const o = clip.offside;
+    if (!o) return;
+    const side = this.match.players[o.attacker]?.side ?? 0;
+    this.view.incidentMarks?.offside(o.lineX, this.match.attackDir(side), o.attacker, o.defender);
+    this.view.incidentMarks?.reveal(0);
   }
 
   /** An incident clip is over (played out or skipped): its marks, lens and dimming go with it. */
@@ -2876,8 +3412,7 @@ export class MatchSession {
     this.replayIncident = null;
     this.cam.replayKind = 'goal';
     this.cam.replayActors = [];
-    // A flash cut into the replay (the wash clears in ~0.2 s) and, for the human's goal, the clip rolls.
-    this.flash.play(0xfbfbf4, 0.85, 0.22);
+    // (Behind the wipe.) For the human's goal, the clip rolls.
     this.ghost?.clear();
     if (this.clipName && !this.clips.recording) this.startClip(false);
     const lead = Math.round(REPLAY_LEAD_S * 60);
@@ -2900,6 +3435,8 @@ export class MatchSession {
     const early = this.replay[Math.max(0, this.replayGoalIdx - 60)];
     const zg = atGoal[BALL_OFS + 2];
     this.cam.replaySide = Math.abs(zg) > 0.6 ? -Math.sign(zg) : early[BALL_OFS + 2] > 0 ? -1 : 1;
+    // (The build-up is filmed from the same side the finish will be: the lens then flies down to it in one easy move.)
+    if (this.wipe) this.cam.replayAngle = this.cam.replaySide > 0 ? 0 : 1;
     // A short replay may open on the goal-line shot, but only with the ball already near the goal.
     this.cam.replayShot = this.replayGoalIdx > 100 || this.replayBallFar(this.replay[0]) ? 'build' : 'goal';
     this.cam.setMode('replay');
@@ -2923,7 +3460,7 @@ export class MatchSession {
     let movingDt = dt;
     if (offside) {
       // Clamp before drawing: no frame past the pass is shown and then rewound. Fractional time at the release
-      // and hold boundaries is preserved, so 30/60/120 Hz and a delayed render get the same 1.5 s decision beat.
+      // and hold boundaries is preserved, so 30/60/120 Hz and a delayed render get the same decision beat.
       const next = advanceOffsideReplay(idx, dt, release, !!this.incidentFroze, this.incidentFreezeT ?? 0, OFFSIDE_FREEZE_S);
       idx = next.frame;
       this.replayT = idx / 60;
@@ -2932,15 +3469,16 @@ export class MatchSession {
       frozen = next.frozen;
       movingDt = next.moving;
       if (next.entered) this.showOffsideLine(incident!);
-      if (next.resumed) {
-        // The line belongs to that exact release pose. Remove it only as footage moves again, then cut cleanly
-        // back to the wide shot; don't fly across the pitch while the clip is already running.
-        this.view.incidentMarks?.foul(incident!.offside!.attacker, incident!.offside!.defender);
-        this.cam.replayActors = incident!.actors;
-        this.cam.replayLens = null;
-        this.cam.cut();
-        this.flash.play(0xfbfbf4, 0.28, 0.1);
+      // (The line belongs to that exact release pose: the look is over as the hold is, and the picture stays on it.)
+      if (this.incidentFroze) {
+        idx = release;
+        this.replayT = idx / 60;
+        frozen = true;
+        movingDt = 0;
+        this.view.incidentMarks?.reveal((OFFSIDE_FREEZE_S - this.incidentFreezeT) / OFFSIDE_LINE_S);
       }
+      const l = this.cam.replayLens;
+      if (l) l.fov = Math.max(26, l.fov - dt * 2.2);
     }
     const at = frames[Math.min(frames.length - 1, Math.floor(idx))];
     const reviewRelease = release !== undefined && !incident?.offside && idx >= release - 0.3 * 60 && idx <= release + 0.4 * 60;
@@ -2948,7 +3486,9 @@ export class MatchSession {
       (idx >= this.replayGoalIdx - REPLAY_SLOW_FROM * 60 && !this.replayBallFar(at));
     if (!incident && finish && this.cam.replayShot === 'build') {
       this.cam.replayShot = 'goal';
-      this.cam.cut();
+      // (Down from the build-up to the goal line in one move, as the picture slows: no cut inside a replay.)
+      if (this.wipe) this.cam.swoopTo(REPLAY_MOVE_S);
+      else this.cam.cut();
     }
     const near = finish;
     // (LAST GASP: the goal-line shot all but stops as the ball crosses the line: presentation time, the footage's own.)
@@ -2960,54 +3500,57 @@ export class MatchSession {
       // The foul lens tightens as the challenge comes in, and stays tight for the fall.
       lens.fov += ((idx >= incident.slowFrom - 15 ? FOUL_FOV_TIGHT : FOUL_FOV_WIDE) - lens.fov) * Math.min(1, dt * 4);
     }
-    const i = Math.floor(idx);
+    const i = Math.min(frames.length - 1, Math.floor(idx));
     const c = this.input.read();
     const btn = c.pass || c.shoot || c.through || c.sprint || c.skill || !!(c as { power?: boolean }).power;
     // Any input skips it: a button, any key, a tap on the picture or a touch button.
     const skip = (btn && !this.prevButtons) || this.anyPress;
     this.prevButtons = btn;
-    if ((i >= frames.length - 1 && !frozen) || skip) {
-      this.replay = null;
-      this.replayIncident = null;
-      if (!incident) this.replayDone = true;
-      else {
-        this.endIncidentLook();
-        // A missed penalty is already out: the live ball does not fly on for the last frames before the restart.
-        this.ballOutHidden = incident.kind === 'penalty-result' && this.match.phase === 'out';
-      }
-      this.hud?.setReplay(false);
-      // A thumb still down from skipping or watching the replay cannot also take the next kick-off.
-      this.eatButtons = true;
-      this.clearLatch();
-      this.anyPress = false;
-      this.cam.replayKind = 'goal';
-      this.cam.replayActors = [];
-      this.cam.setMode(incident && this.match.phase === 'shootout' ? 'penalty' : 'broadcast');
-      if (incident) {
-        // Restore the held live graph's picture, not the last historical frame. No restart or flow callback.
-        this.acc = 0;
-        this.prev.set(this.cur);
-        this.view.apply(this.prev, this.cur, 1, this.time, 0);
-        this.cam.cut();
-        this.view.setMarkerVisible(this.match.cfg.humanSide >= 0);
-      }
-      // Out of the replay with the same quick flash cut; the clip ends with it.
-      this.flash.play(0xfbfbf4, 0.7, 0.18);
-      if (!incident) {
-        this.endClip();
-        this.flow(dt);
-      }
-      return;
+    // Played out (the wipe already on its way across as it ends) or skipped: one way out, and one tap is enough.
+    const left = offside ? (this.incidentFroze ? this.incidentFreezeT : Infinity) : (frames.length - 1 - idx) / 60 / Math.max(0.05, rate);
+    if (skip || left <= (this.wipe ? WIPE_IN_S : 0)) {
+      this.cutVia(() => this.endReplay(dt), { side: incident ? undefined : this.match.goalSide === 1 ? 1 : 0 });
+      if (!this.replay) return;
     }
     // Both frames must be the release while held, including its discrete pose/ownership channels. Applying
     // the next frame at alpha0 still selects its discrete data in MatchView, and can change the frozen pose.
     const a = frames[Math.min(i, frames.length - 1)];
     const b = frozen ? a : frames[Math.min(i + 1, frames.length - 1)];
-    const alpha = frozen ? 0 : idx - i;
+    const alpha = frozen ? 0 : Math.min(1, idx - i);
     const drawTime = offside ? a[BALL_OFS + 9] + (b[BALL_OFS + 9] - a[BALL_OFS + 9]) * alpha : this.time;
     this.view.apply(a, b, alpha, drawTime, offside ? movingDt : dt * rate);
     if (incident) this.view.incidentMarks?.update(this.view.frame, this.time);
     this.updateFrameFx(offside ? movingDt : dt * rate);
+  }
+
+  /** Out of a replay, behind the wipe: a goal's to the kick-off, a decision's to its restart (or the live ball it held). */
+  private endReplay(dt: number): void {
+    const incident = this.replayIncident;
+    this.replay = null;
+    this.replayIncident = null;
+    if (incident) {
+      this.endIncidentLook();
+      // A missed penalty is already out: the live ball does not fly on for the last frames before the restart.
+      this.ballOutHidden = incident.kind === 'penalty-result' && this.match.phase === 'out';
+    }
+    this.hud?.setReplay(false);
+    this.cam.replayKind = 'goal';
+    this.cam.replayActors = [];
+    this.prevButtons = true;
+    // A thumb still down from skipping or watching the replay cannot also take the next kick-off.
+    this.eatButtons = true;
+    this.clearLatch();
+    this.anyPress = false;
+    if (incident) {
+      // Restore the held live graph's picture, not the last historical frame; any clip still due plays first.
+      if (this.incidents().waiting(this.match)) this.nextIncident();
+      else this.leaveIncident();
+      return;
+    }
+    this.replayDone = true;
+    this.cam.setMode('broadcast');
+    this.endClip();
+    this.flow(dt);
   }
 
   /** Is the ball in this replay frame still more than REPLAY_GOAL_NEAR m from the goal it went into? */
@@ -3110,7 +3653,10 @@ export class MatchSession {
           this.replayWanted = !this.demo && !this.driver && !this.moment;
           const golden = this.goldenGoalArmed;
           this.goldenGoalArmed = false;
-          sfx.goal(e.side);
+          // (YOUR GOAL SONG, audio/goalSongs.ts: your own goals only, and a LAST GASP one keeps the ordinary music.)
+          const sung = human >= 0 && e.side === human && !this.demo && !(this.gaspUi && lastGaspOf(m, e.side)) &&
+            goalSongs.goal(goalShow(this.opt.goalFx) ? GOAL_FX_WIDE_S - GOAL_WIDE_S : 0, e.side);
+          sfx.goal(e.side, sung);
           // The human's goal: a poster frame now (the impact, on the hold) and a clip (the replay, or the
           // celebration when no replay rolls).
           const ours = human >= 0 && e.side === human && !this.demo;
@@ -3170,6 +3716,8 @@ export class MatchSession {
           break;
         }
         case 'whistle':
+          // Play has stopped: the breath (stoppage.ts), and nobody is still on his way anywhere.
+          if (!this.demo && m.phase !== 'play') this.whistleT = 0;
           // Half-time: two short and a long; full time: three (audio/sfx.ts).
           if (e.kind === 'long') sfx.whistleHalf();
           else if (e.kind === 'end') sfx.whistleFull();
@@ -3334,7 +3882,8 @@ export class MatchSession {
         case 'restart':
           // (Whistled back after an advantage that never came: the foul is named now, with its reason.)
           if ((e.kind === 'freekick' || e.kind === 'penalty') && this.foulNote?.side === e.side) this.announceFoul();
-          if (!this.foulPresentation.queueRestart(e, m.restart)) this.showRestart(e.kind);
+          // (Its reason is up already, a foul's or an offside's: that is what the plate says until the ball is set.)
+          if (!this.foulPresentation.queueRestart(e, m.restart)) this.showRestart(e.kind, this.storyOn);
           break;
         case 'setpiece':
           // A new set-piece framing: cut if it is far from where we are, otherwise glide there.
@@ -3342,7 +3891,8 @@ export class MatchSession {
           break;
         case 'sub': {
           // (A quick sub has its own board up: no flag as well.)
-          if (!this.quick?.qs.claims(e)) this.hud?.toastMsg(`SUB ${SEP_MARK} ${e.on} ON ${SEP_MARK} ${e.off} OFF`, 2);
+          // (Nor where the touchline shot is about to say it, at a stoppage.)
+          if (!this.quick?.qs.claims(e) && (m.phase === 'play' || this.demo || !!this.driver || !!this.moment)) this.hud?.toastMsg(`SUB ${SEP_MARK} ${e.on} ON ${SEP_MARK} ${e.off} OFF`, 2);
           // Manager and AI subs alike: draw whoever the sim now has in that slot (no-op if already swapped).
           const on = m.teamPlayers(e.side)[e.slot];
           // ...and its touchline shot at the next dead ball (startSubCut), in a match played here against the AI. Never
@@ -3416,12 +3966,12 @@ export class MatchSession {
             // Held for advantage: play goes on, with only the flag until the referee decides.
             this.foulPresentation.contact(on.side, FOUL_BEAT_LIVE_S);
             this.view.refSignal(1.2);
-            this.hud?.toastMsg('FOUL!', 1.2);
+            this.callIt('foul', 'FOUL', 'WAITING FOR THE ADVANTAGE', 1.2);
           }
           break;
         }
         case 'halftime':
-          if (!this.moment) this.hud?.show('HALF TIME', `${m.score[0]} - ${m.score[1]}`, 'small', 3);
+          this.showHalfScore('HALF TIME');
           // The board comes down; the referee's arm goes up as everyone eases to a stop (Match.windDown).
           this.hud?.showAddedBoard(null);
           this.view.refSignal(1.6, 'arm');
@@ -3429,7 +3979,7 @@ export class MatchSession {
           this.decor?.halfTime();
           break;
         case 'fulltime':
-          if (!this.moment) this.hud?.show('FULL TIME', `${m.score[0]} - ${m.score[1]}`, 'small', 3);
+          this.showHalfScore('FULL TIME', m.score[0] === m.score[1] ? 'ALL SQUARE' : `${m.teams[m.score[0] > m.score[1] ? 0 : 1].name.toUpperCase()} WIN`);
           this.hud?.showAddedBoard(null);
           this.view.refSignal(1.6, 'arm');
           // (A home win: the stadium style's fireworks and club-colour smoke, the mascot celebrating.)
@@ -3472,12 +4022,19 @@ export class MatchSession {
           if (t === 'offside') {
             this.foulNote = null;
             this.foulPresentation.clear();
-            this.hud?.toastMsg('OFFSIDE', 1.4);
+            const off = m.players[(e as unknown as { player: number }).player];
+            this.callIt('offside', 'OFFSIDE', off ? `${off.def.number} ${plainName(off.def.name).toUpperCase()}` : '', CALL_REASON_S);
             this.view.refSignal(1.4, 'arm');
+            if (off) {
+              this.storyAt = { x: off.pos.x, z: off.pos.z };
+              this.storyOn = true;
+              // (His own fans let him know.)
+              if (!this.demo) sfx.groan(0.55, off.side);
+            }
           } else if (t === 'advantage') {
             this.foulNote = null;
             this.foulPresentation.clear();
-            this.hud?.toastMsg('ADVANTAGE', 1.4);
+            this.callIt('play', 'ADVANTAGE', 'PLAY ON', 1.3);
             this.view.refSignal(1.6, 'advantage');
           } else if (t === 'powerupTaken' || t === 'powerupUsed' || t === 'powerupEnd') {
             this.powerEvent(e as { type: string; kind: PowerUpKind; player: number; side: Side; id?: number });
@@ -3815,8 +4372,9 @@ export class MatchSession {
   private showRestart(kind: RestartKind, announced = false): void {
     // (A LEARN THE BASICS drill ends at a dead ball: AGAIN! and why, never a GOAL KICK chip for a restart nobody takes.)
     if (this.moment?.spec.untimed) return;
-    if (kind !== 'kickoff') this.hud?.toastMsg(RESTART_LABEL[kind], 1.2);
-    if (kind === 'penalty' && !announced) this.hud?.show('PENALTY!', '', 'small', 1.8);
+    // (A foul's own free kick: its reason stays up until the ball is set, then the plate turns over to the kick.)
+    if (kind === 'kickoff' || (announced && this.match.phase === 'out' && !this.wipe?.covered)) return;
+    this.callIt(kind === 'penalty' ? 'penalty' : 'ball', RESTART_LABEL[kind], '', kind === 'penalty' ? 1.8 : CALL_S);
   }
 
   /**
@@ -3832,7 +4390,9 @@ export class MatchSession {
     const held = !this.demo && !this.driver && !this.moment;
     this.foulPresentation.contact(n.side, held ? FOUL_BEAT_S : FOUL_BEAT_LIVE_S);
     this.skillHud?.clear();
-    this.hud?.show(n.penalty ? 'PENALTY!' : 'FOUL', n.reason, 'small foul', FOUL_BANNER_S);
+    this.callIt(n.penalty ? 'penalty' : 'foul', n.penalty ? 'PENALTY!' : 'FOUL', n.reason, CALL_REASON_S);
+    this.storyAt = { x: this.foulAt.x, z: this.foulAt.z };
+    this.storyOn = true;
     const r = this.match.restart;
     if (n.penalty && r?.kind === 'penalty') this.view.refPoint((held ? FOUL_BEAT_S : FOUL_BEAT_LIVE_S) + 0.5, r.x, r.z);
     else this.view.refSignal(1.2);
@@ -3842,9 +4402,9 @@ export class MatchSession {
     const p = this.match.players[shot.player];
     const red = shot.color === 'red';
     const close = shot.close && p.def.id === shot.playerId;
-    this.hud?.show(red ? 'RED CARD' : 'YELLOW CARD', shot.second ? `${plainName(shot.name)}, second yellow` : plainName(shot.name),
-      red ? 'small card red' : 'small card', red ? 2.2 : 1.8);
-    this.view.showCard(shot.color, shot.x, shot.z, close ? CARD_CAM_S : red ? 2.2 : 1.8, close);
+    this.callIt(shot.color, red ? 'RED CARD' : 'YELLOW CARD', `${plainName(shot.name).toUpperCase()}${shot.second ? ', SECOND YELLOW' : ''}`,
+      close ? CALL_HELD_S : red ? 2.2 : 1.8);
+    this.view.showCard(shot.color, shot.x, shot.z, close ? (red ? RED_CAM_S : CARD_CAM_S) + 0.2 : red ? 2.2 : 1.8, close);
     if (close) this.startCardShot(shot.player, shot.x, shot.z, shot.color === 'yellow');
   }
 
@@ -3857,7 +4417,8 @@ export class MatchSession {
   private startCardShot(booked: number, x: number, z: number, exaggerate = false): void {
     if (this.cardAct) this.view.frameHook = null;
     this.cardAct = null;
-    this.cardT = CARD_CAM_S;
+    this.cardT = exaggerate ? CARD_CAM_S : RED_CAM_S;
+    this.marks?.clear();
     this.cardRestart = this.match.restart;
     this.cardIdentity = this.match.players[booked].def.id;
     this.cardPlayer = booked;
@@ -4079,6 +4640,7 @@ export class MatchSession {
     sfx.setEnds(left, right);
     sfx.tick(this.paused ? 0 : dt);
     matchAudio.frame(this.paused ? 0 : dt, m, (this.subQueue?.length ?? 0) > 0);
+    if (!this.demo) goalSongs.follow(m.phase === 'goal', !!this.replay, this.paused);
   }
 
   /** Clock and stadium board share one conversion for normal frames and the first recovered picture. */
@@ -4141,7 +4703,7 @@ export class MatchSession {
     hud.update(dt, this.view.frame);
     // The over-the-shoulder set-piece camera needs the whole lower screen for the taker: no radar / chip.
     const live = !this.replay && !this.interlude && this.cam.mode !== 'scene' && this.cam.mode !== 'celebrate' && !this.cam.behindActive &&
-      m.phase !== 'halftime' && m.phase !== 'fulltime' && this.introLeft <= 0 &&
+      m.phase !== 'halftime' && m.phase !== 'fulltime' && this.introLeft <= 0 && this.returnT <= 0 && !this.wipe?.covered &&
       !(this.moment !== null && this.moment.briefT > 0);
     hud.setLive(live);
     if (this.so && m.shootout) this.so.update(m.shootout);
@@ -4208,7 +4770,8 @@ export class MatchSession {
     if (teach && !hint && !m.trainer) hint = skillCue(dev);
     // Nothing over the referee close-up (the set-piece hint comes back when the camera cuts back to the game).
     const cinematic = !!this.replay || this.cam.mode === 'card' || this.cam.mode === 'scene';
-    hud.setHint(cinematic ? null : hint, true);
+    // (Nor while the wipe covers: it is placed once the buttons it keeps clear of are back on.)
+    hud.setHint(cinematic || this.wipe?.covered ? null : hint, true);
     // The penalty reticle on the goal, where his penalty (or shootout kick) is aimed, until it's struck.
     this.view.setPenAim(cinematic ? null : m.penAim);
     this.updateSetPieceAim(cinematic);
@@ -4246,12 +4809,12 @@ export class MatchSession {
     this.updateEdgeArrows(dt);
     // The trainer's controls bar is fixed at the bottom centre (ui/trainer.ts): it never steps aside for what pops
     // over his man, so it does not blink with every skill move or strike; it is off only when play is.
-    if (this.paused || cinematic || this.introLeft > 0 || this.cam.mode !== 'broadcast' || this.cam.behindActive) this.trainer?.hide();
+    if (this.paused || cinematic || this.introLeft > 0 || this.returnT > 0 || m.phase === 'halftime' || m.phase === 'fulltime' || this.cam.mode !== 'broadcast' || this.cam.behindActive) this.trainer?.hide();
     else this.trainer?.update(m, this.view.frame, this.world.camera, this.view.headTop, dev, undefined, dt);
     if (this.touch) {
       // Off for the intro, goal celebrations, replays and half / full time (CSS hides them too).
       // Off for the referee close-up too (the buttons would sit on the booked player).
-      this.touch.setVisible(!(this.paused || this.introLeft > 0 || this.replay || this.incidents().waiting(m) || this.cam.mode === 'card' || this.cam.mode === 'scene' || m.phase === 'goal' || m.phase === 'halftime' || m.phase === 'fulltime'));
+      this.touch.setVisible(!(this.paused || this.introLeft > 0 || this.returnT > 0 || this.replay || this.incidents().waiting(m) || this.cam.mode === 'card' || this.cam.mode === 'scene' || m.phase === 'goal' || m.phase === 'halftime' || m.phase === 'fulltime'));
       this.touch.setContext(ctx);
       // SKILL: shown with the ball at his feet in open play (and with a pass on its way to his man: the FLICK ON),
       // lit while a tell is open over his man; its pips are his FLAIR.
@@ -4633,6 +5196,7 @@ export class MatchSession {
     sfx.setRain(false);
     sfx.setAmbienceActive(false);
     matchAudio.end(this.match);
+    if (!this.demo) goalSongs.end();
     this.offKey?.();
     this.offKey = null;
     this.offCamKey?.();
@@ -4643,7 +5207,11 @@ export class MatchSession {
     sfx.endCapture();
     this.ghost?.dispose();
     this.ghost = null;
-    this.flash.dispose();
+    this.wipe?.dispose();
+    this.wipe = null;
+    this.cut = null;
+    this.marks = null;
+    this.brk = null;
     this.blitz?.dispose();
     this.blitz = null;
     this.quick?.dispose();

@@ -1,5 +1,5 @@
 /**
- * BLOCKY CUP views inside ROAD TO GLORY: the bracket (the hub's BLOCKY CUP tab), the cup's rows in YOUR SEASON and the
+ * BLOCKY CUP views inside ROAD TO GLORY: the bracket (the hub's BLOCKY CUP tab), the cup's tiles among the FIXTURES and the
  * trophy lift. The cup is part of every career season (rules: meta/cup.ts; the season: meta/career.ts); ui/career.ts
  * plays the ties. (It used to be a mode of its own, with its own entry and hub: retired.)
  */
@@ -7,6 +7,7 @@ import type { AppContext } from '../app';
 import { sfx } from '../audio/sfx';
 import { ads } from '../platform/ads';
 import { cupClubs, trophyCount, type CareerState } from '../meta/career';
+import { townOf } from '../meta/market';
 import {
   CUP_AFTER, CUP_DIV_SCALE, FINISH_NAMES, ROUND_NAMES, ROUND_PRIZE, ROUND_SHORT, ROUND_TIES, TROPHY_PRIZE, champion, cupFinish, cupPrizeTotal,
   userTie, type CupClub, type CupTie, type SeasonCup,
@@ -22,11 +23,6 @@ import './career.css';
 function kitDot(c: CupClub | undefined): string {
   if (!c) return '<i class="mc-kd"></i>';
   return `<i class="mc-kd" style="background:${cssHex(c.kit.shirt)};--kd2:${cssHex(c.kit.shirt2)}"></i>`;
-}
-
-function clubNames(c: CupClub | undefined): string {
-  if (!c) return '?';
-  return `<span class="nm-full">${esc(c.name)}</span><span class="nm-short">${esc(c.short)}</span>`;
 }
 
 /** "DIV 4" after a club from another division than yours (where the giant killings come from). */
@@ -109,31 +105,58 @@ export function cupTabHtml(st: CareerState): string {
 
 // ------------------------------------------------------------------ YOUR SEASON rows
 
+/** What a match of yours shows on its FIXTURES tile. */
+export interface FixtureTile {
+  /** MD4, QF, LAST 16. */
+  tag: string;
+  venue: 'H' | 'A' | 'N' | '?';
+  /** Who against: the town ("Cobbleford"), or what is still to come. */
+  who: string;
+  kit?: { shirt: number; shirt2: number };
+  /** The score once it is played (its colour is the result); nothing before that. */
+  score?: string;
+  res?: 'w' | 'd' | 'l';
+  next?: boolean;
+  /** 'cup' (gold) or 'wc-ys' (ice) for a cup's round. */
+  cls?: string;
+  /** A league matchday: a tap opens its other results. */
+  md?: number;
+  aria: string;
+}
+
+/** One of your matches as a tile: when, home or away, who, and the score in the colour of the result. */
+export function fixtureTile(o: FixtureTile): string {
+  const inner = `<span class="mc-ysmd">${o.tag}</span><span class="mc-chip ${o.venue === 'H' ? 'home' : o.venue === 'A' ? 'away' : ''}">${o.venue}</span>${
+    o.kit ? `<i class="mc-kd" style="background:${cssHex(o.kit.shirt)};--kd2:${cssHex(o.kit.shirt2)}"></i>` : ''
+  }<b class="fx-who">${esc(o.who)}</b>${o.score || o.next ? `<span class="fx-sc ${o.res ?? 'tbd'}">${o.score ?? 'NEXT'}</span>` : ''}`;
+  const cls = `fx-tile ${o.cls ?? ''}${o.next ? ' next' : ''}`;
+  const here = o.next ? ' data-pg-here' : '';
+  return o.md === undefined
+    ? `<div class="${cls}"${here} aria-label="${esc(o.aria)}">${inner}</div>`
+    : `<button class="${cls}"${here} data-a="md" data-v="${o.md}" aria-label="${esc(o.aria)}: all results">${inner}</button>`;
+}
+
 /**
- * The cup's row in the season list for `round`: your tie (opponent, score, through or out), the draw still to come,
+ * The cup's tile among the fixtures for `round`: your tie (opponent, score, through or out), the draw still to come,
  * or '' when your run ended before it. `next` marks the match up next.
  */
 export function cupSeasonRow(cup: SeasonCup, round: number, clubs: Map<string, CupClub>, next: boolean): string {
   const idx = ROUND_TIES[round].find((i) => cup.ties[i].home === cup.user || cup.ties[i].away === cup.user);
-  const tag = `<span class="mc-ysmd">${ROUND_SHORT[round]}</span>`;
+  const tag = ROUND_SHORT[round];
   if (idx === undefined) {
     // Not drawn yet (still to come while you're in), or a round you never reached.
     if (cup.status !== 'active' || round < cup.round) return '';
-    return `<div class="mc-ys cup">${tag}<span class="mc-chip">${round === 2 ? 'N' : '?'}</span><span class="mc-ysopp">${
-      round === 2 ? 'THE FINAL' : `DRAW AFTER THE ${ROUND_SHORT[round - 1]}`
-    }</span><b class="sc tbd">VS</b><i class="mc-wdl">${sep()}</i></div>`;
+    return fixtureTile({ tag, venue: round === 2 ? 'N' : '?', who: 'BLOCKY CUP', cls: 'cup', aria: `Blocky Cup, ${ROUND_NAMES[round].toLowerCase()}, still to be drawn` });
   }
   const t = cup.ties[idx];
   const home = t.home === cup.user;
   const opp = clubs.get(cup.slots[home ? t.away : t.home]);
-  const venue = round === 2 ? ['N', ''] : home ? ['H', 'home'] : ['A', 'away'];
-  let score = '<b class="sc tbd">VS</b>';
-  let res = `<i class="mc-wdl">${sep()}</i>`;
-  if (t.winner >= 0 && t.hg !== null && t.ag !== null) {
-    score = `<b class="sc">${scoreHtml(t.hg, t.ag)}${t.pens ? '<small>PENS</small>' : ''}</b>`;
-    res = t.winner === cup.user ? '<i class="mc-wdl w">W</i>' : '<i class="mc-wdl l">L</i>';
-  }
-  return `<div class="mc-ys cup${next ? ' next' : ''}">${tag}<span class="mc-chip ${venue[1]}">${venue[0]}</span><span class="mc-ysopp">${kitDot(opp)}${clubNames(opp)}</span>${score}${res}</div>`;
+  const done = t.winner >= 0 && t.hg !== null && t.ag !== null;
+  return fixtureTile({
+    tag, venue: round === 2 ? 'N' : home ? 'H' : 'A', who: opp ? townOf(opp.name) : 'BLOCKY CUP', kit: opp?.kit, cls: 'cup', next,
+    score: done ? `${scoreHtml(t.hg!, t.ag!)}${t.pens ? '<small>P</small>' : ''}` : undefined, res: done ? (t.winner === cup.user ? 'w' : 'l') : undefined,
+    aria: `Blocky Cup, ${ROUND_NAMES[round].toLowerCase()}, ${opp?.name ?? 'to be drawn'}`,
+  });
 }
 
 /** "WINNERS", "RUNNERS UP", "OUT IN THE SEMI FINALS": a finished run, for the summary and history. */

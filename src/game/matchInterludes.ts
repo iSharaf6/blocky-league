@@ -4,17 +4,14 @@ import { PF, STATE_CODE } from './replay';
 import { SCENE_STYLE } from './scenePoses';
 
 /** Short, local match stories. These place only the drawn frame; the football simulation waits untouched. */
-export type MatchInterludeKind = 'halftime' | 'return' | 'victory' | 'debrief' | 'sportsmanship';
+export type MatchInterludeKind = 'victory' | 'debrief' | 'sportsmanship';
 export const INTERLUDE_SECONDS: Readonly<Record<MatchInterludeKind, number>> = {
-  halftime: 4, return: 3, victory: 4.2, debrief: 4.6, sportsmanship: 3,
+  victory: 3.4, debrief: 3.8, sportsmanship: 3,
 };
 export const INTERLUDE_SKIP_GRACE = 0.3;
 /** The covered passage between the dugouts. Its mouth is in front of the stadium's advertising boards. */
 export const TUNNEL_MOUTH_Z = HALF_W + 0.6;
 export const TUNNEL_HIDE_Z = TUNNEL_MOUTH_Z + 0.8;
-const WALK_START_Z = HALF_W - 4.4;
-const ROW_GAP = 1.45;
-const LANE_X = 1.3;
 const TALL = 1.9;
 const CLAP = 13;
 const FIVE = 4;
@@ -37,7 +34,6 @@ export class MatchInterlude {
   }
 
   get fraction(): number { return unit(this.age / INTERLUDE_SECONDS[this.kind]); }
-  get tunnel(): boolean { return this.kind === 'halftime' || this.kind === 'return'; }
   get focusSide(): 0 | 1 { return this.kind === 'debrief' ? this.context.humanSide ?? 0 : this.context.leadSide ?? 0; }
 
   /** `press` is a new edge, never a held gameplay action. The menu's opening tap cannot skip the return scene. */
@@ -79,30 +75,9 @@ function actor(f: Float32Array, idx: number, x: number, z: number, facing: numbe
   f[o + 14] = 0;
 }
 
-/** Two files walk into the passage at the break, then emerge and jog back onto the grass after the team talk. */
+/** The winners in front of their fans, the beaten side brought together by their captain, or the two sides' greeting. */
 export function applyInterlude(f: Float32Array, scene: MatchInterlude, time: number): void {
   const k = scene.fraction;
-  if (scene.tunnel) {
-    const leaving = scene.kind === 'halftime';
-    // Linear travelling speed means boots never freeze halfway through a stride. The camera alone eases.
-    const lead = leaving
-      ? WALK_START_Z + (TUNNEL_HIDE_Z + 0.4 - WALK_START_Z) * k
-      : TUNNEL_MOUTH_Z + 0.2 - (TUNNEL_MOUTH_Z + 0.2 - WALK_START_Z) * k;
-    const speed = (TUNNEL_HIDE_Z + 0.4 - WALK_START_Z) / INTERLUDE_SECONDS[scene.kind];
-    for (const side of [0, 1] as const) {
-      scene.cast[side].forEach((idx, row) => {
-        const z = lead + (leaving ? -1 : 1) * row * ROW_GAP;
-        // Once inside the roof, he is in the dressing-room passage, never rendered through its back wall / stands.
-        const buoyant = scene.context.leadSide === null || scene.context.leadSide === undefined || scene.context.leadSide === side;
-        const chat = leaving && buoyant && row < 5 && k < 0.84;
-        actor(f, idx, (side === 0 ? -LANE_X : LANE_X) + (row % 2 ? 0.28 : -0.28), z > TUNNEL_HIDE_Z ? HALF_W + 80 : z,
-          leaving ? Math.PI / 2 : -Math.PI / 2, speed, scene.age + row * 0.3,
-          chat ? SCENE_STYLE.walkTalk : 0, chat ? row % 2 ? 0.3 : 0.8 : 0);
-      });
-    }
-    return;
-  }
-
   if (scene.kind === 'victory') {
     scene.actors.forEach((idx, row) => {
       const arrive = ease(k / 0.3);
@@ -153,17 +128,7 @@ export function applyInterlude(f: Float32Array, scene: MatchInterlude, time: num
 /** Low sideline lenses, always in front of the advertising boards; no full-stadium pan back to the centre. */
 export function interludeShot(scene: MatchInterlude, out: SceneShot, tall = TALL): SceneShot {
   const k = ease(scene.fraction);
-  if (scene.tunnel) {
-    const leaving = scene.kind === 'halftime';
-    const follow = leaving ? k : 1 - k;
-    out.px = -6.8 + 0.8 * k;
-    out.py = tall * 0.76;
-    out.pz = HALF_W - 9.4 + follow * 1.2;
-    out.tx = 0;
-    out.ty = tall * 0.67;
-    out.tz = WALK_START_Z + follow * 2.9;
-    out.fov = 38;
-  } else if (scene.kind === 'victory' || scene.kind === 'debrief') {
+  if (scene.kind === 'victory' || scene.kind === 'debrief') {
     out.px = -1.4 + k * 0.8;
     out.py = tall * 0.7;
     out.pz = HALF_W - 4.2 - k * 0.35;

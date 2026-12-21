@@ -9,6 +9,7 @@ import { Footballer, VU, type FootballerRig } from './characters';
 import type { CrowdQuality } from './crowdFans';
 import { PITCH_Y, Stadium, stadiumPreviewLights, type StadiumParts } from './stadium';
 import { StadiumDecor } from './stadiumStyle';
+import { sceneSky } from './worlds';
 
 /**
  * The signing unveil's stage (game/signingUnveil.ts says when and where): the new man on the pitch in front of YOUR
@@ -314,7 +315,8 @@ export class UnveilStage {
     // The shop's stadium style, as at your home matches (render/stadiumStyle.ts): seats, flags, tifo, nets, mascot.
     if (home.decor) {
       try {
-        this.decor = new StadiumDecor(this.stadium.decorAnchors(), home.decor, null, this.cam);
+        // (A WORLD of the shop's, render/worlds.ts, has its own sky here too.)
+        this.decor = new StadiumDecor(this.stadium.decorAnchors(), home.decor, null, this.cam, sceneSky(s));
         this.decor.setTimeOfDay('day');
       } catch {
         this.decor = null;

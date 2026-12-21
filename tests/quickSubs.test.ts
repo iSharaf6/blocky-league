@@ -341,9 +341,11 @@ describe('quick subs', () => {
     const events = (list: MatchEvent[]) => (session as unknown as { handleEvents(e: MatchEvent[]): void }).handleEvents(list);
     events(m.drainEvents());
     expect(hud.toastMsg).not.toHaveBeenCalled();
-    // Any other change (the tactics screen, an AI bench) keeps its flag.
+    // Any other change (the tactics screen, an AI bench) keeps its flag while play is on; at a dead ball its touchline
+    // shot is about to say it.
     const q = m.teamPlayers(0)[9];
     expect(m.substitute(0, q.slot, m.subPick(0, q.slot))).toBe(true);
+    m.phase = 'play';
     events(m.drainEvents());
     expect(hud.toastMsg).toHaveBeenCalledTimes(1);
   });

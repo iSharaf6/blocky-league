@@ -32,12 +32,13 @@ export class Weather {
   private readonly D = 70;
   private readonly H = 36;
 
-  set(kind: WeatherKind, quality: 'low' | 'medium' | 'high', seed = 12345): void {
-    const key = `${kind}/${quality}/${seed}`;
+  /** `seen`: what falls, where that is not what is played in (render/worlds.ts: no rain under the sea); the wet ground shows either way. */
+  set(kind: WeatherKind, quality: 'low' | 'medium' | 'high', seed = 12345, seen: WeatherKind = kind): void {
+    const key = `${kind}/${quality}/${seed}/${seen}`;
     if (key === this.key) return;
     this.clear();
     this.key = key;
-    this.kind = kind;
+    this.kind = seen;
     for (const patch of wetPatches(kind, seed)) {
       const geo = new THREE.CircleGeometry(1, 24);
       geo.rotateX(-Math.PI / 2);
@@ -53,6 +54,7 @@ export class Weather {
       ring.position.set(patch.x, 0.138, patch.z);
       this.group.add(ring);
     }
+    kind = seen;
     if (kind === 'clear' || kind === 'overcast') return;
     const snow = snowyWeather(kind);
     const budget = quality === 'high' ? 2600 : quality === 'medium' ? 1600 : 900;

@@ -1,5 +1,6 @@
 /* Pages instead of long scrolling (ui/pager.ts). */
-.pgr { position: relative; min-width: 0; min-height: 0; overflow: hidden; touch-action: pan-y; }
+/* (`clip`, not only `hidden`: a focused tile on its way in would scroll a hidden box and leave the page half out.) */
+.pgr { position: relative; min-width: 0; min-height: 0; overflow: hidden; overflow: clip; touch-action: pan-y; }
 .pgr-track { display: grid; width: max-content; will-change: transform; }
 .pgr-track.glide { transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1); }
 .pgr-track > * { min-width: 0; min-height: 0; }

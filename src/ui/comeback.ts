@@ -529,11 +529,11 @@ export function comebackUi(app: AppContext, host: ComebackHost): ComebackUi {
       const how = s.saved || s.halved ? `<small>${escHtml(streakWords(s))}</small>` : '';
       const it = s.prize.item;
       const got = it ? `<small>${artBit(it)}${escHtml(it.owned ? `YOU OWN ${itemName(it.item)}: +${n(it.coins)} COINS` : `${itemName(it.item)} IS YOURS`)}</small>` : '';
-      out.push(`<div class="cb-ft-line">${pixelIcon('fire', '#ff9a3a', 2, 'inl')}<span>PLAY STREAK DAY ${s.days}${how}${got}</span><b>${coinDot}+${s.prize.coins}${gemBit(s.prize.gems)}</b></div>`);
+      out.push(`<div class="cb-ft-line"${how || got ? ' data-pg-w="all"' : ''}>${pixelIcon('fire', '#ff9a3a', 2, 'inl')}<span>PLAY STREAK DAY ${s.days}${how}${got}</span><b>${coinDot}+${s.prize.coins}${gemBit(s.prize.gems)}</b></div>`);
     }
     const it = ft.tried;
     if (it && !owns(save, it.cat, it.id)) {
-      out.push(`<div class="cb-ft-line try"><i class="cb-ic">${itemArt(it)}</i><span>YOU TRIED ${escHtml(itemName(it))}</span><button class="btn btn-yellow cb-keep" data-a="cb-keep" aria-label="Keep it for ${keepPrice(save, it, localDay())} coins">KEEP IT ${coinDot}${n(keepPrice(save, it, localDay()))}</button></div>`);
+      out.push(`<div class="cb-ft-line try" data-pg-w="all"><i class="cb-ic">${itemArt(it)}</i><span>YOU TRIED ${escHtml(itemName(it))}</span><button class="btn btn-yellow cb-keep" data-a="cb-keep" aria-label="Keep it for ${keepPrice(save, it, localDay())} coins">KEEP IT ${coinDot}${n(keepPrice(save, it, localDay()))}</button></div>`);
     }
     return out.join('');
   }
@@ -545,7 +545,7 @@ export function comebackUi(app: AppContext, host: ComebackHost): ComebackUi {
     const s = tm.streak;
     const chip = (label: string, value: string): string => `<span class="cb-chip"><small>${label}</small><em>${value}</em></span>`;
     const words = `Tomorrow. Gift day ${g.step}: ${prizeWords(g).toLowerCase()}. Play streak day ${s.day}: ${prizeWords(s).toLowerCase()}${tm.tryItem ? `. Free try: ${itemName(tm.tryItem).toLowerCase()}` : ''}`;
-    return `<div class="cb-ft-tm" role="note" aria-label="${escHtml(words)}">
+    return `<div class="cb-ft-tm" data-pg-w="all" role="note" aria-label="${escHtml(words)}">
         <b>TOMORROW</b>
         ${chip(`GIFT DAY ${g.step}`, `${coinDot}+${n(g.coins)}${gemBit(g.gems)}${ticketBit(g.tokens)}${artBit(g.item)}`)}
         ${chip(`STREAK DAY ${s.day}`, `${coinDot}+${s.coins}${gemBit(s.gems)}${artBit(s.item)}`)}

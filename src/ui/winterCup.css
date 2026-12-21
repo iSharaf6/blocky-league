@@ -10,36 +10,41 @@
 
 /* ---- the CUP tab's panel */
 .wc-tab {
-  display: grid; gap: 8px; margin: 0 0 12px; padding: 10px; position: relative;
+  /* (One page: the road's four rounds share what the head and the prizes leave.) */
+  flex: 1 1 auto !important; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; padding: 7px 8px; margin-bottom: 5px; position: relative;
   background: linear-gradient(180deg, #ffffff, #eaf7fe); border: 3px solid var(--ink); box-shadow: 0 5px 0 #b9d9ea;
 }
-.wc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.wc-head > b { font: 700 16px var(--px); letter-spacing: 0.5px; color: var(--ink); }
+.wc-head { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.wc-head > b { font: 700 15px/1.1 var(--px); letter-spacing: 0.5px; color: var(--ink); }
 .wc-head .wc-days { font: 700 max(11px, var(--fs-floor, 0px)) var(--px); font-style: normal; letter-spacing: 0.5px; padding: 2px 6px 1px; border: 2px solid #8fd8f7; }
 .wc-head small { margin-left: auto; font: 400 max(12px, var(--fs-floor, 0px)) var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
-.wc-road { display: grid; gap: 4px; }
+.wc-road { display: grid; grid-auto-rows: minmax(0, 46px); gap: 4px; min-height: 0; }
+.cr-scroll .wc-road .mc-ys { min-height: 0; padding-top: 0; padding-bottom: 0; font-size: 13px; }
+.cr-scroll .wc-road .mc-ysmd { font-size: 11px; line-height: 1; }
+.cr-scroll .wc-road .sc { padding: 3px 5px 2px; font-size: 13px; }
+.cr-scroll .wc-road .mc-wdl { height: 21px; line-height: 21px; }
+.cr-scroll .wc-road .mc-chip { padding: 2px 5px 1px; }
 .mc-ys.wc-ys { background: #fff; border-color: #b9d9ea; }
 .mc-ys.wc-ys.next { border-color: #2f8fd6; box-shadow: 0 0 0 2px #8fd8f7; }
 .mc-ys .wc-md { color: #1d5f96; }
 /* (A Winter Cup row among the fixtures: an ice blue edge, as the Blocky Cup's rows wear gold.) */
 .mc-fxlist .mc-ys.cup.wc-ys { box-shadow: inset 6px 0 0 #2f8fd6; }
-.wc-pay { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font: 400 max(12px, var(--fs-floor, 0px)) var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
-.wc-pay b { font-weight: 400; color: #b58a0a; }
-.wc-prizes { display: grid; gap: 6px; }
-@container app (min-width: 900px) { .wc-prizes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.wc-prizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+
+@container app (min-height: 401px) { :root.ts-large .wc-head { flex-wrap: wrap; } }
 
 /* ---- a prize: its picture, what earns it, progress or EQUIP */
 .wc-prize { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; padding: 3px 8px 3px 3px; background: #fff; border: 3px solid #b9d9ea; box-shadow: 0 3px 0 #dcecf4; }
 .wc-prize.got { border-color: #2f8fd6; background: linear-gradient(90deg, #ffffff, #eaf7fe); }
-.wc-img { display: block; width: 44px; height: 44px; object-fit: contain; background: radial-gradient(circle at 50% 60%, #e4f5fd, #ffffff 70%); }
+.wc-img { display: block; width: 40px; height: 40px; object-fit: contain; background: radial-gradient(circle at 50% 60%, #e4f5fd, #ffffff 70%); }
 .wc-img.flat svg { width: 100%; height: 100%; }
 .wc-pt { display: grid; gap: 2px; justify-items: start; min-width: 0; }
-.wc-pt b { font: 700 13px var(--px); letter-spacing: 0.5px; color: var(--ink); }
-.wc-pt small { font: 400 max(12px, var(--fs-floor, 0px)) var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
-.wc-prog { position: relative; display: block; width: min(150px, 100%); min-height: 15px; background: #e6f2f8; border: 2px solid #9cc3d6; }
+.wc-pt b { font: 400 13px/1 var(--round); letter-spacing: 0.3px; color: var(--ink); }
+.wc-pt small { font: 400 max(11px, var(--fs-floor, 0px))/1 var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
+.wc-prog { position: relative; display: block; width: min(150px, 100%); min-height: 13px; background: #e6f2f8; border: 2px solid #9cc3d6; }
 .wc-prog i { position: absolute; left: 0; top: 0; bottom: 0; background: #4fb8ee; }
 .wc-prog b { position: relative; display: block; text-align: center; font: 700 max(10px, var(--fs-floor, 0px))/1.2 var(--px); color: var(--ink); }
-.wc-eq { min-height: 30px; padding: 3px 14px; font-size: 13px; }
+.wc-eq { min-height: 26px; padding: 2px 12px 1px; font-size: 12px; }
 
 /* ---- the shop's tier badge for event prizes */
 .sh-tier.t-event { background: #2f8fd6; box-shadow: 0 3px 0 #1d5f96; }

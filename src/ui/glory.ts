@@ -38,6 +38,8 @@ import { overall, type Kit, type PlayerDef, type Role } from '../sim/types';
 import { confirmGems, gemPrice } from './gemUi';
 import { pixelIcon } from './pixelIcons';
 import { keyStatsLine, playerCardHtml } from './playerCard';
+import { playSold, sceneActive } from './scenes';
+import { playCardScene } from './scenesMore';
 import { faceHtml, hydrateFaces } from './preview';
 import { unveilSignings, unveilWhere } from './signingUnveil';
 import { sep } from './text';
@@ -174,6 +176,7 @@ export function playEvents(app: AppContext, root: HTMLElement, st: CareerState, 
     const ch = c?.choices[i];
     if (!c || !ch || done) return;
     const go = (spend?: (n: number, why: string) => boolean) => {
+      const before = [...(st.club?.squad ?? [])];
       const r = resolveEvent(st, app.save, c.id, i, spend);
       if (!r.ok) {
         if (r.reason === 'not-found') {
@@ -187,7 +190,13 @@ export function playEvents(app: AppContext, root: HTMLElement, st: CareerState, 
       if (ch.tone === 'bad') sfx.click();
       else sfx.coin();
       buzz(ch.tone === 'good' ? 'success' : 'tap');
-      outcome(c, ch);
+      // (A new deal is signed in front of you first: ui/scenesMore.ts.)
+      playCardScene(app, st, c, ch, () => outcome(c, ch));
+      // (A bid taken: he goes, ui/scenes.ts.)
+      for (const fx of ch.fx) {
+        const gone = fx.t === 'sell' ? before.find((p) => p.id === fx.who) : undefined;
+        if (fx.t === 'sell' && gone && !st.club?.squad.includes(gone)) playSold(app.save, st, gone, before, fx.coins);
+      }
     };
     if (ch.gems) {
       confirmGems(root, {
@@ -204,8 +213,8 @@ export function playEvents(app: AppContext, root: HTMLElement, st: CareerState, 
       window.removeEventListener('keydown', key, true);
       return;
     }
-    // (A gem confirm sheet on top takes its own keys.)
-    if (root.querySelector('.gem-sheet')) return;
+    // (A gem confirm sheet on top, or a scene, takes its own keys.)
+    if (root.querySelector('.gem-sheet') || sceneActive()) return;
     if (e.key === 'Escape') {
       // A card has to be answered: Esc must not take the screen under it BACK.
       e.preventDefault();
@@ -250,30 +259,23 @@ function timelineRow(e: TimelineEntry): string {
   return `<div class="fv-row gl-tl t-${e.tone}">${pixelIcon(e.icon, TONE_COLOR[e.tone], 1.6)}<span class="gl-tltext">${story(e.text)}</span><small>S${e.s}${sep()}MD${e.md}</small></div>`;
 }
 
-/** THE STORY SO FAR: the club's timeline, the latest few lines (`all`: every line kept). */
-export function storyHtml(st: CareerState, all = false): string {
-  const tl = st.events.timeline;
-  const rows = (all ? tl : tl.slice(0, 3)).map(timelineRow).join('');
-  const more = tl.length > 3 ? `<button class="btn btn-white fv-mini" data-a="story">${all ? 'LESS' : `ALL ${tl.length}`}</button>` : '';
-  return `<section class="fv-sec gl-story"><h3 class="fv-h"><span>THE STORY SO FAR</span>${more}</h3>${rows || '<p class="fv-empty">YOUR CLUB WRITES ITS STORY MATCH BY MATCH</p>'}</section>`;
+/** THE STORY SO FAR: the club's timeline, the newest first (the CLUB tab's own page of it: ui/forever.ts). */
+export function storyRows(st: CareerState): string[] {
+  return st.events.timeline.map(timelineRow);
 }
 
-/** This season's headlines for the recap (the big lines of the timeline). */
-export function headlinesHtml(lines: readonly TimelineEntry[]): string {
-  if (!lines.length) return '';
-  return `<section class="fv-sec gl-story"><h3 class="fv-h"><span>HEADLINES</span></h3>${lines.map(timelineRow).join('')}</section>`;
-}
+/** Some lines of the timeline as rows (the season's headlines, on the summary). */
+export const headlineRows = (lines: readonly TimelineEntry[]): string[] => lines.map(timelineRow);
 
 function soonRow(x: Soon): string {
   const when = x.in === 0 ? '<b class="gl-now">NOW</b>' : `<small>${x.in} MD</small>`;
   return `<button class="fv-row gl-soon ${x.in === 0 ? 'now' : ''}" data-a="soon" data-v="${x.go}">${pixelIcon(x.icon, '#26262e', 1.6)}<span class="gl-tltext">${story(x.text)}</span>${when}</button>`;
 }
 
-/** COMING UP: what is in progress at the club, the nearest first (a tap goes there). */
-export function soonHtml(st: CareerState, max = 4): string {
-  const list = comingUp(st).filter((x) => x.kind !== 'intake' && x.kind !== 'chart').slice(0, max);
-  if (!list.length) return '';
-  return `<section class="fv-sec gl-soons"><h3 class="fv-h"><span>COMING UP</span></h3>${list.map(soonRow).join('')}</section>`;
+/** COMING UP: what is in progress at the club, the nearest first (a tap goes there); `now`: how many wait for you. */
+export function soonRows(st: CareerState): { rows: string[]; first: string; now: number } {
+  const list = comingUp(st).filter((x) => x.kind !== 'intake' && x.kind !== 'chart');
+  return { rows: list.map(soonRow), first: list[0] ? story(list[0].text) : '', now: list.filter((x) => x.in === 0).length };
 }
 
 // ------------------------------------------------------------------ the GROW card (MY CLUB > TRAIN)
@@ -337,7 +339,7 @@ export function growHtml(st: CareerState, club: ClubState, p: PlayerDef): string
       const vet = mentorsFor(club, p)[0];
       mentor = vet
         ? `<div class="gl-line">${pixelIcon('duo', '#1fb3a6', 1.6)}<span>NO MENTOR YET<small>${esc(lastName(vet.name).toUpperCase())} (${playerAge(vet)}) CAN TEACH HIM</small></span><button class="btn btn-yellow fv-mini" data-a="mentoron">MENTOR</button></div>`
-        : `<div class="gl-line dim">${pixelIcon('duo', '#9a968c', 1.6)}<span>NO VETERAN ${p.role} TO TEACH HIM<small>A MENTOR IS 28 OR OLDER, IN HIS POSITION</small></span></div>`;
+        : `<div class="gl-line dim">${pixelIcon('duo', '#9a968c', 1.6)}<span>NO ${p.role} TO TEACH HIM YET<small>NEEDS ONE AGED 28 OR MORE</small></span></div>`;
     }
   }
   const traits = traitsOf(p)
@@ -456,13 +458,15 @@ export interface StaffUi {
   region: RegionId;
   /** RELEASE asks twice. */
   confirm: boolean;
+  /** A scout's card: the players he found, or his orders (where he looks, what for, his contract). */
+  view: 'finds' | 'orders';
 }
 
 export function defaultStaffUi(st: CareerState): StaffUi {
   // The scout with a report nobody has read starts picked; else the first job with nobody in it.
   const unseen = unseenReports(st)[0]?.slot;
   const empty = STAFF.find((d) => !st.staff.hired[d.role] && !staffNeeds(st, d.role))?.role;
-  return { sel: unseen ?? empty ?? 'assistant', region: 'south', confirm: false };
+  return { sel: unseen ?? empty ?? 'assistant', region: 'south', confirm: false, view: 'finds' };
 }
 
 /** The report of the scout picked is on screen: mark it read. True when that changed anything (save it). */
@@ -522,7 +526,7 @@ function reportHtml(st: CareerState, coins: number, slot: ScoutSlot): string {
         </div>`;
     })
     .join('');
-  return `<div class="gl-finds"><p class="gl-from">FROM ${REGIONS[report.region].name}${sep()}${wait}</p>${rows}</div>`;
+  return `<p class="gl-from">FROM ${REGIONS[report.region].name}${sep()}${wait}</p><div class="pgr gl-finds" data-key="gl-finds-${slot}">${rows}</div>`;
 }
 
 function staffDetail(app: AppContext, st: CareerState, ui: StaffUi): string {
@@ -561,9 +565,13 @@ function staffDetail(app: AppContext, st: CareerState, ui: StaffUi): string {
     else {
       const task = m.task ?? m.region ?? 'home';
       const brief = m.brief ?? 'youth';
-      body = `${regionChips('task', task, m.region)}
+      const n = reportOf(st, role)?.finds.length ?? 0;
+      const tabs = `<div class="gl-brief"><div class="seg"><button class="${ui.view === 'finds' ? 'on' : ''}" data-a="sfview" data-v="finds" aria-pressed="${ui.view === 'finds'}">HIS FINDS${n ? ` ${n}` : ''}</button><button class="${ui.view === 'orders' ? 'on' : ''}" data-a="sfview" data-v="orders" aria-pressed="${ui.view === 'orders'}">ORDERS</button></div></div>`;
+      // (His finds are what the card is for: the whole of it. Where he looks and his contract are one tap away.)
+      if (ui.view === 'finds') return `${head}${tabs}<div class="gl-report">${reportHtml(st, coins, role)}</div>`;
+      body = `${tabs}${regionChips('task', task, m.region)}
         <div class="gl-brief"><div class="seg"><button class="${brief === 'youth' ? 'on' : ''}" data-a="brief" data-v="youth" aria-pressed="${brief === 'youth'}">YOUNGSTERS</button><button class="${brief === 'ready' ? 'on' : ''}" data-a="brief" data-v="ready" aria-pressed="${brief === 'ready'}">READY NOW</button></div></div>
-        <div class="pane-scroll gl-report" data-scroll-key="gl-report">${reportHtml(st, coins, role)}</div>`;
+        ${facts}`;
     }
   } else if (role === 'academy') {
     // The SCOUTING NETWORK (meta/gems.ts): a stated guarantee on every intake, bought once with gems.
@@ -591,7 +599,7 @@ export function staffTab(app: AppContext, st: CareerState, ui: StaffUi): string 
   return `<div class="mc-body split-l sd-body sd-parts gl-staff">
       <div class="pane">
         <div class="pane-h"><span class="sq-ph">STAFF</span><span class="grow"></span>${bill}</div>
-        <div class="pane-scroll sd-list" data-scroll-key="gl-staff">${rows}</div>
+        <div class="sd-list">${rows}</div>
       </div>
       <div class="pane gl-info">${staffDetail(app, st, ui)}</div>
     </div>`;
@@ -608,6 +616,12 @@ export function staffHandlers(
   return {
     staffpick: (el) => {
       ui.sel = el.dataset.v as StaffRole;
+      ui.confirm = false;
+      ui.view = 'finds';
+      redraw();
+    },
+    sfview: (el) => {
+      ui.view = el.dataset.v === 'orders' ? 'orders' : 'finds';
       ui.confirm = false;
       redraw();
     },

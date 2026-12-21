@@ -29,8 +29,9 @@ import {
 import { randomClubSeed } from './data';
 import { addTrait, autoMentors, canMentor, gainXp, hasTrait, mentorOf, pupilOf, setMentor, type GrowPlayer, type TraitId, TRAITS } from './growth';
 import { captainOf, type LifePlayer } from './life';
-import { baseValue, contractOf, listPlayer, playerAge, playerValue, pushNews, resaleCap, saleFor, townOf, wageOf, windowOpen } from './market';
+import { baseValue, contractOf, listPlayer, playerAge, playerValue, pushNews, resaleCap, saleFor, wageOf, windowOpen } from './market';
 import { addMorale, expectsToPlay, isInjured, moraleOf } from './morale';
+import { readPress, settlePress, type PressState } from './press';
 import { sponsorMult } from './staff';
 import { addMoment, isDerby, storyTag } from './story';
 
@@ -154,6 +155,8 @@ export interface EventsState {
   /** A club that said it would come back with more for a player. */
   rebid: { who: string; coins: number; to: string } | null;
   nextId: number;
+  /** THE PRESS CONFERENCE (meta/press.ts): what was asked, your MANAGER STYLE, what it left running. Missing before the first. */
+  press?: PressState;
 }
 
 export const QUEUE_MAX = 3;
@@ -425,41 +428,13 @@ function leaderOf(squad: Squad): PlayerDef | undefined {
   return squad.filter((p) => hasTrait(p, 'leader')).sort((a, b) => overall(b) - overall(a))[0];
 }
 
-/** The press before a derby: the rival coach has been talking, and what you say shows up on derby day. */
-function derbyPress(state: CareerState, nm: NextMatch): EventCard | null {
-  const club = state.club!;
-  const r = state.story.rival;
-  const town = townOf(nm.rival.name);
-  const ahead = !!r && r.won > r.lost;
-  const text = ahead
-    ? `The ${town} boss says this derby will be different. The reporters turn to you.`
-    : `The ${town} boss says your lot will not get a kick on derby day. The reporters turn to you.`;
-  const leader = leaderOf(club.squad);
-  const third: EventChoice = leader
-    ? { label: `LET ${named(leader)} TALK`, hint: 'YOUR LEADER LIFTS THE SQUAD', say: `${leader.name} did the talking before the derby`, tone: 'good', fx: [{ t: 'morale', who: 'all', d: 4 }, { t: 'rival', d: 0 }] }
-    : { label: 'BACK YOUR KIDS', hint: 'THE YOUNG PLAYERS GROW A FOOT', say: 'You backed your young players before the derby', tone: 'good', fx: [{ t: 'morale', who: 'young', d: 8 }, { t: 'rival', d: 0 }] };
-  return card(state, 'press', 'PRESS CONFERENCE', text, [], [
-    { label: 'FIRE BACK', hint: 'SQUAD FIRED UP. SO ARE THEY: +1', say: `You fired back at the ${town} boss. Derby day will be lively`, tone: 'info', fx: [{ t: 'morale', who: 'all', d: 6 }, { t: 'rival', d: 1 }] },
-    { label: 'STAY HUMBLE', hint: 'CALM HEADS. THEY RELAX: 1 DOWN', say: `You praised ${town} before the derby. They relaxed`, tone: 'info', fx: [{ t: 'morale', who: 'xi', d: 2 }, { t: 'rival', d: -1 }] },
-    third,
-  ]);
-}
-
-/** The press before a final, a semi final or a decider. */
-function bigPress(state: CareerState, nm: NextMatch): EventCard | null {
-  const what = nm.competition === 'league' ? storyTag(state, nm)?.tag ?? 'BIG MATCH' : nm.label;
-  return card(state, 'press', 'PRESS CONFERENCE', `The ${what.toLowerCase()} is next. What do you tell the reporters?`, [], [
-    { label: 'WE WILL WIN IT', hint: 'MORALE UP. THE BOARD HOLDS YOU TO IT', say: `You promised to win the ${what.toLowerCase()}`, tone: 'info', fx: [{ t: 'morale', who: 'all', d: 6 }, { t: 'vow', win: 6, lose: 4 }] },
-    { label: 'ONE GAME AT A TIME', hint: 'STEADY HEADS', say: `You kept calm before the ${what.toLowerCase()}`, tone: 'info', fx: [{ t: 'morale', who: 'xi', d: 3 }] },
-    { label: 'THIS IS FOR THE FANS', hint: 'FULLER STANDS AT HOME', say: `You dedicated the ${what.toLowerCase()} to the fans`, tone: 'good', fx: [{ t: 'morale', who: 'all', d: 2 }, { t: 'fans', d: 1, left: 2 }] },
-  ]);
-}
-
 /**
- * The press conference before the next match, when it is a big one (once per match). Called after a league matchday
- * and after a cup tie, so a final always gets its build up.
+ * The days before a big match belong to the reporters (once per match): they have a scene of their own when you tap PLAY
+ * (meta/press.ts), so no card comes that week. (It was a PRESS CONFERENCE card until December 2026; one still waiting in
+ * an older save is answered as it always was.) Called after a league matchday and after a cup tie, as the card was, so
+ * the calendar of every other card, and the economy that goes with it, is to the day what it has been.
  */
-export function rollPress(state: CareerState, next?: NextMatch | null): boolean {
+export function pressWeekOff(state: CareerState, next?: NextMatch | null): boolean {
   const season = state.season;
   if (!season || !state.club || state.summary || state.events.queue.length >= QUEUE_MAX) return false;
   let nm: NextMatch | null = next ?? null;
@@ -473,8 +448,7 @@ export function rollPress(state: CareerState, next?: NextMatch | null): boolean 
   if (!nm || !isBigMatch(state, nm)) return false;
   const key = `press:${season.number}:${nm.competition}:${nm.md}:${nm.cupRound}`;
   if (state.events.last[key] !== undefined) return false;
-  const c = nm.competition === 'league' && isDerby(state, nm.rival.id) ? derbyPress(state, nm) : bigPress(state, nm);
-  if (!push(state, c)) return false;
+  mark(state, 'any');
   mark(state, key);
   return true;
 }
@@ -707,17 +681,18 @@ export function youthCard(state: CareerState, scorerIds: readonly string[], my: 
 }
 
 /**
- * After a league matchday: at most one new card, the first that the club's real state calls for (the press before a
- * big match, the board, a club coming back with more, a contract, a bid, an unhappy player, a row, the fans, a
- * sponsor, a mentor), else a small one when it has been quiet for QUIET_MAX matchdays. Seeded by the matchday.
+ * After a league matchday: at most one new card, the first that the club's real state calls for (the board, a club
+ * coming back with more, a contract, a bid, an unhappy player, a row, the fans, a sponsor, a mentor), else a small one
+ * when it has been quiet for QUIET_MAX matchdays; none in the week before a big match (pressWeekOff). Seeded by the
+ * matchday.
  */
 export function rollEvents(state: CareerState, res: { my: number; their: number }, next?: NextMatch | null): EventCard | null {
   const season = state.season;
   const club = state.club;
   const ev = state.events;
   if (!season || !club || state.summary || ev.queue.length >= QUEUE_MAX) return null;
+  if (pressWeekOff(state, next)) return null;
   const before = ev.queue.length;
-  if (rollPress(state, next)) return ev.queue[ev.queue.length - 1];
   const rng = new Rng(hashString(`${state.seed}|ev|${season.number}|${season.matchday}`));
   const again = ev.rebid;
   ev.rebid = null;
@@ -821,6 +796,7 @@ export function afterAnyMatch(state: CareerState, won: boolean, forfeit = false)
   won = !forfeit && won;
   if (!forfeit) ev.played = Math.min(1e6, ev.played + 1);
   ev.talk = false;
+  settlePress(state, won);
   if (ev.vow) {
     state.board.confidence = clamp(state.board.confidence + (won ? ev.vow.win : -ev.vow.lose), 0, 100);
     addTimeline(state, won ? 'You said you would win it, and you did' : 'You said you would win it. The board noticed', 'chat', won ? 'good' : 'bad', true);
@@ -951,5 +927,6 @@ export function readEvents(v: unknown): EventsState {
   if (isObj(v.vow)) e.vow = { win: int(v.vow.win, 0, 100, 0), lose: int(v.vow.lose, 0, 100, 0) };
   if (isObj(v.rebid) && isStr(v.rebid.who)) e.rebid = { who: v.rebid.who.slice(0, 16), coins: int(v.rebid.coins, 0, 1e9, 0), to: isStr(v.rebid.to) ? v.rebid.to.slice(0, 40) : '' };
   e.nextId = int(v.nextId, 1, 1e9, 1);
+  if (isObj(v.press)) e.press = readPress(v.press);
   return e;
 }

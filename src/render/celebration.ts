@@ -1,10 +1,11 @@
-import type { CelebrationId, CelebrationLookId, ShopCelebrationId } from '../core/save';
+import { SHOP_CELEBRATION_IDS, type CelebrationId, type CelebrationLookId, type ShopCelebrationId } from '../core/save';
 import { clamp, smoothstep, wrapAngle } from '../core/math';
 import { PF, SENT_OFF_CODE } from '../game/replay';
 import { HALF_L, HALF_W, STRIDE } from '../sim/constants';
 import {
   ACT, CelebProps, DJ, JOINT_N, LITTER, PARTY, REX, actPose, flipJoints, mixJoints, readJoints, writeJoints, type Act,
 } from './celebProps';
+import { cannon, racecar, rockstar, surfwave, ufolift } from './celebShows';
 import { CELEB, CHAR_SCALE, PSTATE, VU, type Footballer, type FootballerRig, type PoseInput } from './characters';
 
 /**
@@ -20,7 +21,7 @@ import { CELEB, CHAR_SCALE, PSTATE, VU, type Footballer, type FootballerRig, typ
  */
 
 /** Who the rig moves: the scorer (role 0), the mob that joins in (1..4, by distance) and the rest (-1). */
-interface Dancer {
+export interface Dancer {
   idx: number;
   role: number;
   x: number;
@@ -41,6 +42,10 @@ interface Dancer {
   slot: number;
   /** A pin or frog done with its part, now mobbing the scorer. */
   free: boolean;
+  /** A mate who wears something of the showpiece's (1: the flag, the shark's hat; CelebProps.mount), or 0. */
+  part: number;
+  /** Round and round (rad): a rubber ring. */
+  spin: number;
   /** A showpiece's pose over the ordinary one (celebProps.ts ACT), its two numbers, and how quickly it is taken up (s). */
   act: Act;
   u: number;
@@ -58,9 +63,12 @@ interface Dancer {
   joints: FootballerRig | null;
 }
 
+/** The showpieces' own noises (audio/sfx.ts show): a beam, a cork, a cannon, an engine, a guitar, a wave breaking. */
+export type ShowSound = 'zap' | 'pop' | 'boom' | 'engine' | 'chord' | 'splash';
+
 export interface CelebCue {
   /** ...`apex`: the top of the backflip (the session hit-stops a couple of frames on it). */
-  kind: 'spray' | 'whoosh' | 'land' | 'thud' | 'roar' | 'apex';
+  kind: 'spray' | 'whoosh' | 'land' | 'thud' | 'roar' | 'apex' | ShowSound;
   x: number;
   z: number;
   /** Heading unit vector (a spray trails behind it). */
@@ -77,11 +85,11 @@ const HOLD_S: Record<CelebrationLookId, number> = {
   // Club Pass awards (meta/passAwards.ts).
   bowling: 4, leapfrog: 3.9, shoulders: 3.5,
   // The showpieces (the SHOP's: core/save.ts SHOP_CELEBRATION_IDS): each peaks by 4 s and holds its last picture.
-  jetpack: 4.5, djdrop: 4.6, throne: 4.6, trexride: 4.6,
+  jetpack: 4.5, djdrop: 4.6, throne: 4.6, trexride: 4.6, ufolift: 4.6, racecar: 4.6, cannon: 4.6, rockstar: 4.6, surfwave: 4.6,
 };
 
 const SPRINT = 8.6;
-const JOG = 5.2;
+export const JOG = 5.2;
 const TO_CAMERA = Math.PI / 2;
 /**
  * Backflip: two steps, a stop square to the lens (the cut to him at 0.7 s lands on a man settling, not one
@@ -152,7 +160,7 @@ const CAM_LEAD_S = 0.35;
  * the cut to the scorer comes at about 0.7, and until then he runs to his mark (DASH m/s at most).
  */
 const SHOW_SIZE = 1.3;
-const DASH = 10.4;
+export const DASH = 10.4;
 /** The lens is his from this moment (just before the cut to him). */
 const SHOW_LENS_AT = 0.5;
 /**
@@ -175,14 +183,14 @@ const REX_V = 9.6;
 const REX_RUN = 8.6;
 const REX_OFF = 1.55;
 /** Grass, earth and dust thrown up by the props. */
-const TURF = [0x6f9e3a, 0x8cc24a, 0x7a5232, 0x5a3c24] as const;
-const DUST = [0xe9dcc0, 0xd8c7a4, 0xf4ecd8] as const;
-const SMOKE = [0xfbfbf4, 0xe8eaf0, 0xd6dae4] as const;
+export const TURF = [0x6f9e3a, 0x8cc24a, 0x7a5232, 0x5a3c24] as const;
+export const DUST = [0xe9dcc0, 0xd8c7a4, 0xf4ecd8] as const;
+export const SMOKE = [0xfbfbf4, 0xe8eaf0, 0xd6dae4] as const;
 const COINS = [0xffd23a, 0xffe07a, 0xffbe22, 0xfff6d0] as const;
 /** (Its first five are filled with the club's own two: paper().) */
 const PAPER: number[] = [0, 0, PARTY[0], 0, 0, PARTY[1], PARTY[2], PARTY[3]];
 /** His hips above his boots (model m: characters.ts stands him on legs five voxels long). */
-const HIP = 5 * VU;
+export const HIP = 5 * VU;
 /**
  * Where the others go, nearest first, in pairs: along his heading, and away from the lens. Round him at the end of it;
  * watching the jetpack; either side of the speakers and behind the desk; in the T Rex's road; and after it.
@@ -195,13 +203,20 @@ const REX_AFTER = [-1, 2.7, -4.7, 0.9, 1.8, 3, -3.4, 2.4, 3.7, 2.7, -5.7, 2.2, 0
 /** Nobody in the way: how fast anyone else on the pitch gets out of a showpiece's space (m/s). */
 const SHOVE_V = 12;
 
-const isShow = (id: CelebrationLookId): id is ShopCelebrationId => id === 'jetpack' || id === 'djdrop' || id === 'throne' || id === 'trexride';
+const isShow = (id: CelebrationLookId): id is ShopCelebrationId => (SHOP_CELEBRATION_IDS as readonly string[]).includes(id);
+/** The lens goes along with these: a throne, a T Rex, a wave. */
+const isRide = (id: CelebrationLookId): boolean => id === 'throne' || id === 'trexride' || id === 'surfwave';
+/** How much of the pitch each wants behind him (towards the goal he scored in) and between him and a touchline (m, for a man of SHOW_SIZE). */
+const SHOW_ROOM: Record<ShopCelebrationId, readonly [behind: number, aside: number]> = {
+  jetpack: [4.8, 1.8], djdrop: [3.6, 3.6], throne: [9.4, 4.4], trexride: [10.8, 4],
+  ufolift: [4.8, 3], racecar: [7.4, 5.4], cannon: [5.2, 3.4], rockstar: [4.6, 4.6], surfwave: [8.4, 4.4],
+};
 /** 0 to 1 past its end and back: something popping up. */
-const pop = (u: number): number => {
+export const pop = (u: number): number => {
   const k = clamp(u, 0, 1) - 1;
   return 1 + 2.7 * k * k * k + 1.7 * k * k;
 };
-const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
+export const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 
 export class CelebrationRig {
   id: CelebrationLookId = 'classic';
@@ -225,7 +240,7 @@ export class CelebrationRig {
    */
   camLock: number | undefined = undefined;
   camClose = false;
-  private dancers: Dancer[] = [];
+  dancers: Dancer[] = [];
   private readonly castIdx: number[] = [];
 
   /** Who is in it, the scorer first (frame slots). One array, refilled each time it is asked for. */
@@ -235,19 +250,21 @@ export class CelebrationRig {
     return this.castIdx;
   }
 
+  // (No `private` on what the second five showpieces use of it: celebShows.ts.)
+
   /** The backflip's lens side (perpendicular to the flip, on the pitch side of him), and its apex cue. */
-  private side = 0;
+  side = 0;
   private apexed = false;
-  private t = 0;
+  t = 0;
   /** The scorer's opening heading (towards the pitch from the goal he scored at) and its unit vector. */
-  private dir = 0;
-  private ux = 1;
-  private uz = 0;
+  dir = 0;
+  ux = 1;
+  uz = 0;
   /** Where he started, and the walk's end for the shush / the stack's centre for the pile. */
-  private sx = 0;
-  private sz = 0;
-  private tx = 0;
-  private tz = 0;
+  sx = 0;
+  sz = 0;
+  tx = 0;
+  tz = 0;
   private slideAt = -1;
   private landed = 0;
   private camX = 0;
@@ -259,17 +276,17 @@ export class CelebrationRig {
   private cue: CelebCue = { kind: 'spray', x: 0, z: 0, ux: 1, uz: 0 };
   /** The award moves: the pins' / frogs' spots (x, z pairs) and how many mates fill them (carriers: 2 or none). */
   private spots = new Float32Array(12);
-  private pins = 0;
+  pins = 0;
   /** Bowling: the wind-up's start; shoulders: the lift's (-1 until then). Cues sent (bits: release, strike). */
   private windAt = -1;
-  private cued = 0;
+  cued = 0;
   /** Leapfrog: the vault under way (-1 before the first) and its start, and the final landing (-1 until then). */
   private vaultK = -1;
   private vaultAt = 0;
   private landAt = -1;
   /** Where a locked lens aims instead of at the scorer (NaN: at him): the lane's middle, the frogs ahead of him. */
-  private aimX = NaN;
-  private aimZ = NaN;
+  aimX = NaN;
+  aimZ = NaN;
   /** Which side of the move's line the lens films from (+1 its left), and a landscape screen (the lane fits). */
   private lensSign = 1;
   private wide = true;
@@ -279,28 +296,30 @@ export class CelebrationRig {
   readonly props = new CelebProps();
   /** His model metres to the match's (CHAR_SCALE times the screen's own factor): the props are drawn to the same size. */
   size: number = CHAR_SCALE;
+  /** On a small stage (the SHOP's), not a pitch: a long show is drawn closer together. */
+  snug = false;
   /** The show's scale, which way the lens is from him (a unit vector), and how far his mark is. */
-  private k = 1;
-  private lx = 0;
-  private lz = 1;
+  k = 1;
+  lx = 0;
+  lz = 1;
   /** The litter or the T Rex: where it is, its heading, its speed, how far it has come. */
-  private px = 0;
-  private pz = 0;
-  private yaw = 0;
-  private pv = 0;
-  private gone = 0;
-  private from0 = 0;
+  px = 0;
+  pz = 0;
+  yaw = 0;
+  pv = 0;
+  gone = 0;
+  from0 = 0;
   /** Its stride, and the last beat or footfall that was marked. */
-  private stride = 0;
-  private beatN = -1;
+  stride = 0;
+  beatN = -1;
   /** Smoke owed (a rate's fractions). */
-  private owed = 0;
+  owed = 0;
   /** A spot worked out by at() (scratch), and the space nobody else may stand in (x, z, radius: up to three). */
-  private ax = 0;
-  private az = 0;
+  ax = 0;
+  az = 0;
   /** The cut to him has come, and this is the frame after it (whoever it left out of place is put in place now). */
   private cutTo = false;
-  private cutNow = false;
+  cutNow = false;
   private zones = new Float32Array(9);
   private zoneN = 0;
   /** How far everyone who is not in the show has been moved out of its way (x, z), and how far his legs have run. */
@@ -387,7 +406,7 @@ export class CelebrationRig {
     const byDist = [...cast].filter((c) => c.idx !== hero).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z));
     const mk = (c: typeof h, role: number): Dancer => ({
       idx: c.idx, role, x: c.x, z: c.z, y: 0, vx: c.vx, vz: c.vz, facing: c.facing, runPhase: c.runPhase,
-      speed: Math.hypot(c.vx, c.vz), style: CELEB.armsUp, t: 0, prog: 0, arrived: false, jumpT: -1, slot: -1, free: false,
+      speed: Math.hypot(c.vx, c.vz), style: CELEB.armsUp, t: 0, prog: 0, arrived: false, jumpT: -1, slot: -1, free: false, part: 0, spin: 0,
       act: ACT.none, u: 0, v: 0, flip: false, fadeS: 0.12, was: ACT.none, shown: null, from: null, fade: 1, man: null, joints: null,
     });
     this.dancers = [mk(h, 0), ...byDist.map((c, i) => mk(c, i < 4 ? i + 1 : -1))];
@@ -456,6 +475,11 @@ export class CelebrationRig {
         case 'djdrop': this.djdrop(dt); break;
         case 'throne': this.throne(dt); break;
         case 'trexride': this.trexride(dt); break;
+        case 'ufolift': ufolift(this, dt); break;
+        case 'racecar': racecar(this, dt); break;
+        case 'cannon': cannon(this, dt); break;
+        case 'rockstar': rockstar(this, dt); break;
+        case 'surfwave': surfwave(this, dt); break;
         default: break;
       }
       this.separate();
@@ -1158,11 +1182,11 @@ export class CelebrationRig {
     this.props.prepare(id);
     this.props.hide();
     const k = (this.k = this.size / SHOW_SIZE);
-    const rides = id === 'throne' || id === 'trexride';
+    const rides = isRide(id);
     const stand = h.z > HALF_W - 12 ? 1 : -1;
-    // How much each wants behind him (towards the goal he scored in) and between him and the touchline.
-    const behind = (id === 'jetpack' ? 4.8 : id === 'djdrop' ? 3.6 : id === 'throne' ? 9.4 : 10.8) * k;
-    const aside = (id === 'jetpack' ? 1.8 : id === 'djdrop' ? 3.6 : id === 'throne' ? 4.4 : 4) * k;
+    const behind = SHOW_ROOM[id][0] * k;
+    const aside = SHOW_ROOM[id][1] * k;
+    this.snug = lens !== undefined;
     let run = 1.1 * k;
     if (lens === undefined) {
       const lean = rides ? clamp((HALF_W - aside - 0.8 - h.z * stand) / (15 * k), -0.08, 0.3) : 0;
@@ -1181,7 +1205,7 @@ export class CelebrationRig {
     this.tx = h.x + this.ux * run;
     this.tz = clamp(h.z + this.uz * run, -HALF_W + aside, HALF_W - aside);
     this.yaw = this.dir;
-    this.pv = this.gone = this.stride = this.owed = 0;
+    this.pv = this.gone = this.from0 = this.stride = this.owed = 0;
     this.beatN = -1;
     this.zoneN = 0;
     this.cutTo = false;
@@ -1189,7 +1213,10 @@ export class CelebrationRig {
     this.offRun.fill(0);
     this.inCast.fill(0);
     for (const d of this.dancers) this.inCast[d.idx] = 1;
-    if (rides) {
+    // (Who has a costume: the flag's man, the shark.)
+    const dressed = id === 'racecar' ? this.dancers[2] : id === 'surfwave' ? this.dancers[3] : undefined;
+    if (dressed) dressed.part = 1;
+    if (id === 'throne' || id === 'trexride') {
       // Its line runs past him on the far side from the lens; it starts as far back along it as there is grass.
       const o = (id === 'throne' ? TH_OFF : REX_OFF) * k;
       const tail = (id === 'throne' ? 1.9 : 3.1) * k;
@@ -1212,13 +1239,13 @@ export class CelebrationRig {
   }
 
   /** The spot `along` his heading and `far` away from the lens from (x, z), inside the lines: into ax, az. */
-  private at(x: number, z: number, along: number, far: number): void {
+  at(x: number, z: number, along: number, far: number): void {
     this.ax = clamp(x + this.ux * along - this.lx * far, -HALF_L + 0.9, HALF_L - 0.9);
     this.az = clamp(z + this.uz * along - this.lz * far, -HALF_W + 0.9, HALF_W - 0.9);
   }
 
   /** Time `at` has come, and this is the first frame it has (`bit`: which of the show's moments). */
-  private once(bit: number, at: number): boolean {
+  once(bit: number, at: number): boolean {
     if (this.t < at || this.cued & (1 << bit)) return false;
     this.cued |= 1 << bit;
     return true;
@@ -1234,7 +1261,7 @@ export class CelebrationRig {
    * A mate still a long way off when the lens cuts to the scorer runs in from just by his place, not from the other end of
    * the pitch (the cut hides the jump, and he comes from the far side of it, never across the lens).
    */
-  private comeIn(d: Dancer, tx: number, tz: number): void {
+  comeIn(d: Dancer, tx: number, tz: number): void {
     if (!this.cutNow) return;
     const dx = d.x - tx;
     const dz = d.z - tz;
@@ -1248,7 +1275,7 @@ export class CelebrationRig {
   }
 
   /** The ordinary pose under an act (his legs run; the arms are the act's), with the act on top. */
-  private act(d: Dancer, a: Act, u = 0, v = 0, fade = 0.12): void {
+  act(d: Dancer, a: Act, u = 0, v = 0, fade = 0.12): void {
     d.style = a === ACT.none ? CELEB.armsUp : CELEB.clap;
     d.t = this.t;
     d.prog = 0;
@@ -1258,7 +1285,7 @@ export class CelebrationRig {
     d.fadeS = fade;
   }
 
-  private zone(x: number, z: number, r: number): void {
+  zone(x: number, z: number, r: number): void {
     if (this.zoneN > 2) return;
     const o = this.zoneN * 3;
     this.zones[o] = x;
@@ -1268,7 +1295,7 @@ export class CelebrationRig {
   }
 
   /** A burst of `n` lumps out of (x, y, z): out at `v`, up at `up`, `size` m, `life` s. `kind`: clods, dust, smoke or paper. */
-  private burst(n: number, x: number, y: number, z: number, v: number, up: number, size: number, life: number, pal: readonly number[], kind: 'clod' | 'puff' | 'paper'): void {
+  burst(n: number, x: number, y: number, z: number, v: number, up: number, size: number, life: number, pal: readonly number[], kind: 'clod' | 'puff' | 'paper'): void {
     const B = this.props.bits!;
     const k = this.k;
     for (let i = 0; i < n; i++) {
@@ -1286,7 +1313,7 @@ export class CelebrationRig {
   }
 
   /** A ring from (x, y, z), `grow` m/s: flat on the grass, or stood up and flying along `head` (rad) at `v` m/s. */
-  private ring(x: number, y: number, z: number, size: number, grow: number, life: number, color: number, head = NaN, v = 0, rise = 0): void {
+  ring(x: number, y: number, z: number, size: number, grow: number, life: number, color: number, head = NaN, v = 0, rise = 0): void {
     const flat = Number.isNaN(head);
     const R = this.props.rings!;
     const c = flat ? 0 : Math.cos(head) * Math.cos(rise);
@@ -1299,7 +1326,7 @@ export class CelebrationRig {
   }
 
   /** The rest of the team, cheering from behind him (a ring he is in the middle of, none of it in front of the lens). */
-  private gather(dt: number, x: number, z: number, from = 1): void {
+  gather(dt: number, x: number, z: number, from = 1): void {
     for (let j = from; j < this.dancers.length; j++) {
       const d = this.dancers[j];
       const i = j - from;
@@ -1553,7 +1580,7 @@ export class CelebrationRig {
   }
 
   /** The paper that comes down: the club's colours and the lights'. */
-  private paper(): readonly number[] {
+  paper(): readonly number[] {
     PAPER[0] = PAPER[3] = this.props.c1;
     PAPER[1] = PAPER[4] = this.props.c2;
     return PAPER;
@@ -1726,7 +1753,7 @@ export class CelebrationRig {
   }
 
   /** The ride has `m` metres of grass in front of it. */
-  private roomAhead(m: number): boolean {
+  roomAhead(m: number): boolean {
     return Math.abs(this.px + this.ux * m) < HALF_L - 0.6 && Math.abs(this.pz + this.uz * m) < HALF_W - 0.6;
   }
 
@@ -1961,7 +1988,7 @@ export class CelebrationRig {
     }
     if (this.camLock !== undefined && this.close()) {
       const k = this.k;
-      if (this.id === 'throne' || this.id === 'trexride') {
+      if (isRide(this.id)) {
         // The lens goes along with a ride: the whole strip it looks across, start to finish, is cleared at once. Over to
         // the far side of the ride, or in behind the lens if that is nearer (and there is pitch there).
         const al = (qx - this.tx) * this.ux + (qz - this.tz) * this.uz;
@@ -2028,7 +2055,7 @@ export class CelebrationRig {
         readJoints(d.joints, d.shown);
         d.was = ACT.none;
         d.fade = 1;
-        if (d.role === 0) this.props.mount(this.id, d.joints);
+        if (d.role === 0 || d.part) this.props.mount(this.id, d.joints, d.part);
       }
       const j = d.joints!;
       const shown = d.shown!;
@@ -2152,7 +2179,7 @@ export class CelebrationRig {
    * Run towards (tx, tz) at up to `vmax`, braking into it; face the way he runs (or `face` once there).
    * Returns true within `stopR`.
    */
-  private run(d: Dancer, tx: number, tz: number, vmax: number, dt: number, stopR = 0.4, face: number | null = null): boolean {
+  run(d: Dancer, tx: number, tz: number, vmax: number, dt: number, stopR = 0.4, face: number | null = null): boolean {
     const dx = tx - d.x;
     const dz = tz - d.z;
     const dist = Math.hypot(dx, dz);
@@ -2247,7 +2274,7 @@ export class CelebrationRig {
     return d.y > 0.05 || d.style === CELEB.flat || (d.jumpT >= 0 && d.role !== 0);
   }
 
-  private emit(kind: CelebCue['kind'], x: number, z: number): void {
+  emit(kind: CelebCue['kind'], x: number, z: number): void {
     if (!this.onCue) return;
     const c = this.cue;
     c.kind = kind;
@@ -2262,7 +2289,9 @@ export class CelebrationRig {
 /** One loop of a showpiece on a stage: the show, then a breath on its last picture (s). */
 const STAGE_REST_S = 0.7;
 /** How big each is played there (1: life size), and how far from the middle a mate may stand (m: the stage is 4.8 m square). */
-const STAGE_SIZE: Record<ShopCelebrationId, number> = { jetpack: 0.82, djdrop: 0.74, throne: 0.74, trexride: 0.62 };
+const STAGE_SIZE: Record<ShopCelebrationId, number> = {
+  jetpack: 0.82, djdrop: 0.74, throne: 0.74, trexride: 0.62, ufolift: 0.58, racecar: 0.72, cannon: 0.68, rockstar: 0.7, surfwave: 0.7,
+};
 const STAGE_HALF = 2.15;
 
 /**

@@ -94,7 +94,6 @@ const HELPERS: [file: string, def: RegExp][] = [
   ['src/ui/shop.ts', /function lastName\(/],
   ['src/ui/glory.ts', /const lastName = /],
   ['src/ui/glory.ts', /const story = /],
-  ['src/ui/squadStats.ts', /const lastName = /],
   ['src/ui/forever.ts', /const last = /],
   ['src/ui/commentary.ts', /export function surname\(/],
   ['src/ui/commentary.ts', /private sn\(/],

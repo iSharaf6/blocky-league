@@ -12,8 +12,8 @@
  * - The page is remembered by `data-key` while the game is open. A key seen for the first time opens on `.sel` or
  *   `[data-pg-here]`, wherever that is.
  * - Found by itself: put the markup in #ui and it is a pager before the next frame. No call needed, on any re-render.
- * - Swipe or drag (mouse too), the wheel, the arrows, a tap on a dot, a controller on the arrows, or focus moving to a
- *   tile on another page. The bar takes a strip under the tiles only when there is more than one page.
+ * - Swipe or drag (mouse too), the wheel, the arrows, a tap on a dot, an arrow key or a D-pad off the edge of a page
+ *   (stepInPages), a controller's shoulders, or focus moving to a tile on another page. The bar takes a strip under the tiles only when there is more than one page.
  */
 import { sfx } from '../audio/sfx';
 import { layoutScale } from './fitBox';
@@ -190,7 +190,10 @@ function drawBar(p: Pager): void {
 
 const pagerOf = (el: Element | null | undefined): Pager | undefined => {
   const box = el?.closest<HTMLElement>('.pgr');
-  return box ? live.get(box) : undefined;
+  if (!box) return undefined;
+  // (A list drawn this very moment, before the observer has seen it: a screen that redraws and then shows its pick.)
+  if (!live.has(box) && box.isConnected && !box.querySelector(':scope > .pgr-track')) mount(box);
+  return live.get(box);
 };
 
 /** Turn to the page `el` is on. False when it isn't in a pager. */
@@ -222,10 +225,55 @@ export function flipPage(dir: 1 | -1, el?: Element | null): boolean {
   return true;
 }
 
+type Way = 'left' | 'right' | 'up' | 'down';
+const PRESS = 'button:not([disabled]), [role="button"], a[href]';
+/** What can be pressed on the page in sight. */
+const onPage = (p: Pager): HTMLElement[] =>
+  p.items.filter((x) => Number(x.dataset.pgAt) === p.page).flatMap((x) => (x.matches(PRESS) ? [x] : [...x.querySelectorAll<HTMLElement>(PRESS)]));
+
+/**
+ * One step from `el`, a button on a page, the way an arrow key or a D-pad points: the next button on the page, or, off
+ * its left or right edge, the page turns and the nearest one on the new page takes over. null: nothing that way (the
+ * first or last page, the top or bottom row), so the caller goes on to whatever is beside the list.
+ */
+export function stepInPages(el: Element | null | undefined, way: Way): HTMLElement | null {
+  const p = pagerOf(el);
+  if (!p || !el || el.closest('.pgr-bar')) return null;
+  const mid = (x: Element): { x: number; y: number; h: number } => {
+    const r = x.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, h: r.height };
+  };
+  const from = mid(el);
+  const flat = way === 'left' || way === 'right';
+  const sign = way === 'right' || way === 'down' ? 1 : -1;
+  let best: HTMLElement | null = null;
+  let score = Infinity;
+  for (const x of onPage(p)) {
+    if (x === el) continue;
+    const c = mid(x);
+    const along = (flat ? c.x - from.x : c.y - from.y) * sign;
+    const across = Math.abs(flat ? c.y - from.y : c.x - from.x);
+    // (Left and right keep to the row: the end of a row is the page's edge.)
+    if (along <= 2 || (flat && across > (from.h + c.h) / 4)) continue;
+    if (along + across * 2 < score) [best, score] = [x, along + across * 2];
+  }
+  if (best || !flat || p.page + sign < 0 || p.page + sign >= p.pages) return best;
+  go(p, p.page + sign);
+  // (The new page's near edge, on the row he was on. Its places are told apart while it is still gliding in.)
+  for (const x of onPage(p)) {
+    const c = mid(x);
+    const s = Math.abs(c.y - from.y) * 4 + c.x * sign;
+    if (!best || s < score) [best, score] = [x, s];
+  }
+  return best;
+}
+
 let sizes: ResizeObserver | null = null;
 
 /** Once, on #ui: finds every pager as it appears and works it. */
 export function installPagers(ui: HTMLElement): () => void {
+  // (No page to watch: the tests' stand-in for one.)
+  if (typeof MutationObserver === 'undefined') return () => {};
   sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((es) => {
     for (const e of es) {
       const p = live.get(e.target as HTMLElement);
@@ -308,6 +356,28 @@ export function installPagers(ui: HTMLElement): () => void {
     wheelAt = e.timeStamp;
     go(p, p.page + Math.sign(d));
   };
+  // PAGE UP and PAGE DOWN on a keyboard (never while typing; core/input.ts holds every loose key, so held is not taken).
+  const key = (e: KeyboardEvent): void => {
+    if ((e.key !== 'PageDown' && e.key !== 'PageUp') || (e.target as Element).matches?.('input, textarea, select')) return;
+    if (!flipPage(e.key === 'PageDown' ? 1 : -1, document.activeElement)) return;
+    e.preventDefault();
+    sfx.click();
+  };
+  // The arrow keys walk the tiles and turn the page at its edge. From nothing focused, they start at the picked tile.
+  const WAYS: { readonly [k: string]: Way | undefined } = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+  const arrows = (e: KeyboardEvent): void => {
+    const way = WAYS[e.key];
+    if (!way || e.ctrlKey || e.metaKey || e.altKey) return;
+    const loose = e.currentTarget === window;
+    // (Inside #ui a screen with arrows of its own has already said so; loose keys are held by core/input.ts either way.)
+    if (loose ? e.target !== document.body : e.defaultPrevented || (e.target as Element).matches('input, textarea, select')) return;
+    const p = loose ? [...live.values()].filter((x) => x.box.isConnected && x.box.offsetParent).pop() : pagerOf(e.target as Element);
+    if (!p || ui.inert) return;
+    const to = loose ? onPage(p).find((x) => x.matches('.sel, .on')) ?? onPage(p)[0] : stepInPages(e.target as Element, way);
+    if (!to) return;
+    e.preventDefault();
+    to.focus({ preventScroll: true });
+  };
   const focus = (e: FocusEvent): void => {
     if (!(e.target as Element).closest?.('.pgr-bar')) showInPages(e.target as Element);
   };
@@ -317,7 +387,16 @@ export function installPagers(ui: HTMLElement): () => void {
   window.addEventListener('pointercancel', up);
   ui.addEventListener('click', click, true);
   ui.addEventListener('wheel', wheel, { passive: false });
+  // (An engine without `overflow: clip` scrolls the box to a focused tile: its place is the pages', never a scroll.)
+  const still = (e: Event): void => {
+    const box = e.target as HTMLElement;
+    if (live.has(box)) box.scrollLeft = box.scrollTop = 0;
+  };
+  ui.addEventListener('scroll', still, true);
   ui.addEventListener('focusin', focus);
+  window.addEventListener('keydown', key);
+  ui.addEventListener('keydown', arrows);
+  window.addEventListener('keydown', arrows);
   return () => {
     seen.disconnect();
     sizes?.disconnect();
@@ -329,5 +408,9 @@ export function installPagers(ui: HTMLElement): () => void {
     ui.removeEventListener('click', click, true);
     ui.removeEventListener('wheel', wheel);
     ui.removeEventListener('focusin', focus);
+    ui.removeEventListener('scroll', still, true);
+    window.removeEventListener('keydown', key);
+    ui.removeEventListener('keydown', arrows);
+    window.removeEventListener('keydown', arrows);
   };
 }

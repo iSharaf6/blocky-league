@@ -32,6 +32,7 @@ import {
 } from './growth';
 import { fillSquad, type MatchFacts } from './life';
 import { playerAge, pushNews, windowInfo } from './market';
+import { pressWeek } from './press';
 import { isInjured, rotateSuggestion, scorerMorale, talkWait, weekMorale } from './morale';
 import {
   PHYSIO_CUT, PHYSIO_RISK, REGIONS, SCOUT_SLOTS, commercialIncome, payStaff, staffLevel, tickScouts, unseenReports,
@@ -193,6 +194,7 @@ export function weekTick(state: CareerState, wallet: Wallet, res: WeekResult): v
     addTimeline(state, `${m.kid.name} learned from ${m.vet.name}: now a ${what.toLowerCase()}`, 'duo', 'good', true);
   }
   weekMorale(state, res.my, res.their);
+  pressWeek(state, wallet, res);
   for (const r of res.forfeit ? [] : tickScouts(state)) {
     const where = REGIONS[r.region].name;
     pushNews(state, `Scout report: ${plural(r.finds.length, 'player', 'players')} found in ${where.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())}`, 'good', true, true);

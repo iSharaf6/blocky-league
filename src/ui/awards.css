@@ -6,12 +6,7 @@
 
 /* ----- the AWARDS RACE (the hub's TABLE pane, under the table) ----- */
 
-.aw-race { display: grid; gap: 5px; margin-top: 10px; }
-
-/* The table's pinned header would ride over its last rows on the way down to the race: with the race under it, the
-   header scrolls with the table (eight rows: it is never far away). */
-.cr-scroll:has(.aw-race) .mc-table th { position: static; }
-
+.aw-race { display: grid; grid-template-rows: minmax(0, 1fr); flex: 1 1 auto !important; min-height: 0; }
 /* (Raised past the panel's own h3 rule, as forever.css .fv-h is.) */
 .panel.mc .aw-rh,
 .aw-rh {
@@ -33,9 +28,12 @@
   color: var(--ink-2);
 }
 
-.aw-boards { display: grid; gap: 6px; }
+.aw-boards .aw-lr { gap: 4px; font-size: 12px; }
+.aw-boards .aw-rk { min-width: 14px; }
+.aw-boards .aw-n { min-width: 16px; }
+.aw-boards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 6px; min-height: 0; }
 
-.aw-board { display: grid; gap: 2px; min-width: 0; }
+.aw-board { display: grid; align-content: start; grid-template-rows: 22px; grid-auto-rows: minmax(0, 44px); gap: 4px; min-width: 0; min-height: 0; }
 
 .panel.mc .aw-bh,
 .aw-bh {
@@ -55,8 +53,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 26px;
-  padding: 2px 7px 1px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 6px 0 4px;
   border: 2px solid var(--ink);
   background: #fff;
   font: 400 13px/1.1 var(--round);
@@ -64,7 +63,7 @@
 }
 
 .aw-lr.mine { background: var(--yellow); }
-.aw-lr.below { margin-top: 3px; border-style: dashed; }
+.aw-lr.below { border-style: dashed; }
 
 .aw-rk { flex: none; min-width: 18px; font: 700 12px var(--px); text-align: center; }
 
@@ -76,7 +75,7 @@
   white-space: nowrap;
 }
 
-.aw-nm small { margin-left: 6px; font: 400 max(10px, var(--fs-floor, 0px)) var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
+.aw-nm small { display: block; font: 400 max(10px, var(--fs-floor, 0px)) var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
 .aw-lr.mine .aw-nm small { color: var(--ink); }
 .aw-n { flex: none; min-width: 22px; font: 700 13px var(--px); text-align: right; }
 
@@ -206,3 +205,6 @@
 .ss-awh { font: 400 max(10px, var(--fs-floor, 0px))/1.2 var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
 .ss-aw .aw-tag { max-width: 100%; }
 .aw-hon .fv-t { font-size: 13px; }
+
+/* LARGE text: the race's three columns keep their names whole. */
+@container app (min-height: 401px) { :root.ts-large .aw-boards .aw-lr { font-size: 10px; gap: 3px; } }

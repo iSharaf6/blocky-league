@@ -21,6 +21,20 @@ interface Look {
   fillI?: number;
 }
 
+/** A WORLD's sky (render/worlds.ts): World.wearSky. */
+export interface SkyMood {
+  skyTop: number;
+  skyMid: number;
+  skyBottom: number;
+  fog: number;
+  near: number;
+  far: number;
+  /** The light from the sky and off the ground, and the key's colour (left out: the match's own). */
+  hemi?: number;
+  ground?: number;
+  sun?: number;
+}
+
 const LOOKS: Record<TimeOfDay, Look> = {
   day: {
     skyTop: SKY_TOP, skyMid: SKY_BOTTOM, skyBottom: SKY_BOTTOM, hemiSky: 0xd6e8ff, hemiGround: 0x7a9a5c, hemi: 1.3,
@@ -311,14 +325,7 @@ export class World {
     const fog = this.scene.fog as THREE.Fog;
     fog.near = weather === 'clear' || weather === 'overcast' ? 190 : weather === 'blizzard' ? 80 : 110;
     fog.far = weather === 'clear' || weather === 'overcast' ? 520 : weather === 'blizzard' ? 280 : 380;
-    const g = this.skyCanvas.getContext('2d')!;
-    const grad = g.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, cssHex(L.skyTop));
-    grad.addColorStop(0.62, cssHex(L.skyMid));
-    grad.addColorStop(1, cssHex(L.skyBottom));
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 2, 256);
-    this.skyTex.needsUpdate = true;
+    this.paintSky(L);
     this.hemi.color.setHex(L.hemiSky);
     this.hemi.groundColor.setHex(L.hemiGround);
     this.hemi.intensity = L.hemi;
@@ -327,7 +334,33 @@ export class World {
     this.sunOffset.set(...L.offset);
     // Always in the scene (0 by day) so switching time of day never changes the light count / recompiles.
     this.fill.intensity = (L.fillI ?? 0) * (1 - k * 0.5);
-    (this.scene.fog as THREE.Fog).color.setHex(L.fog);
+    fog.color.setHex(L.fog);
+  }
+
+  /**
+   * A WORLD's own sky over this time of day (render/worlds.ts), until the next setTimeOfDay: the sky's three colours,
+   * the haze it all fades into and how far off, and a tint in the light from above. The key light stays the match's.
+   */
+  wearSky(m: SkyMood): void {
+    this.paintSky(m);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.setHex(m.fog);
+    fog.near = m.near;
+    fog.far = m.far;
+    if (m.hemi !== undefined) this.hemi.color.setHex(m.hemi);
+    if (m.ground !== undefined) this.hemi.groundColor.setHex(m.ground);
+    if (m.sun !== undefined) this.sun.color.setHex(m.sun);
+  }
+
+  private paintSky(L: Pick<Look, 'skyTop' | 'skyMid' | 'skyBottom'>): void {
+    const g = this.skyCanvas.getContext('2d')!;
+    const grad = g.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, cssHex(L.skyTop));
+    grad.addColorStop(0.62, cssHex(L.skyMid));
+    grad.addColorStop(1, cssHex(L.skyBottom));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 2, 256);
+    this.skyTex.needsUpdate = true;
   }
 
   setQuality(q: Quality): void {

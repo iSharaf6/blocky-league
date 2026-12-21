@@ -24,11 +24,11 @@ import { crestDesignSvg } from './crest';
 import { STRIPE_NOTE, crestEditorHandlers, crestEditorHtml, crestFollowKit, type CrestEditState } from './crestEditor';
 import { isBannedStripe, stripeSafeCrest, stripeSafeKit } from '../core/noStripeClash';
 import { KIT_COLORS } from '../meta/data';
-import { SHORTLIST_MAX, WAGE_DIP, marketSummary, wageOf } from '../meta/market';
+import { SHORTLIST_MAX, WAGE_DIP, marketSummary } from '../meta/market';
 import { BENCH_SIZE, autoLineupFit, trainBest } from '../meta/squad';
 // The long game (ui/glory.ts draws it): the STAFF tab, the GROW card, morale badges, ROTATE and TEAM TALK.
 import { assignMentors } from '../meta/events';
-import { isInjured, rotate, rotateSuggestion, talkWait, teamTalk } from '../meta/morale';
+import { isInjured, rotate, rotateSuggestion, talkWait } from '../meta/morale';
 import { isOpen } from '../meta/week';
 import { defaultStatsUi, statsHandlers, statsTab } from './squadStats';
 import { defaultStaffUi, growHandlers, growHtml, moodBadge, moodWord, seeReport, staffHandlers, staffTab } from './glory';
@@ -43,6 +43,8 @@ import { iap } from '../platform/iap';
 import { confirmGems, gemPrice, gemsHtml } from './gemUi';
 import { openShop } from './shop';
 import { openMarket } from './market';
+import { playStandOpen, playTalk } from './scenes';
+import { playSnow } from './scenesMore';
 import { sep } from './text';
 import { placeToast } from './fitBox';
 import { cssHex } from '../render/palette';
@@ -50,7 +52,8 @@ import { FORMATIONS, FORMATION_IDS } from '../sim/formations';
 import { overall, type FormationId, type Kit, type KitPattern, type PlayerDef, type PlayerStats } from '../sim/types';
 import { bindDragSwap } from './dragSwap';
 import { pitchLayout, shirtArt } from './menus';
-import { paneScrolls, restorePaneScrolls, revealInPane } from './panes';
+import { paneScrolls, restorePaneScrolls } from './panes';
+import { showInPages } from './pager';
 import { StadiumPreview, faceHtml, hydrateFaces, stadiumIsoSvg } from './preview';
 import { partSpot } from '../render/stadium';
 // The club screens' and the in-match tactics screen's layout (pitch plus bench, master and detail).
@@ -173,11 +176,22 @@ export function mountMeta(app: AppContext, cls: string): MetaScreen {
       const top = panel.scrollTop;
       // Lists inside panes (`.pane-scroll` with a data-scroll-key or data-key) keep their place too (src/ui/panes.ts).
       const lists = paneScrolls(panel);
+      // The button a key or a controller is resting on stays under it: every tap here redraws the screen.
+      const at = document.activeElement as HTMLElement | null;
+      const mark = at?.dataset?.a && panel.contains(at)
+        ? ['a', 'v', 'id', 'i', 'k'].map((k) => (at.dataset[k] === undefined ? '' : `[data-${k}=${JSON.stringify(at.dataset[k])}]`)).join('')
+        : '';
       panel.innerHTML = html;
       clicks = on;
       inputs = inp ?? {};
       panel.scrollTop = top;
       restorePaneScrolls(panel, lists);
+      const back = mark ? panel.querySelector<HTMLElement>(`${mark}:not(:disabled)`) : null;
+      if (back) {
+        // (Into its page first: a list lays itself out in pages by moving its tiles, and a tile moved lets go of the focus.)
+        showInPages(back, false);
+        back.focus({ preventScroll: true });
+      }
     },
     toast(msg, kind = 'info') {
       toastEl.textContent = msg;
@@ -554,11 +568,12 @@ function lastName(name: string): string {
 /**
  * MY CLUB: one screen per tab, no page scroll (docs/UX.md). The club's name and OVR ride in the header; the tabs are
  * a slim row; each tab is a body of two panes:
- * - SQUAD: the formation rail and the pitch on the left, the bench and reserves on the right (the only list that
- *   scrolls). Swap by tap then tap, or drag and drop, with both ends on screen. AUTO PICK in the bench pane's header.
- * - TRAIN: the squad list on the left, the picked player's stats and +2 buttons on the right. TRAIN BEST on the list.
+ * - SQUAD: the formation rail and the pitch on the left, the bench and reserves on the right, every one of them on
+ *   screen. Swap by tap then tap, or drag and drop, with both ends on screen. AUTO PICK in the bench pane's header.
+ * - TRAIN: who to train next at the top left with one button that does it, the squad as tiles in pages under him
+ *   (ui/pager.ts), the picked player's stats and +2 buttons on the right.
  * - KIT: the preview and the name on the left, the colours and patterns on the right.
- * - STADIUM: the ground's parts on the left (stands, lights, the dome, the screen, the megastore, the fan zone, the
+ * - STADIUM: the ground's parts on the left, all of them at once (stands, lights, the dome, the screen, the megastore, the fan zone, the
  *   training ground, the academy), the picked one on the right: the ground with it, its numbers and BUILD.
  */
 function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTab, back: () => void, backLabel: string): void {
@@ -644,7 +659,7 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
         </div>
         <div class="pane sq-benchpane">
           <div class="pane-h"><span class="sq-ph">BENCH</span><span class="grow">${hint}</span>${infoBtn}${rotateBtn}${talkBtn}<button class="btn btn-yellow sq-auto ${issues.length ? 'pulse' : ''}" data-a="autopick">AUTO PICK</button></div>
-          <div class="pane-scroll sq-list" data-scroll-key="sq-bench">
+          <div class="sq-list ${club.squad.length > 19 ? 'full' : ''}">
             <div class="sq-grid">${bench.map((p, j) => chip(p, 11 + j)).join('')}</div>
             ${reserves.length ? `<div class="sq-sub">RESERVES</div><div class="sq-grid">${reserves.map((p, j) => chip(p, 11 + BENCH_SIZE + j)).join('')}</div>` : ''}
           </div>
@@ -673,7 +688,7 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
 
   // ---- TRAIN
 
-  /** Training raises a player's wage (OVR² / 40 a week); over the budget, coins drain after every match. */
+  /** Training raises a player's wage (OVR² / 40 a week); over the budget, coins drain after every match. Nothing to warn of: no line. */
   const wageLine = (p: PlayerDef) => {
     const s = marketSummary(st);
     const over = s.drain > 0;
@@ -682,9 +697,9 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
       // (Economy v8: a session costs more the closer he is to the cap, from TRAIN_KNEE up. Said here, on the one line
       // under the stats, only for a player it applies to: the line never wraps, so the tab keeps its height.)
       : overall(p) > TRAIN_KNEE
-        ? `WAGE ${fmt(wageOf(p))}${sep()}SQUAD ${fmt(s.wages)} OF ${fmt(s.budget)}${sep()}+${TRAIN_STEP} COSTS MORE ABOVE ${TRAIN_KNEE} OVR`
-        : `WAGE ${fmt(wageOf(p))} A WEEK${sep()}SQUAD ${fmt(s.wages)} OF ${fmt(s.budget)}`;
-    return `<p class="tr-wage ${over ? 'warn' : ''}">${text}</p>`;
+        ? `+${TRAIN_STEP} COSTS MORE ABOVE ${TRAIN_KNEE} OVR`
+        : '';
+    return text ? `<p class="tr-wage ${over ? 'warn' : ''}">${text}</p>` : '';
   };
 
   const trainHtml = () => {
@@ -702,8 +717,19 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
     const growing = growOpen && trainMode === 'grow';
     const slots = FORMATIONS[club.formation];
     const where = trainIdx < 11 ? slots[trainIdx]?.label ?? '' : trainIdx < 11 + BENCH_SIZE ? 'BENCH' : 'RESERVE';
-    const row = (q: PlayerDef, i: number) => `<button class="tr-row ${roleCls(q)} ${i === trainIdx ? 'sel' : ''}" data-a="tpick" data-i="${i}" aria-pressed="${i === trainIdx}">
-        <em class="sq-role">${q.role}</em><i class="sq-num">${q.number}</i><span class="sq-nm">${esc(plainName(q.name))}</span>${best?.index === i && !growing ? '<i class="tr-tip">BEST</i>' : ''}${moodBadge(q)}<b class="sq-ovr">${overall(q)}</b></button>`;
+    const row = (q: PlayerDef, i: number) => `<button class="tr-row ${roleCls(q)} ${i === trainIdx ? 'sel' : ''}" data-a="tpick" data-i="${i}" aria-pressed="${i === trainIdx}" aria-label="${esc(q.name)}, ${q.role}, overall ${overall(q)}">
+        <em class="sq-role">${q.role}</em><span class="sq-nm">${esc(lastName(q.name))}</span>${moodBadge(q)}<b class="sq-ovr">${overall(q)}</b></button>`;
+    // Who to train next, and the one tap that does it (meta/squad.ts trainBest: the weakest starter, in the stat his
+    // overall leans on most). Nobody left to train: it says so.
+    const nextUp = (): string => {
+      const q = best ? club.squad[best.index] : undefined;
+      if (!best || !q) return '<div class="tr-next done"><b>EVERYONE IS AT THE TOP</b></div>';
+      const price = trainingCost(q, trainingDiscount(st));
+      return `<div class="tr-next ${roleCls(q)}">${faceHtml(q, club.kit, 'sm')}
+          <span class="tr-nx"><small>TRAIN NEXT</small><b>${esc(lastName(q.name))}</b><em>${STAT_SHORT[best.stat]} ${q.stats[best.stat]}<i>+${TRAIN_STEP}</i></em></span>
+          <button class="btn btn-go tr-best ${app.save.coins < price ? 'poor' : ''}" data-a="trainbest" aria-label="Train ${esc(q.name)}, ${STAT_NAME[best.stat]}, ${fmt(price)} coins">TRAIN<span class="sd-cost"><i></i>${fmt(price)}</span></button>
+        </div>`;
+    };
     const stats = order
       .map((k) => {
         const v = p.stats[k];
@@ -718,12 +744,12 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
       .join('');
     return `<div class="mc-body split-l tr-body">
         <div class="pane">
-          <div class="pane-h"><span class="sq-ph">SQUAD</span><span class="grow"></span>${
-            growing && isOpen(st, 'mentors')
-              ? '<button class="btn btn-yellow tr-best" data-a="mentorall">AUTO MENTOR</button>'
-              : `<button class="btn btn-yellow tr-best" data-a="trainbest" ${best ? '' : 'disabled'}>TRAIN BEST</button>`
-          }</div>
-          <div class="pane-scroll tr-list" data-scroll-key="tr-list">${club.squad.map(row).join('')}</div>
+          ${
+            growing
+              ? `<div class="pane-h"><span class="sq-ph">SQUAD</span><span class="grow"></span>${isOpen(st, 'mentors') ? '<button class="btn btn-yellow tr-mentors" data-a="mentorall">AUTO MENTOR</button>' : ''}</div>`
+              : nextUp()
+          }
+          <div class="pgr tr-list" data-key="tr-list">${club.squad.map(row).join('')}</div>
         </div>
         <div class="pane tr-detail">
           <div class="tr-id">
@@ -861,10 +887,10 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
               ? '<button class="btn btn-go sd-up" disabled>ONE BUILD AT A TIME</button>'
               : `<button class="btn btn-go sd-up ${poor ? 'poor' : ''}" data-a="build">BUILD <span class="sd-cost"><i></i>${fmt(next!.cost)}</span></button>`;
     const fact = (label: string, a: string, b: string) => `<span class="sd-fact"><small>${label}</small><b>${a}${a !== b ? ` <em>→ ${b}</em>` : ''}</b></span>`;
-    return `<div class="mc-body split-l sd-body sd-parts">
+    return `<div class="mc-body split-l sd-body sd-parts sd-tilesbody">
         <div class="pane">
           <div class="pane-h"><span class="sq-ph">THE GROUND</span><span class="grow"></span><span class="sd-seats">${fmt(seats)} SEATS</span></div>
-          <div class="pane-scroll sd-list" data-scroll-key="sd-list">${rows}</div>
+          <div class="pgr sd-tiles" data-key="sd-list">${rows}</div>
         </div>
         <div class="pane sd-info">
           <figure class="mc-stadview solo sd-one">
@@ -923,7 +949,7 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
           lastTab = 'stats';
           sel = -1;
           draw();
-          revealInPane(scr.panel.querySelector('.ss-row.sel'), 'center');
+          showInPages(scr.panel.querySelector('.ss-row.sel'), false);
         },
         tmode: (el) => {
           trainMode = el.dataset.v === 'grow' ? 'grow' : 'stats';
@@ -950,13 +976,15 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
           scr.toast(`${names[0].toUpperCase()} IN FOR ${names[1].toUpperCase()}`, 'good');
         },
         talk: () => {
-          const lift = teamTalk(st);
-          if (!lift) return;
-          app.persist();
-          sfx.coin();
-          buzz('success');
-          draw();
-          scr.toast(`TEAM TALK: MORALE +${lift}, AND +1 IN YOUR NEXT MATCH`, 'good');
+          // (The dressing room, ui/scenes.ts: three ways to say it. With SCENES off it is given as it always was.)
+          playTalk(app.save, st, () => app.persist(), (r) => {
+            if (!r) return;
+            sfx.coin();
+            buzz('success');
+            if (!scr.root.isConnected) return;
+            draw();
+            scr.toast(`TEAM TALK: MORALE +${r.lift + r.extra}, AND +1 IN YOUR NEXT MATCH`, 'good');
+          });
         },
         tab: (el) => {
           const next = el.dataset.v as ClubTab;
@@ -968,7 +996,11 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
           lastTab = next;
           sel = -1;
           draw();
-          if (tab === 'train') revealInPane(scr.panel.querySelector('.tr-row.sel'), 'center');
+          if (tab === 'train') {
+            showInPages(scr.panel.querySelector('.tr-row.sel'), false);
+            // (December and January, once a season: there is a foot of snow on it. ui/scenesMore.ts.)
+            playSnow(app, st);
+          }
         },
         pick: (el) => {
           const i = Number(el.dataset.i);
@@ -1011,7 +1043,7 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
           // Short of coins: the toast says so, and the pick still shows who it would be.
           if (app.save.coins < pick.cost) draw();
           trainStat(pick.stat);
-          revealInPane(scr.panel.querySelector('.tr-row.sel'));
+          showInPages(scr.panel.querySelector('.tr-row.sel'), false);
         },
         ...kitHandlers(club.kit, part, () => {
           setMyCrest(club);
@@ -1067,12 +1099,14 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
               ? () => openShop(app, { tab: 'coins', section: 'gems', backLabel: 'MY CLUB', onBack: () => openClub(app, { tab: 'stadium', onBack: back, backLabel }) })
               : undefined,
             onYes: () => {
+              const part = b.id;
               if (!finishBuildNow(st, app.save)) return;
               app.persist();
               sfx.coin();
               buzz('success');
               draw();
               scr.toast(`THE ${what} IS OPEN`, 'good');
+              playStandOpen(app.save, st, part, () => {}, true);
             },
           });
         },
@@ -1099,6 +1133,7 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
             scr.toast(NO_AD_TEXT, 'info');
             return;
           }
+          const part = st.ground.building.id;
           skipBuildMatchday(st);
           app.persist();
           sfx.coin();
@@ -1106,6 +1141,7 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
           if (scr.root.isConnected) draw();
           const left = st.ground.building?.left ?? 0;
           scr.toast(left > 0 ? `ONE MATCHDAY OFF: ${left} TO GO` : 'IT IS OPEN', 'good');
+          if (!st.ground.building) playStandOpen(app.save, st, part, () => {}, true);
         },
       },
       {
@@ -1148,5 +1184,8 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
     if (tab === 'staff' && seeReport(st, staffUi)) app.persist();
   };
   draw();
-  if (tab === 'train') revealInPane(scr.panel.querySelector('.tr-row.sel'), 'center');
+  if (tab === 'train') {
+    showInPages(scr.panel.querySelector('.tr-row.sel'), false);
+    playSnow(app, st);
+  }
 }

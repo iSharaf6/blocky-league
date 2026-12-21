@@ -837,8 +837,9 @@ describe('action readability: tackles, slides, dives, pace (render / session)', 
     const replayWall = (P.replayLeadS - P.slowFromS) / P.buildRate + (P.slowFromS + P.replayTailS) / P.slowRate;
     expect(replayWall).toBeLessThanOrEqual(6);
     // (2026-10-04: the whistle's broadcast beat, players easing to a stop before the half-time menu fades in; the
-    // owner asked for half time called like a real referee, not a hard cut. Still well under 2 s of dead time.)
-    expect(P.halftimeHoldS).toBeLessThanOrEqual(1.5);
+    // owner asked for half time called like a real referee, not a hard cut.) Since 22 December it is the whole of the
+    // break's one shot, whistle to menu, and a tap goes straight there: 1.4 s and then a 4 s tunnel scene before.
+    expect(P.halftimeHoldS).toBeLessThanOrEqual(3.2);
     expect(P.hitStopTackle).toBe(2);
     expect(P.hitStopGoal).toBe(3);
   });

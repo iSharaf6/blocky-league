@@ -40,6 +40,14 @@ export function mix(a: number, b: number, t: number): number {
   return (r << 16) | (g << 8) | bl;
 }
 
+/** The same hue as bright as it goes: a navy or a black club's fireworks and lights still shine. */
+export function vivid(hex: number): number {
+  const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+  const hi = Math.max(r, g, b);
+  if (hi < 46) return 0xffffff;
+  return mix((Math.round((r * 255) / hi) << 16) | (Math.round((g * 255) / hi) << 8) | Math.round((b * 255) / hi), 0xffffff, 0.14);
+}
+
 export function cssHex(hex: number): string {
   return '#' + hex.toString(16).padStart(6, '0');
 }

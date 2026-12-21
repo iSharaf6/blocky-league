@@ -1,12 +1,13 @@
 /**
- * The SEASON and BADGES screen (the hub's SEASON tile), an app shell screen (docs/UX.md: one screen, only a list
- * scrolls, inside its own pane) with three tabs and CLAIM ALL pinned beside them whenever anything is waiting:
- * - CLUB PASS: the tracks (this 30-day PASS SEASON first, the OLD JOURNEYS behind one tap), one strip with the
- *   selected track, its tier, XP bar, days left and pass state; then the 30-tier track as one sideways list (opened
- *   on the current tier), the FREE row over the PASS row, column by column; and, while this season's pass isn't on,
- *   the CLUB PASS card beside the track: its two PASS AWARDS, big, and both prices. PASS BOOST (a rewarded ad: the
- *   next match's pass XP doubled) sits on the track's header where there are ads.
- * - BADGES: the five mastery tracks (meta/mastery.ts) as cards, the claimable and the nearest to a tier first.
+ * The SEASON and BADGES screen (the hub's SEASON tile), an app shell screen (docs/UX.md: one screen, nothing scrolls,
+ * longer lists come in pages) with three tabs and CLAIM ALL pinned beside them whenever anything is waiting:
+ * - CLUB PASS: one strip with the selected track (this 30-day PASS SEASON; the OLD JOURNEYS are a page of their own
+ *   behind one button), its tier, XP bar, days left and pass state; then the 30 tiers in pages (ui/pager.ts, opened on
+ *   the tier that matters), the FREE row over the PASS row; and, while this season's pass isn't on, the CLUB PASS card
+ *   beside the track: its two PASS AWARDS, big, and both prices. PASS BOOST (a rewarded ad: the next match's pass XP
+ *   doubled) sits on the track's header where there are ads.
+ * - BADGES: the five mastery tracks (meta/mastery.ts) as tiles, the claimable and the nearest to a tier first; the one
+ *   picked with its eight tiers, their prizes and CLAIM beside them.
  * - TITLES: the title worn, then every title earned, then the next ones to earn, nearest first; tap one to wear it.
  * The free track, badges and titles are earned by playing; the pass track needs the Club Pass.
  */
@@ -14,7 +15,7 @@ import type { AppContext } from '../app';
 import { sfx } from '../audio/sfx';
 import { levelOf, levelTitle } from '../core/save';
 import {
-  MASTERY_TIERS, MASTERY_TRACKS, TIER_NAMES, TRACK_INFO, badgePending, claimAll, claimMastery, masteryOf,
+  MASTERY_THRESHOLDS, MASTERY_TIERS, MASTERY_TRACKS, TIER_NAMES, TRACK_INFO, badgePending, claimAll, claimMastery, masteryOf,
   earnedTitles, masteryLook, syncMasteryRewards, wornTitleDetails, tierReward, trackProgress, wearTitle, wornTitle, type MasteryState, type MasteryTrack,
 } from '../meta/mastery';
 import {
@@ -36,6 +37,7 @@ import { buzz } from '../platform/haptics';
 import { PRODUCT_PASS, iap } from '../platform/iap';
 import { closeMeta, esc, fmt, mountMeta, onMetaClose, topBar, type MetaScreen } from './club';
 import { pixelIcon } from './menus';
+import { forgetPage } from './pager';
 import { maskIcon } from './run';
 import { openShop, storeNotReady } from './shop';
 import { sep } from './text';
@@ -55,46 +57,18 @@ function season(app: AppContext): SeasonState {
   return seasonOf(app.save);
 }
 
-// This session's memory (docs/UX.md 8): each list's scroll, kept across claims and tab switches.
-const scrolls = new Map<string, number>();
-/** The OLD JOURNEYS are shown in the track strip (this session; always while one of them is selected). */
+/** The OLD JOURNEYS page is up instead of the track. */
 let oldOpen = false;
+/** The badge looked at (this session's; else the first: one to claim, or the nearest to its next tier). */
+let badgePick: MasteryTrack | null = null;
 /** A PASS BOOST ad is up. */
 let boostBusy = false;
 
-function keepScrolls(panel: HTMLElement): void {
-  panel.querySelectorAll<HTMLElement>('[data-scroll-key]').forEach((el) => {
-    scrolls.set(el.dataset.scrollKey ?? '', el.classList.contains('x') ? el.scrollLeft : el.scrollTop);
-  });
-}
-
-function restoreScrolls(panel: HTMLElement): void {
-  panel.querySelectorAll<HTMLElement>('[data-scroll-key]').forEach((el) => {
-    const v = scrolls.get(el.dataset.scrollKey ?? '');
-    if (v === undefined) return;
-    if (el.classList.contains('x')) el.scrollLeft = v;
-    else el.scrollTop = v;
-  });
-}
-
-/** The season track opens on the tier that matters: the first one waiting to be claimed, else the next to reach. */
-function aimTrack(panel: HTMLElement, s: JourneyProgress): void {
-  const rail = panel.querySelector<HTMLElement>('.bd-rail');
-  if (!rail) return;
+/** The tier the season track opens on: the first one waiting to be claimed, else the next to reach. */
+function tierToSee(s: JourneyProgress): number {
   const reached = seasonTier(s.xp);
-  let t = Math.min(SEASON_TIERS, reached + 1);
-  for (let i = 1; i <= reached; i++) {
-    if (!s.claimed.includes(i) || (s.pass && !s.passClaimed.includes(i))) {
-      t = i;
-      break;
-    }
-  }
-  const col = rail.querySelector<HTMLElement>(`.bd-tn[data-t="${t}"]`);
-  if (!col) return;
-  // (Layout offsets, not client rects: the panel may still be mid entrance animation. One whole column of the tiers
-  // before it still showing, the ones before that scrolled out of the rail: the labels sit beside it, over nothing.)
-  const gap = parseFloat(getComputedStyle(col.parentElement ?? col).columnGap) || 0;
-  rail.scrollLeft = Math.max(0, col.offsetLeft - col.offsetWidth - gap);
+  for (let i = 1; i <= reached; i++) if (!s.claimed.includes(i) || (s.pass && !s.passClaimed.includes(i))) return i;
+  return Math.min(SEASON_TIERS, reached + 1);
 }
 
 /** The BADGES screen (mastery badges, the season track, titles). `tab` picks the first tab shown. */
@@ -139,7 +113,7 @@ function render(app: AppContext, scr: MetaScreen, back: () => void, tab: BadgesT
   };
   const body = tab === 'season' ? seasonHtml(app) : tab === 'titles' ? titlesHtml(app) : badgesHtml(app);
   const redraw = (t: BadgesTab = tab): void => render(app, scr, back, t);
-  keepScrolls(scr.panel);
+  if (fresh) forgetPage(`bd:season:${track.id}`);
   scr.render(
     `${topBar('MENU', title, sub, app.save.coins)}
     <div class="bd-tabrow">
@@ -150,12 +124,16 @@ function render(app: AppContext, scr: MetaScreen, back: () => void, tab: BadgesT
     {
       back,
       journey: (el) => {
-        if (selectJourney(s, el.dataset.id ?? '')) { app.persist(); render(app, scr, back, 'season', true); }
+        oldOpen = false;
+        if (selectJourney(s, el.dataset.id ?? '')) app.persist();
+        render(app, scr, back, 'season', true);
       },
       // The 30-day pass season takes the XP again (the player's tap).
       cycle: () => {
-        if (selectCycle(s)) { app.persist(); render(app, scr, back, 'season', true); }
-        else app.persist();
+        oldOpen = false;
+        selectCycle(s);
+        app.persist();
+        render(app, scr, back, 'season', true);
       },
       oldJourneys: () => {
         oldOpen = !oldOpen;
@@ -198,6 +176,10 @@ function render(app: AppContext, scr: MetaScreen, back: () => void, tab: BadgesT
         const next = (el.dataset.v as BadgesTab) ?? 'badges';
         if (next === tab) return;
         render(app, scr, back, next, next === 'season');
+      },
+      badge: (el) => {
+        badgePick = el.dataset.k as MasteryTrack;
+        redraw();
       },
       claimTrack: (el) => {
         const k = el.dataset.k as MasteryTrack;
@@ -321,8 +303,6 @@ function render(app: AppContext, scr: MetaScreen, back: () => void, tab: BadgesT
       },
     },
   );
-  restoreScrolls(scr.panel);
-  if (tab === 'season' && fresh) aimTrack(scr.panel, track);
   // (After the claim's own line: the gems that came with it.)
   if (gemsPaid > 0) window.setTimeout(() => scr.root.isConnected && scr.toast(`+${gemsPaid} GEMS FROM THE SEASON`, 'good'), 900);
 }
@@ -338,7 +318,7 @@ function paid(app: AppContext, scr: MetaScreen, coins: number, what: string): vo
 
 // ------------------------------------------------------------------ badges
 
-/** The five badge cards, the claimable first, then the nearest to their next tier, the maxed last. */
+/** The five badges, the claimable first, then the nearest to their next tier, the maxed last; the picked one beside them. */
 function badgesHtml(app: AppContext): string {
   const m = mastery(app);
   const order = [...MASTERY_TRACKS].sort((a, b) => {
@@ -347,36 +327,48 @@ function badgesHtml(app: AppContext): string {
     const rank = (p: typeof pa) => (p.claimable ? 2 : p.next === null ? 0 : 1);
     return rank(pb) - rank(pa) || pb.frac - pa.frac;
   });
-  const cards = order.map((k) => {
+  const on = badgePick ?? order[0];
+  const pips = (tier: number): string => `<span class="bd-pips" aria-hidden="true">${TIER_NAMES.map((_, i) => `<i class="${i < tier ? 'on' : ''}"></i>`).join('')}</span>`;
+  const bar = (k: MasteryTrack): string => {
+    const p = trackProgress(m, k);
+    const count = p.next !== null ? `${fmt(p.count)} OF ${fmt(p.next)}` : 'MASTERED';
+    return `<span class="bd-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p.frac * 100)}"><i style="width:${(p.frac * 100).toFixed(1)}%"></i><span>${count}</span></span>`;
+  };
+  const tiles = order.map((k) => {
     const info = TRACK_INFO[k];
     const p = trackProgress(m, k);
-    const pips = TIER_NAMES.map((n, i) => `<i class="${i < p.tier ? 'on' : ''}" title="Tier ${n}">${n}</i>`).join('');
-    const nextRw = p.next !== null ? tierReward(k, p.tier + 1) : null;
-    const next = nextRw
-      ? `<p class="bd-next"><span>NEXT</span><em><i class="bd-coin"></i>${fmt(nextRw.coins)}</em><em>${esc(nextRw.title.toUpperCase())}</em></p>`
-      : '<p class="bd-next done"><span>MAXED</span></p>';
-    const claim = p.claimable
-      ? `<button class="btn btn-yellow bd-claim pulse" data-a="claimTrack" data-k="${k}"><i class="bd-coin"></i>${fmt(claimCoins(k, m))}</button>`
-      : '';
-    const earnedLook = p.tier >= 8 ? masteryLook(k, 8) : p.tier >= 5 ? masteryLook(k, 5) : undefined;
-    const look = earnedLook ? `<small class="bd-earned-look">EARNED LOOK: ${esc(earnedLook.name.toUpperCase())}</small>` : '<small class="bd-earned-look">MASTERED LOOKS AT V AND VIII</small>';
-    const count = p.next !== null ? `${fmt(p.count)} / ${fmt(p.next)} ${info.unit}` : `${fmt(p.count)} ${info.unit}`;
-    return `<div class="bd-track ${p.claimable ? 'ready' : ''}" style="--c:${info.color}" title="${esc(info.how)}">
-      <span class="bd-ic">${maskIcon(TRACK_ICON[k], '#fff', 3)}</span>
-      <div class="bd-body">
-        <div class="bd-head"><b>${info.name}</b><span class="bd-pips" aria-label="Tier ${p.tier} of ${MASTERY_TIERS}">${pips}</span></div>
-        <div class="bd-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p.frac * 100)}"><i style="width:${(p.frac * 100).toFixed(1)}%"></i><span>${count}</span></div>
-        <div class="bd-foot">${next}${claim}</div>${look}
-      </div>
-    </div>`;
+    return `<button class="bd-track ${p.claimable ? 'ready' : ''} ${k === on ? 'on' : ''}" data-a="badge" data-k="${k}" aria-pressed="${k === on}" aria-label="${info.name}, tier ${p.tier} of ${MASTERY_TIERS}${p.claimable ? ', a prize to claim' : ''}" style="--c:${info.color}">
+        <span class="bd-ic">${maskIcon(TRACK_ICON[k], '#fff', 3)}</span>
+        <b>${info.name}</b>
+        ${pips(p.tier)}
+        ${bar(k)}
+        ${p.claimable ? '<i class="bd-dot">CLAIM</i>' : ''}
+      </button>`;
   }).join('');
+  // The picked badge: how it is earned, all eight tiers with their prizes, and the way to the next one (or CLAIM).
+  const info = TRACK_INFO[on];
+  const p = trackProgress(m, on);
+  const steps = TIER_NAMES.map((n, i) => {
+    const rw = tierReward(on, i + 1);
+    const look = masteryLook(on, i + 1);
+    const it = look ? shopItem(look.cat, look.id) : undefined;
+    const got = i < p.tier;
+    return `<li class="${got ? 'got' : ''} ${i === p.tier ? 'next' : ''}"><em>${n}</em><b>${esc(rw.title.toUpperCase())}</b>
+        <small>${got ? maskIcon('tick', '#238a3b', 1.4) : `<i class="bd-coin"></i>${fmt(rw.coins)}`}${it && look ? `<span title="${esc(look.name)}">${itemArt(it)}</span>` : ''}</small><u>${fmt(MASTERY_THRESHOLDS[on][i])}</u></li>`;
+  }).join('');
+  const left = p.next !== null ? p.next - p.count : 0;
+  const act = p.claimable
+    ? `<button class="btn btn-yellow bd-claim" data-a="claimTrack" data-k="${on}">CLAIM <i class="bd-coin"></i>${fmt(claimCoins(on, m))}</button>`
+    : `<p class="bd-togo">${p.next !== null ? `<b>${fmt(left)}</b> MORE ${left === 1 ? info.unit.replace(/S$/, '') : info.unit} FOR TIER ${TIER_NAMES[p.tier]}` : 'EVERY TIER IS YOURS'}</p>`;
   const gc = gameCenterReady()
-    ? '<button class="btn btn-white bd-gc" data-a="gc">ACHIEVEMENTS</button><button class="btn btn-white bd-gc" data-a="gcBoards">LEADERBOARDS</button>'
+    ? '<div class="bd-gcs"><button class="btn btn-white bd-gc" data-a="gc">ACHIEVEMENTS</button><button class="btn btn-white bd-gc" data-a="gcBoards">LEADERBOARDS</button></div>'
     : '';
   return `<div class="mc-body bd-bbody">
-      <section class="pane">
-        <div class="pane-h"><span>EIGHT TIERS. COINS, TITLES AND MASTERED LOOKS</span><span class="grow"></span>${gc}</div>
-        <div class="pane-scroll bd-list" data-scroll-key="bd-badges">${cards}</div>
+      <section class="pane"><div class="bd-list">${tiles}</div>${gc}</section>
+      <section class="bd-badge" style="--c:${info.color}">
+        <header><span class="bd-ic">${maskIcon(TRACK_ICON[on], '#fff', 3)}</span><div><h3>${info.name}</h3><small>${esc(info.how)}</small></div></header>
+        <ol class="bd-steps8">${steps}</ol>
+        <footer>${bar(on)}${act}</footer>
       </section>
     </div>`;
 }
@@ -391,10 +383,9 @@ function claimCoins(k: MasteryTrack, m: MasteryState): number {
 // ------------------------------------------------------------------ season
 
 /**
- * The CLUB PASS tab: the tracks (this 30-day pass season, then the OLD JOURNEYS behind one tap), one purple strip
- * (the selected track, TIER n/30, its XP bar, its days left and pass state), then the track as one sideways list
- * beside the CLUB PASS card (while this season's pass isn't on). Last season's leftovers are chips over the track;
- * CLAIM ALL (beside the tabs) takes them too.
+ * The CLUB PASS tab: one purple strip (the selected track, TIER n/30, its XP bar, its days left and pass state, the way
+ * to the OLD JOURNEYS or back), then the track in pages beside the CLUB PASS card (while this season's pass isn't on).
+ * Last season's leftovers are chips over the track; CLAIM ALL (beside the tabs) takes them too.
  */
 function seasonHtml(app: AppContext): string {
   const s = season(app);
@@ -415,28 +406,26 @@ function seasonHtml(app: AppContext): string {
   // This season's pass is for sale everywhere: for gems, and for money where a store sells it. (An old Journey's
   // pass was a one off, kept for good by those who bought it; it is no longer sold.)
   const offer = onCycle && !c.pass ? passOfferHtml(app) : !c && !s.pass ? legacyOfferHtml(app) : '';
-  const showOld = oldOpen || !onCycle || !c;
-  const journeys = journeyList(s).map(j => `<button class="${j.active ? 'on' : ''}" data-a="journey" data-id="${j.key}" aria-pressed="${j.active}" style="--journey:${j.color}"><b>${esc(j.name.toUpperCase())}</b><small>${j.tier}/30${j.pass ? `${sep()}PASS OWNED` : ''}</small></button>`).join('');
-  const cth = c ? seasonTheme(c.id) : null;
-  const cDays = c ? passDaysLeft(s) : 0;
-  const cycleBtn = c && cth
-    ? `<button class="bd-cyc ${onCycle ? 'on' : ''}" data-a="cycle" aria-pressed="${onCycle}" style="--journey:${cth.color}"><b>${cycleLabel(c.id)} ${esc(cth.name.toUpperCase())}</b><small>${cDays} ${cDays === 1 ? 'DAY' : 'DAYS'} LEFT${c.pass ? `${sep()}PASS ON` : ''}</small></button>`
-    : '';
-  const oldBtn = c
-    ? `<button class="bd-oldbtn" data-a="oldJourneys" aria-expanded="${showOld}" ${onCycle ? '' : 'disabled'}><b>OLD JOURNEYS</b><small>${showOld ? (onCycle ? 'HIDE' : 'ONE SELECTED') : 'NO EXPIRY'}</small></button>`
-    : '';
-  return `<nav class="bd-journeys x" aria-label="Choose a track" data-scroll-key="bd-journeys">${cycleBtn}${oldBtn}${showOld ? journeys : ''}</nav><div class="bd-season" style="--c:${th.color}">
+  const toOld = `<button class="bd-swap" data-a="oldJourneys" aria-expanded="${oldOpen}">${oldOpen ? 'BACK TO THE TRACK' : 'OLD JOURNEYS'}</button>`;
+  const toNow = c && !onCycle ? `<button class="bd-swap now" data-a="cycle">BACK TO ${cycleLabel(c.id)}</button>` : '';
+  const strip = `<div class="bd-season" style="--c:${th.color}">
       <i class="bd-swatch" aria-hidden="true"></i>
       <b class="bd-theme">${onCycle ? `${cycleLabel(track.id)} ` : ''}${esc(th.name.toUpperCase())}</b>
       <div class="bd-stier" aria-label="Tier ${p.tier} of ${SEASON_TIERS}"><small>TIER</small><b>${p.tier}</b><small>/${SEASON_TIERS}</small></div>
       ${bar}
       <small class="bd-days ${onCycle ? 'left' : ''}">${onCycle ? `${days} ${days === 1 ? 'DAY' : 'DAYS'} LEFT` : 'NO EXPIRY'}</small>
       ${track.pass ? '<small class="bd-passon">PASS ON</small>' : ''}
-    </div>
+      ${toNow}${toOld}
+    </div>`;
+  if (oldOpen) {
+    const journeys = journeyList(s).map((j) => `<button class="bd-journey ${j.active ? 'on' : ''}" data-a="journey" data-id="${j.key}" aria-pressed="${j.active}" style="--journey:${j.color}"><b>${esc(j.name.toUpperCase())}</b><small>TIER ${j.tier} OF 30${j.pass ? `${sep()}PASS OWNED` : ''}</small></button>`).join('');
+    return `${strip}<div class="mc-body"><section class="pane"><div class="pane-h"><span>PICK ONE AND YOUR XP GOES TO IT. THEY NEVER RUN OUT</span></div><div class="pgr bd-journeys" data-key="bd:journeys">${journeys}</div></section></div>`;
+  }
+  return `${strip}
     <div class="mc-body bd-sbody ${offer ? `with-offer ${onCycle ? 'awards' : ''}` : ''}">
       ${offer}
       <section class="pane bd-trackpane">
-        <div class="pane-h"><span class="bd-legend">${pixelIcon('star', '#c7970f', 1.4)}${onCycle ? `NEW SEASON EVERY 30 DAYS${sep()}REACHED REWARDS ARE KEPT` : `XP GOES TO THIS JOURNEY${sep()}SWITCH ANY TIME`}</span><span class="grow"></span>${onCycle ? boostHtml(s) : ''}${chips}</div>
+        <div class="pane-h"><span class="bd-legend">${pixelIcon('star', '#c7970f', 1.4)}${onCycle ? 'REACHED REWARDS ARE KEPT' : `XP GOES TO THIS JOURNEY${sep()}SWITCH ANY TIME`}</span><span class="grow"></span>${onCycle ? boostHtml(s) : ''}${chips}</div>
         ${trackHtml(app, onCycle || track.pass)}
       </section>
     </div>`;
@@ -507,8 +496,8 @@ function legacyOfferHtml(app: AppContext): string {
 }
 
 /**
- * The track: a sticky label column (TIER, FREE, PASS), then a column per tier: its number, the free prize and
- * (where the pass exists) the pass prize, so the two rows always line up.
+ * The track: a label column (TIER, FREE, PASS), then the tiers in pages, a column each: its number, the free prize and
+ * (where the pass exists) the pass prize, so the two rows always line up and no tier is ever cut in half.
  */
 
 /** A 30-day season's PASS AWARD on the pass track. */
@@ -528,8 +517,11 @@ function trackHtml(app: AppContext, withPass: boolean): string {
   const th = seasonTheme(s.id);
   const reached = seasonTier(s.xp);
   const labels = `<span class="bd-lab num">TIER</span><span class="bd-lab free">FREE</span>${withPass ? `<span class="bd-lab pass">${s.pass ? 'PASS' : `${pixelIcon('lock', '#ffd23a', 1.4)}PASS`}</span>` : ''}`;
-  const cells: string[] = [];
+  const see = tierToSee(s);
+  const cols: string[] = [];
   for (let t = 1; t <= SEASON_TIERS; t++) {
+    const cells: string[] = [];
+    const done = () => cols.push(`<div class="bd-col" ${t === see ? 'data-pg-here' : ''}>${cells.join('')}</div>`);
     const rw = seasonReward(t, s.id);
     const got = s.claimed.includes(t);
     const ready = !got && t <= reached;
@@ -545,7 +537,10 @@ function trackHtml(app: AppContext, withPass: boolean): string {
         ${gemTag(fGems, got)}
         ${ready ? '<em>CLAIM</em>' : ''}
       </button>`);
-    if (!withPass) continue;
+    if (!withPass) {
+      done();
+      continue;
+    }
     const pr = passReward(t, s.id);
     const pGot = s.passClaimed.includes(t);
     const pReady = s.pass && !pGot && t <= reached;
@@ -565,13 +560,11 @@ function trackHtml(app: AppContext, withPass: boolean): string {
         ${gemTag(pGems, pGot)}
         ${pReady ? '<em>CLAIM</em>' : ''}
       </button>`);
+    done();
   }
-  // (The labels in their own column beside the rail, not stuck over it: a tier scrolled past goes out of the rail,
-  // never under a label.)
-  const grid = `bd-railgrid ${withPass ? 'with-pass' : ''} ${s.pass ? 'pass-on' : ''}`;
-  return `<div class="bd-railwrap">
-      <div class="bd-labcol" aria-hidden="true"><div class="${grid}">${labels}</div></div>
-      <div class="pane-scroll x bd-rail" data-scroll-key="bd-season"><div class="${grid}">${cells.join('')}</div></div>
+  return `<div class="bd-railwrap ${withPass ? 'with-pass' : ''} ${s.pass ? 'pass-on' : ''}">
+      <div class="bd-labcol" aria-hidden="true">${labels}</div>
+      <div class="pgr bd-rail" data-key="bd:season:${s.id}">${cols.join('')}</div>
     </div>`;
 }
 
@@ -606,7 +599,7 @@ function titlesHtml(app: AppContext): string {
   return `<div class="mc-body bd-tbody">
       <section class="pane">
         <div class="pane-h"><span>WEAR YOUR PROOF OF PLAY</span><span class="grow"></span>${wornLook ? `<button class="btn btn-white" data-a="titleLook">EQUIP ${esc(wornLook.name.toUpperCase())}</button>` : ''}</div>
-        <div class="pane-scroll bd-titles" data-scroll-key="bd-titles">${items.join('')}${next.join('')}</div>
+        <div class="pgr bd-titles" data-key="bd:titles">${items.join('')}${next.join('')}</div>
       </section>
     </div>`;
 }

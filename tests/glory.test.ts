@@ -15,7 +15,7 @@ import {
 import { payBoard } from '../src/meta/board';
 import { KIT_COLORS } from '../src/meta/data';
 import {
-  EVENT_ICON, QUEUE_MAX, TIMELINE_MAX, choiceOpen, injuryCard, isBigMatch, pendingEvent, resolveEvent, rollEvents, rollPress, seasonHeadlines,
+  EVENT_ICON, QUEUE_MAX, TIMELINE_MAX, choiceOpen, injuryCard, isBigMatch, pendingEvent, resolveEvent, rollEvents, seasonHeadlines,
   tickEvents, youthCard, type EventCard,
 } from '../src/meta/events';
 import { GEM_PRICES, SCOUT_NETWORKS, addGems, gems, normalizeGems, spendGems } from '../src/meta/gems';
@@ -319,54 +319,45 @@ describe('event cards', () => {
       expect(startNextSeason(st)).not.toBeNull();
     }
     // The club's real state brought the stories out.
-    for (const k of ['press', 'sponsor', 'ultimatum', 'bench', 'contract', 'clash', 'protest']) expect([...kinds], k).toContain(k);
+    for (const k of ['sponsor', 'ultimatum', 'bench', 'contract', 'clash', 'protest']) expect([...kinds], k).toContain(k);
+    // (The reporters have a scene of their own before the match: meta/press.ts, tests/pressRoom.test.ts.)
+    expect([...kinds]).not.toContain('press');
     for (const k of Object.keys(EVENT_ICON)) expect(ICONS[EVENT_ICON[k as keyof typeof EVENT_ICON]], k).toBeDefined();
   }, 120_000);
 
-  it('the press before a derby: what you say shows up in the derby, then it is spent', () => {
-    const st = seasoned(41);
+  it('a PRESS CONFERENCE card waiting in an older save is answered as it always was, and is spent with the derby', () => {
+    const old = seasoned(41);
     const wallet = { coins: 0 };
-    const derbyId = st.season!.derby!;
     for (let guard = 0; guard < 30; guard++) {
-      const nm = nextMatch(st)!;
-      if (nm.competition === 'league' && nm.rival.id === derbyId) break;
-      st.events.queue = [];
-      playNext(st, wallet, 1, 1);
+      const nm = nextMatch(old)!;
+      if (nm.competition === 'league' && nm.rival.id === old.season!.derby) break;
+      old.events.queue = [];
+      playNext(old, wallet, 1, 1);
     }
-    const press = st.events.queue.find((c) => c.kind === 'press')!;
-    expect(press).toBeDefined();
-    expect(press.text).toMatch(/derby/i);
-    expect(isBigMatch(st, nextMatch(st))).toBe(true);
+    old.events.queue = [{
+      id: 'e900', kind: 'press', season: 1, md: old.season!.matchday, title: 'PRESS CONFERENCE', text: 'The reporters turn to you.', icon: 'chat', who: [],
+      choices: [
+        { label: 'FIRE BACK', hint: '', say: 'You fired back at their boss', tone: 'info', fx: [{ t: 'morale', who: 'all', d: 6 }, { t: 'rival', d: 1 }] },
+        { label: 'STAY HUMBLE', hint: '', say: 'You praised them before the derby', tone: 'info', fx: [{ t: 'morale', who: 'xi', d: 2 }, { t: 'rival', d: -1 }] },
+      ],
+    }];
     const rating = (s: CareerState) => {
       const nm = nextMatch(s)!;
       const them = nm.userHome ? nm.away : nm.home;
       return them.players.reduce((n, p) => n + p.stats.pace, 0);
     };
-    const calm = rating(st);
-    // FIRE BACK: your squad lifts, and so do they.
-    const mor = moraleOf(st.club!.squad[0]);
-    expect(resolveEvent(st, wallet, press.id, 0).ok).toBe(true);
-    expect(st.events.rivalFire).toBe(1);
-    expect(moraleOf(st.club!.squad[0])).toBeGreaterThan(mor);
-    expect(rating(st)).toBe(calm + 11);
-    expect(st.events.timeline[0].text).toMatch(/fired back/i);
-    // Played: the fire is spent, and the press does not come twice for one match.
-    playNext(st, wallet, 2, 0);
-    expect(st.events.rivalFire).toBe(0);
-    expect(rollPress(st)).toBe(false);
-    // STAY HUMBLE relaxes them instead.
-    const st2 = seasoned(41);
-    for (let guard = 0; guard < 30; guard++) {
-      const nm = nextMatch(st2)!;
-      if (nm.competition === 'league' && nm.rival.id === st2.season!.derby) break;
-      st2.events.queue = [];
-      playNext(st2, wallet, 1, 1);
+    for (const [pick, fire] of [[0, 1], [1, -1]] as const) {
+      const st = migrateCareer(JSON.parse(JSON.stringify(old)), 1);
+      expect(isBigMatch(st, nextMatch(st))).toBe(true);
+      const calm = rating(st);
+      const mor = moraleOf(st.club!.squad[0]);
+      expect(resolveEvent(st, wallet, pendingEvent(st)!.id, pick).ok).toBe(true);
+      expect(st.events.rivalFire).toBe(fire);
+      expect(moraleOf(st.club!.squad[0])).toBeGreaterThan(mor);
+      expect(rating(st)).toBe(calm + 11 * fire);
+      playNext(st, wallet, 2, 0);
+      expect(st.events.rivalFire).toBe(0);
     }
-    const p2 = st2.events.queue.find((c) => c.kind === 'press')!;
-    const calm2 = rating(st2);
-    resolveEvent(st2, wallet, p2.id, 1);
-    expect(st2.events.rivalFire).toBe(-1);
-    expect(rating(st2)).toBe(calm2 - 11);
   });
 
   it('a promise of a start is kept or broken, and both are felt', () => {
@@ -467,8 +458,8 @@ describe('event cards', () => {
     const st = career(44);
     const wallet = { coins: 0 };
     playNext(st, wallet, 1, 0);
-    // A newly generated schedule may put derby press first; the same pending week still offers its sponsor.
-    if (!st.events.queue.some(c => c.kind === 'sponsor')) rollEvents(st, { my: 1, their: 0 }, nextMatch(st));
+    // (The week before a derby is the reporters': the same pending week still offers its sponsor.)
+    if (!st.events.queue.some((c) => c.kind === 'sponsor')) rollEvents(st, { my: 1, their: 0 }, nextMatch(st));
     const card = st.events.queue.find((c) => c.kind === 'sponsor')!;
     expect(card).toBeDefined();
     expect(card.choices).toHaveLength(3);

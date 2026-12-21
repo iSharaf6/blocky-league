@@ -32,6 +32,9 @@ export class MatchTunnel {
 
   show(visible: boolean): void { this.group.visible = visible; }
 
+  /** Run out from under the stand (0) to the touchline (1), as a ground's own covered tunnel is. */
+  extend(k: number): void { this.mesh.position.z = 3.4 * (1 - Math.max(0, Math.min(1, k))); }
+
   dispose(): void {
     this.group.visible = false;
     this.mesh.geometry.dispose();

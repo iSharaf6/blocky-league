@@ -171,6 +171,246 @@
   text-overflow: ellipsis;
 }
 
+/* ---------------------------------------------------------------- the call: what was given, one place, one style */
+
+.pz-call {
+  top: calc(max(12px, var(--sa-top)) + 46px);
+  left: 50%;
+  display: flex;
+  align-items: stretch;
+  max-width: calc(64 * var(--vw));
+  background: var(--ink);
+  color: var(--cream);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transform: translate(-50%, -14px);
+  transition: opacity 0.14s, transform 0.14s ease-in;
+}
+
+.pz-call.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition: opacity 0.08s, transform 0.2s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.pc-icon {
+  flex: none;
+  width: 46px;
+  display: grid;
+  place-items: center;
+  background: var(--yellow);
+  font-style: normal;
+}
+
+.pc-icon .picon { width: 26px; height: 26px; }
+.pz-call[data-kind='foul'] .pc-icon { background: var(--red); }
+.pz-call[data-kind='penalty'] .pc-icon { background: var(--red); }
+.pz-call[data-kind='play'] .pc-icon { background: var(--go); }
+.pz-call[data-kind='yellow'] .pc-icon,
+.pz-call[data-kind='red'] .pc-icon { background: #3b3b47; }
+
+/* The card itself: a chunky upright one, tipped as he holds it. */
+.pc-icon s {
+  width: 18px;
+  height: 25px;
+  background: var(--yellow);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+  transform: rotate(9deg);
+}
+.pz-call[data-kind='red'] .pc-icon s { background: var(--red); }
+
+.pc-words {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 2px;
+  padding: 7px 16px 6px 12px;
+}
+
+.pc-title {
+  font: 700 clamp(26px, calc(1.9 * var(--vw)), 38px) / 1 var(--px);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.pc-line {
+  max-width: 100%;
+  font: 400 clamp(15px, calc(1.1 * var(--vw)), 21px) / 1.15 var(--round);
+  font-style: normal;
+  letter-spacing: 0.4px;
+  color: var(--cream-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pc-line[hidden] { display: none; }
+
+/* Another decision in the same stoppage: the plate stays, its words turn over. */
+.pz-call.turn .pc-words { animation: pc-turn 0.18s ease-out; }
+.pz-call.turn .pc-icon > * { animation: pc-turn 0.18s ease-out; }
+
+@keyframes pc-turn {
+  from { transform: translateY(9px); opacity: 0; }
+}
+
+@container app (max-height: 480px) {
+  .pz-call { top: calc(max(6px, var(--sa-top)) + 32px); }
+  .pc-icon { width: 38px; }
+  .pc-icon .picon { width: 22px; height: 22px; }
+  .pc-title { font-size: 21px; }
+  .pc-line { font-size: 13px; }
+  .pc-words { padding: 6px 13px 5px 10px; }
+}
+
+/* ---------------------------------------------------------------- the score at the end of a half */
+
+.pz-score {
+  left: 50%;
+  bottom: calc(max(12px, var(--sa-bottom)) + 9%);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  opacity: 0;
+  transform: translate(-50%, 0);
+  transition: opacity 0.15s;
+}
+
+.pz-score.on { opacity: 1; }
+
+.ps-tag {
+  padding: 6px 14px 4px;
+  background: var(--yellow);
+  color: var(--ink);
+  font: 700 clamp(20px, calc(1.5 * var(--vw)), 30px) / 1 var(--px);
+  letter-spacing: 2px;
+  box-shadow: 0 3px 0 var(--yellow-d);
+}
+
+.ps-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.ps-side,
+.ps-nums { box-shadow: 0 5px 0 rgba(0, 0, 0, 0.3); }
+
+.ps-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.ps-side.l { border-left: 8px solid var(--c); }
+.ps-side.r { flex-direction: row-reverse; border-right: 8px solid var(--c); }
+.ps-side .crest-svg { display: block; width: auto; height: clamp(36px, calc(3.2 * var(--vw)), 62px); }
+.ps-side b { font: 700 clamp(24px, calc(1.8 * var(--vw)), 36px) / 1 var(--px); letter-spacing: 1px; }
+
+.ps-nums {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 16px 0;
+  background: var(--cream);
+  color: var(--ink);
+  font: 700 clamp(46px, calc(3.4 * var(--vw)), 68px) / 1 var(--px);
+}
+
+.ps-nums i { font-style: normal; }
+/* (Two square pips between the numbers.) */
+.ps-nums u {
+  width: 6px;
+  height: 20px;
+  margin-top: -4px;
+  background: linear-gradient(var(--ink) 0 6px, transparent 6px 14px, var(--ink) 14px);
+}
+
+.ps-line {
+  padding: 4px 12px 3px;
+  background: var(--ink);
+  color: var(--cream);
+  font: 400 clamp(16px, calc(1.2 * var(--vw)), 24px) / 1.1 var(--round);
+  font-style: normal;
+  letter-spacing: 0.5px;
+}
+
+.pz-score.on .ps-tag { animation: ps-drop 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.pz-score.on .ps-side.l { animation: ps-left 0.34s cubic-bezier(0.2, 1.2, 0.4, 1) 0.42s both; }
+.pz-score.on .ps-side.r { animation: ps-right 0.34s cubic-bezier(0.2, 1.2, 0.4, 1) 0.42s both; }
+.pz-score.on .ps-nums { animation: ps-pop 0.3s cubic-bezier(0.2, 1.7, 0.4, 1) 0.7s both; }
+.pz-score.on .ps-line { animation: ps-drop 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) 1.05s both; }
+
+@keyframes ps-drop { from { transform: translateY(14px); opacity: 0; } }
+@keyframes ps-left { from { transform: translateX(-70px); opacity: 0; } }
+@keyframes ps-right { from { transform: translateX(70px); opacity: 0; } }
+@keyframes ps-pop { from { transform: scale(0.3); opacity: 0; } }
+
+@container app (max-height: 480px) {
+  .ps-tag { font-size: 16px; padding: 5px 11px 3px; }
+  .ps-side { padding: 4px 12px; gap: 8px; }
+  .ps-side b { font-size: 19px; }
+  .ps-nums { font-size: 36px; gap: 10px; padding: 3px 13px 0; }
+  .ps-line { font-size: 14px; }
+}
+
+/* ---------------------------------------------------------------- the wipe (render/transition.ts moves it) */
+
+#ui > .wipe {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+#ui > .wipe.on { visibility: visible; }
+/* Over a menu that is opening or going (half time, the result), it is above everything. */
+#ui > .wipe.over { z-index: 60; }
+
+.wipe-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -18%;
+  width: 136%;
+}
+
+.wipe.on .wipe-band,
+.wipe.on .wipe-crest { will-change: transform; }
+
+.wipe-band > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+}
+
+.wipe-a { background: var(--wa, var(--cream)); }
+.wipe-band > .wipe-b { left: 14px; right: 14px; background: var(--wb, #1a4fc0); }
+.wipe-band > .wipe-c { left: 46px; right: 46px; background: var(--wc, #2264e8); }
+
+.wipe-crest {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.wipe-crest > span { grid-area: 1 / 1; }
+.wipe-crest > span[hidden] { display: none; }
+.wipe-crest .crest-svg { display: block; height: min(calc(40 * var(--vh, 1vh)), 230px); width: auto; }
+.wipe.plain .wipe-crest { display: none; }
+
+/* What the last shot had up goes with it, behind the wipe: nothing lingers over the band. */
+#ui:has(> .wipe.on) .hud-pz > *:not(.on),
+#ui:has(> .wipe.on) .hud-replay:not(.on):not(.skip-only),
+#ui:has(> .wipe.on) .hud-banner:not(.on) { transition: none; }
+
 /* ---------------------------------------------------------------- the lower-third plate (line-up, man of the match) */
 
 .pz-plate {

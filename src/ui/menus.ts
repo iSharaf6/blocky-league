@@ -1,4 +1,5 @@
 import { sfx } from '../audio/sfx';
+import { nextSceneMode, sceneMode } from '../game/scenes/core';
 import { stripeSafeKit } from '../core/noStripeClash';
 import { WEATHER_KINDS } from '../sim/weather';
 import { logoSvg } from './gameLogo';
@@ -311,7 +312,7 @@ function shellTop(title: string, sub = '', right = '', back = 'BACK'): string {
 
 const coinChip = (n: number) => `<div class="coins mc-coins"><i></i><span>${n.toLocaleString('en-US')}</span></div>`;
 
-type SettingsTab = 'general' | 'controls' | 'keys' | 'more';
+type SettingsTab = 'general' | 'sound' | 'controls' | 'keys' | 'pad' | 'more';
 type HtDev = 'keyboard' | 'touch' | 'gamepad';
 type HtTab = 'attack' | 'defend' | 'skills' | 'crosses' | 'blitz';
 
@@ -1225,8 +1226,7 @@ export class Menus {
   }
 
   /**
-   * In-match TACTICS & SUBS for the human side, on the app shell (docs/UX.md): one screen, nothing scrolls but the
-   * bench list. Left: the formation rail and the XI on the pitch (OVR, stamina and cards on every shirt). Right: the
+   * In-match TACTICS & SUBS for the human side, on the app shell (docs/UX.md): one screen, nothing scrolls. Left: the formation rail and the XI on the pitch (OVR, stamina and cards on every shirt). Right: the
    * mentality, SUGGESTED SUBS (tired or booked starters off for the best fresh man in the role: one tap each, or SUB
    * ALL) and the bench. A sub is two taps (a starter then a sub, either order) or one drag. RESUME (SECOND HALF at the
    * break) is always on screen, top right; BACK returns to the pause or half-time screen.
@@ -1260,8 +1260,8 @@ export class Menus {
             </div>
             <div class="pane sq-benchpane tx-benchpane">
               <div class="seg tx-ment" role="group" aria-label="Mentality"></div>
-              <div class="pane-h"><span class="sq-ph">BENCH</span><span class="grow tx-hint"></span><button class="btn btn-yellow tx-all" data-a="all" hidden>SUB ALL</button></div>
-              <div class="pane-scroll sq-list" data-scroll-key="tx-bench">
+              <div class="pane-h"><span class="tx-views"></span><span class="grow tx-hint"></span><button class="btn btn-yellow tx-all" data-a="all" hidden>SUB ALL</button></div>
+              <div class="sq-list">
                 <div class="tx-sugg"></div>
                 <ul class="sq-grid tx-subs"></ul>
               </div>
@@ -1279,6 +1279,8 @@ export class Menus {
     const sugg = $(d, '.tx-sugg');
     const allBtn = $(d, '[data-a=all]') as HTMLButtonElement;
     let plans: SubPlan[] = [];
+    /** The bench asked for while changes are suggested (else the suggestions are up first, the bench a tap away). */
+    let benchUp = false;
 
     const formation = (): FormationId => {
       const cur = m.slots[side];
@@ -1359,7 +1361,7 @@ export class Menus {
       const team = m.teamPlayers(side);
       plans = left > 0 && !picked ? plan() : [];
       sugg.innerHTML = plans.length
-        ? `<div class="sq-sub">SUGGESTED</div>${plans
+        ? plans
             .map((s, i) => {
               const off = team[s.slot];
               const on = list.find((b) => b.id === s.onId)!;
@@ -1371,9 +1373,18 @@ export class Menus {
                 <span class="tx-sg-off r-${off.def.role}">${chip(off.def)}${mark}</span><i class="tx-sg-arrow" aria-hidden="true">→</i><span class="tx-sg-on r-${on.role}">${chip(on)}</span><b class="tx-sg-go">SUB</b>
               </button>`;
             })
-            .join('')}${list.length ? '<div class="sq-sub">BENCH</div>' : ''}`
+            .join('')
         : '';
-      allBtn.hidden = plans.length < 2;
+      // The changes worth making, or the bench: one at a time, so each is whole on the screen. Picking a starter on the
+      // pitch shows who can come on by itself.
+      const showPlans = plans.length > 0 && !benchUp;
+      sugg.hidden = !showPlans;
+      bench.hidden = showPlans;
+      (bench.parentElement as HTMLElement).classList.toggle('full', list.length > 10);
+      $(d, '.tx-views').innerHTML = plans.length
+        ? `<span class="seg"><button class="${showPlans ? 'on' : ''}" data-tv="plans" aria-pressed="${showPlans}">SUGGESTED ${plans.length}</button><button class="${showPlans ? '' : 'on'}" data-tv="bench" aria-pressed="${!showPlans}">BENCH ${list.length}</button></span>`
+        : '<span class="sq-ph">BENCH</span>';
+      allBtn.hidden = plans.length < 2 || !showPlans;
       allBtn.textContent = `SUB ALL ${plans.length}`;
       $(d, '.tx-left').textContent = left > 0 ? `${left} OF ${maxSubs()} SUBS LEFT` : 'NO SUBS LEFT';
       $(d, '.tx-left').classList.toggle('none', left <= 0);
@@ -1383,7 +1394,7 @@ export class Menus {
         left <= 0 ? '<b class="sq-hint">NO SUBS LEFT</b>'
           : picked?.k === 'x' ? `<b class="sq-hint sel">${escHtml(lastName(team[picked.i].def.name).toUpperCase())} OFF: PICK A SUB</b>`
             : picked?.k === 'b' ? `<b class="sq-hint sel">${escHtml(lastName(list[picked.i]?.name ?? '').toUpperCase())} ON: PICK WHO GOES OFF</b>`
-              : Menus.subbedOnce ? '' : `<b class="sq-hint">${touchFirst() ? 'TAP' : 'CLICK'} OR DRAG TO SUB</b>`;
+              : Menus.subbedOnce || plans.length ? '' : `<b class="sq-hint">${touchFirst() ? 'TAP' : 'CLICK'} OR DRAG TO SUB</b>`;
     };
 
     const drawForms = () => {
@@ -1434,6 +1445,13 @@ export class Menus {
         sfx.click();
         h.setMentality(Number(mb.dataset.i) - 1);
         drawMent();
+        return;
+      }
+      const tv = t.closest<HTMLButtonElement>('[data-tv]');
+      if (tv) {
+        sfx.click();
+        benchUp = tv.dataset.tv === 'bench';
+        drawBench();
         return;
       }
       const sg = t.closest<HTMLButtonElement>('.tx-sg');
@@ -1640,7 +1658,7 @@ export class Menus {
     const motmLine = motm ? [motm.goals ? plural(motm.goals, 'goal') : '', motm.assists ? plural(motm.assists, 'assist') : ''].filter(Boolean).join(sep()) : '';
     const motmHtml = motm
       ? `<div class="ft-motm" style="--k:${cssHex(kits[motm.side].shirt)}">${face(motm)}<span>MAN OF THE MATCH</span><b>${escHtml(plainName(motm.name))}${motmLine ? `<small>${motmLine}</small>` : ''}</b><em>${motm.rating.toFixed(1)}</em></div>
-        ${mine.length ? `<ul class="ratings">${mine.map((r) => `<li>${face(r, 'sm')}<span>${escHtml(plainName(r.name))}</span><b class="${r.rating >= 7.5 ? 'hi' : r.rating < 6 ? 'lo' : ''}">${r.rating.toFixed(1)}</b></li>`).join('')}</ul>` : ''}`
+        ${mine.length ? `<ul class="ratings trio">${mine.map((r) => `<li>${face(r, 'sm')}<span>${escHtml(plainName(r.name.split(' ').pop() ?? r.name))}</span><b class="${r.rating >= 7.5 ? 'hi' : r.rating < 6 ? 'lo' : ''}">${r.rating.toFixed(1)}</b></li>`).join('')}</ul>` : ''}`
       : '';
     const my = m.score[humanSide];
     const their = m.score[humanSide === 0 ? 1 : 0];
@@ -1662,24 +1680,26 @@ export class Menus {
             <div class="ft-xp-h"><b class="ft-lv">LV ${lv0.level}</b><span class="ft-title">${levelTitle(lv0.level).toUpperCase()}</span><em class="ft-xp-n">+0 XP</em></div>
             <div class="ft-xp-bar"><i style="width:${Math.round((lv0.into / lv0.need) * 100)}%"></i></div>
             <div class="ft-levelup" aria-live="polite"></div>
-            ${nu ? `<div class="ft-next">NEXT UNLOCK: <b>${nu.name.toUpperCase()}</b>${sep()}LV ${nu.level}${sep()}${nu.xpLeft} XP</div>` : ''}
+            ${nu ? `<div class="ft-next"><b>${nu.name.toUpperCase()}</b> IN ${nu.xpLeft.toLocaleString('en-US')} XP</div>` : ''}
           </div>
         </div>`
       : '';
+    // A line each, in pages when there are more than fit (ui/pager.ts): never a column that runs off the screen.
     const extras = [
       // COMING BACK (ui/comeback.ts): what today's streak day paid, and the look that was tried with KEEP IT at its price.
       this.comeback?.ftLines() ?? '',
       extra.showtime ? this.showtimeRow(extra.showtime) : '',
       prog && prog.streak >= 1 && prog.mult > 1 ? `<div class="ft-streak">${pixelIcon('fire', '#ff9a3a', 2, 'inl')}${prog.streak} WIN STREAK <b>×${prog.mult.toFixed(1)}</b></div>` : '',
-      extra.tryEasy ? '<p class="ft-easy">Tough run? <button class="btn btn-white ft-easy-btn" data-a="easy">TRY EASY</button></p>' : '',
-      prog?.done.length ? `<ul class="ft-daily">${prog.done.map((c) => `<li><span>✓ ${c.text}</span><b>${c.coins ? `+${c.coins}` : ''}</b></li>`).join('')}</ul>` : '',
-      extra.tierUps?.length ? `<ul class="ft-tiers">${extra.tierUps.map((t) => `<li>${escHtml(t)}</li>`).join('')}</ul>` : '',
-      extra.shopReach ? `<p class="ft-shop">IN REACH IN THE SHOP: <b>${escHtml(extra.shopReach.name.toUpperCase())}</b> ${escHtml(extra.shopReach.kind.toLowerCase())}</p>` : '',
+      extra.tryEasy ? '<p class="ft-easy" data-pg-w="all">Tough run? <button class="btn btn-white ft-easy-btn" data-a="easy">TRY EASY</button></p>' : '',
+      ...(prog?.done ?? []).map((c) => `<div class="ft-line done"><span>✓ ${c.text}</span><b>${c.coins ? `+${c.coins}` : ''}</b></div>`),
+      ...(extra.tierUps ?? []).map((t) => `<div class="ft-line tier"><span>${escHtml(t)}</span></div>`),
+      extra.shopReach ? `<p class="ft-shop" data-pg-w="all">IN REACH IN THE SHOP: <b>${escHtml(extra.shopReach.name.toUpperCase())}</b> ${escHtml(extra.shopReach.kind.toLowerCase())}</p>` : '',
       this.clipRow(extra.clip, true),
+      this.comeback?.ftTomorrow() ?? '',
     ].join('');
-    // One screen (docs/UX.md): the match on the left (the score, then man of the match and the stats in a list of
-    // their own), what you earned on the right (the coins with 2x COINS beside them, the stars and the XP bar, then
-    // the extras), REMATCH and CONTINUE pinned. The verdict is the header.
+    // One screen (docs/UX.md): the match on the left (the score, then the best players or the match's stats, a tap
+    // between them), what you earned on the right (the coins with 2x COINS beside them, the stars and the XP bar, then
+    // the extras a line each), REMATCH and CONTINUE pinned. The verdict is the header.
     const d = this.mount(`
       <div class="panel-wrap dim shell">
         <div class="panel mc shell ft-panel">
@@ -1687,7 +1707,9 @@ export class Menus {
           <div class="mc-body ft-body">
             <div class="pane ft-match">
               ${this.scoreHeader(m, kits)}
-              <div class="pane-scroll ft-scroll">${motmHtml}${this.statsTable(m, kits)}</div>
+              ${motmHtml ? `<div class="seg ft-seg"><button class="on" data-ft="best" aria-pressed="true">BEST PLAYERS</button><button data-ft="stats" aria-pressed="false">MATCH STATS</button></div>
+              <div class="ft-best" data-ftp="best">${motmHtml}</div>` : ''}
+              <div class="ft-stats" data-ftp="stats" ${motmHtml ? 'hidden' : ''}>${this.statsTable(m, kits)}</div>
             </div>
             <div class="pane ft-gain">
               <div class="ft-earn">
@@ -1697,8 +1719,7 @@ export class Menus {
                   : adOff ? `<button class="btn btn-yellow ft-dbl" disabled>${adIcon()}${escHtml(adOff)}</button>` : ''}
               </div>
               ${progHtml}
-              ${this.comeback?.ftTomorrow() ?? ''}
-              ${extras ? `<div class="pane-scroll ft-extra">${extras}</div>` : ''}
+              ${extras ? `<div class="pgr ft-extra">${extras}</div>` : ''}
             </div>
           </div>
           <div class="mc-actions">
@@ -1722,6 +1743,16 @@ export class Menus {
       sfx.coin();
     };
     hydrateFaces(d);
+    d.querySelectorAll<HTMLButtonElement>('[data-ft]').forEach((b) =>
+      b.addEventListener('click', () => {
+        sfx.click();
+        d.querySelectorAll<HTMLButtonElement>('[data-ft]').forEach((x) => {
+          x.classList.toggle('on', x === b);
+          x.setAttribute('aria-pressed', String(x === b));
+        });
+        d.querySelectorAll<HTMLElement>('[data-ftp]').forEach((x) => (x.hidden = x.dataset.ftp !== b.dataset.ft));
+      }),
+    );
     setTimeout(() => count(reward.coins), 350);
     if (prog) this.playProgress(d, prog);
     const dbl = d.querySelector<HTMLButtonElement>('[data-a=double]');
@@ -1767,7 +1798,7 @@ export class Menus {
   private showtimeRow(st: NonNullable<FtExtras['showtime']>): string {
     const g = /^[SABC]$/.test(st.grade) ? st.grade : 'C';
     const best = st.newBest ? '<small class="nb">NEW BEST</small>' : st.best ? `<small>BEST GRADE ${escHtml(st.best)}</small>` : '';
-    return `<div class="ft-show" data-g="${g}" aria-label="Showtime grade ${g}, ${st.score} points">
+    return `<div class="ft-show" data-pg-w="all" data-g="${g}" aria-label="Showtime grade ${g}, ${st.score} points">
         <b class="ft-grade">${g}</b><span>SHOWTIME <em>${Math.round(st.score).toLocaleString('en-US')}</em></span>
         ${st.bonus > 0 ? `<strong>+${Math.round(st.bonus * 100)}% COINS</strong>` : ''}${best}
       </div>`;
@@ -1783,7 +1814,7 @@ export class Menus {
     if (import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki') return '';
     const c = src?.clip();
     if (!c || !this.clipActions) return '';
-    return `<div class="clip-row ${big ? 'big' : ''}">
+    return `<div class="clip-row ${big ? 'big' : ''}" data-pg-w="all">
         ${big ? '<span class="clip-l">GOAL CLIP</span>' : ''}
         <button class="btn btn-white" data-a="clip-save">SAVE CLIP</button>
         <button class="btn btn-blue" data-a="clip-share">SHARE</button>
@@ -1979,7 +2010,7 @@ export class Menus {
         : pixelIcon('star', got ? '#ffd23a' : '#b9b5aa', 4);
       const when = u.level > lv.level && got ? 'BOUGHT' : got ? 'EARNED' : next ? `${Math.max(0, xpAt(u.level) - xp)} XP` : `LV ${u.level}`;
       const name = u.name.replace(/ (ball|celebration)$/i, '').toUpperCase();
-      return `<li class="ul-card ${got ? 'got' : ''}${next ? ' next' : ''}"><i class="ul-lv">LV ${u.level}</i><span class="ul-ic">${icon}</span><b>${escHtml(name)}</b><small>${u.kind === 'ball' ? 'BALL' : 'CELEBRATION'}</small><em>${when}</em></li>`;
+      return `<li class="ul-card ${got ? 'got' : ''}${next ? ' next' : ''}"${next ? ' data-pg-here' : ''}><span class="ul-ic">${icon}</span><b>${escHtml(name)}</b><em>${when}</em></li>`;
     }).join('');
     const stars = save.progress.stars;
     const legend = legendUnlocked(save.progress);
@@ -1991,12 +2022,10 @@ export class Menus {
           <div class="mc-body ul-body">
             <section class="pane">
               <div class="pane-h"><span>${earned}/${ladder.length} EARNED</span><span class="grow"></span><span class="ul-how">XP FROM EVERY MATCH</span></div>
-              <div class="pane-scroll x ul-rail" data-scroll-key="ul">
-                <ol class="ul-track" aria-label="Unlock ladder">
+              <ol class="pgr ul-pages" aria-label="Unlock ladder">
                   ${cards}
-                  <li class="ul-card legend ${legend ? 'got' : ''} ${!legend && !nextLevel ? 'next' : ''}"><i class="ul-lv">★ ${LEGEND_STARS}</i><span class="ul-ic">${pixelIcon('trophy', legend ? '#ffd23a' : '#b9b5aa', 4)}</span><b>LEGEND</b><small>DIFFICULTY</small><em>${legend ? 'EARNED' : `${Math.min(stars, LEGEND_STARS)}/${LEGEND_STARS} ★`}</em></li>
-                </ol>
-              </div>
+                  <li class="ul-card legend ${legend ? 'got' : ''} ${!legend && !nextLevel ? 'next' : ''}"${!nextLevel ? ' data-pg-here' : ''}><span class="ul-ic">${pixelIcon('trophy', legend ? '#ffd23a' : '#b9b5aa', 4)}</span><b>LEGEND DIFFICULTY</b><em>${legend ? 'EARNED' : `${Math.min(stars, LEGEND_STARS)}/${LEGEND_STARS} ★`}</em></li>
+              </ol>
             </section>
           </div>
           ${onBadges ? '<div class="mc-actions"><button class="btn btn-blue" data-a="badges">CLUB PASS AND BADGES</button></div>' : ''}
@@ -2007,10 +2036,6 @@ export class Menus {
     this.listenKey((e) => {
       if (e.code === 'Escape') onBack();
     });
-    // The track opens on the next unlock, one earned card still showing before it.
-    const rail = d.querySelector<HTMLElement>('.ul-rail');
-    const next = rail?.querySelector<HTMLElement>('.ul-card.next');
-    if (rail && next) rail.scrollLeft = Math.max(0, next.offsetLeft - next.offsetWidth - 24);
   }
 
   /**
@@ -2065,11 +2090,11 @@ export class Menus {
   }
 
   /**
-   * Settings, one screen per tab (docs/UX.md): slim tabs, the rows two by two, each row one line (its name and its
-   * value), and one hint line under them. GENERAL holds the most used first (sound, music, graphics, text size,
-   * vibration in the app, camera, then crowd, commentary, colour blind, quick subs); CONTROLS the pass assistance,
-   * switching, finishing and the thumbstick (the hint line says what the value just picked does); KEYS rebinds the
-   * keyboard and the gamepad, each list scrolling in its own pane; MORE the ball look and celebration earned by
+   * Settings, one screen per tab and nothing that scrolls (docs/UX.md): slim tabs, the rows two by two, each row one
+   * line (its name and its value), and one hint line under them. GENERAL is how the game looks and runs (graphics, text
+   * size, camera, colour blind, quick subs, scenes); SOUND the sounds, the music, the crowd, the commentary and, in the
+   * app, vibration; CONTROLS the pass assistance, switching, finishing and the thumbstick (the hint line says what the
+   * value just picked does); KEYS rebinds the keyboard and PAD the gamepad, every action on screen at once; MORE the ball look and celebration earned by
    * levelling up, BACKUP (`opts.backup`: the main menu offers it, the pause menu not) and FEEDBACK. REMOVE ADS sits in
    * the header on every tab where the app sells it. `tab` picks the one shown first (the pause menu opens on
    * CONTROLS; GENERAL, the main menu's, comes back to the session's last tab). Every change is saved and applied at
@@ -2116,33 +2141,37 @@ export class Menus {
           ${shellTop('SETTINGS', '', noAdsBtn)}
           <nav class="seg mc-tabs set-nav" role="tablist">
             <button data-tab="general" role="tab">GENERAL</button>
+            <button data-tab="sound" role="tab">SOUND</button>
             <button data-tab="controls" role="tab">CONTROLS</button>
             <button data-tab="keys" role="tab">KEYS</button>
+            <button data-tab="pad" role="tab">PAD</button>
             <button data-tab="more" role="tab">MORE</button>
           </nav>
           <div class="mc-body set-body">
             <div class="set-pane set-grid toggles" data-pane="general" role="tabpanel">
-              <button data-k="sfx"></button>
-              <button data-k="music"></button>
               <button data-k="quality"></button>
               <button data-k="textSize"></button>
-              ${hapticsAvailable() ? '<button data-k="vibration"></button>' : ''}
-              ${this.onReminders ? '<button data-k="reminders"></button>' : ''}
               <button data-k="camZoom"></button>
-              <button data-k="crowd"></button>
-              <button data-k="commentary"></button>
               <button data-k="colorblind"></button>
+              ${this.onReminders ? '<button data-k="reminders"></button>' : ''}
               <button data-k="quickSubs"></button>
               <button data-k="sideShows"></button>
+              <button data-k="pressRoom"></button>
+              <button data-k="scenes"></button>
+            </div>
+            <div class="set-pane set-grid toggles" data-pane="sound" role="tabpanel">
+              <button data-k="sfx"></button>
+              <button data-k="music"></button>
+              <button data-k="crowd"></button>
+              <button data-k="commentary"></button>
+              ${hapticsAvailable() ? '<button data-k="vibration"></button>' : ''}
             </div>
             <div class="set-pane set-grid ctl-grid" data-pane="controls" role="tabpanel">
               ${rows.map(ctlRow).join('')}
               ${touchFirst() ? '<div class="set-row" data-c="stick"><span id="ctl-stick">THUMBSTICK</span><div class="seg set-seg" role="radiogroup" aria-labelledby="ctl-stick"><button data-stick="floating" role="radio">FLOATING</button><button data-stick="fixed" role="radio">FIXED</button></div></div>' : ''}
             </div>
-            <div class="set-pane kb-pane" data-pane="keys" role="tabpanel">
-              <div class="pane"><div class="pane-h"><b>KEYBOARD</b><span class="grow"></span><button class="btn btn-white kb-reset" data-reset="keys">RESET</button></div><div class="pane-scroll kb-grid">${KEY_ACTIONS.map(keyRow).join('')}</div></div>
-              <div class="pane"><div class="pane-h"><b>GAMEPAD</b><span class="grow"></span><button class="btn btn-white kb-reset" data-reset="pad">RESET</button></div><div class="pane-scroll kb-grid pad">${PAD_ACTIONS.map(padRow).join('')}</div></div>
-            </div>
+            <div class="set-pane kb-grid" data-pane="keys" role="tabpanel">${KEY_ACTIONS.map(keyRow).join('')}<div class="kb-row last"><button class="btn btn-white kb-reset" data-reset="keys">RESET KEYS</button></div></div>
+            <div class="set-pane kb-grid pad" data-pane="pad" role="tabpanel">${PAD_ACTIONS.map(padRow).join('')}<div class="kb-row last"><button class="btn btn-white kb-reset" data-reset="pad">RESET PAD</button></div></div>
             <div class="set-pane set-grid toggles" data-pane="more" role="tabpanel">
               <button data-k="ballSkin"></button>
               <button data-k="celebration"></button>
@@ -2165,7 +2194,7 @@ export class Menus {
       hintEl.className = `set-hint mc-hint1 ${kind}`;
     };
     let shown: SettingsTab = tab;
-    const tabHint = () => hint(shown === 'keys' ? 'TAP A BOX, THEN PRESS THE NEW KEY OR BUTTON. ESC CANCELS'
+    const tabHint = () => hint(shown === 'keys' ? 'TAP A BOX, THEN PRESS THE NEW KEY. ESC CANCELS' : shown === 'pad' ? 'TAP A BOX, THEN PRESS THE NEW BUTTON'
       : shown === 'more' ? `${lynxSvg(1, STUDIO_BLUE, '#fff', 'lynx sm')}Blocky League v${APP_VERSION} by ${STUDIO}` : '');
     const showTab = (t: SettingsTab) => {
       shown = t;
@@ -2393,7 +2422,7 @@ export class Menus {
 
     const labels: Record<string, string> = {
       sfx: 'SOUND FX', crowd: 'CROWD', music: 'MUSIC', commentary: 'COMMENTARY', colorblind: 'COLOUR BLIND', quality: 'GRAPHICS',
-      camZoom: 'CAMERA', ballSkin: 'BALL', celebration: 'CELEBRATION', quickSubs: 'QUICK SUBS', sideShows: 'EXTRA SCENES', textSize: 'TEXT SIZE', vibration: 'VIBRATION', reminders: 'REMINDERS',
+      camZoom: 'CAMERA', ballSkin: 'BALL', celebration: 'CELEBRATION', quickSubs: 'QUICK SUBS', sideShows: 'EXTRA SCENES', pressRoom: 'PRESS CONFERENCES', scenes: 'CUTSCENES', textSize: 'TEXT SIZE', vibration: 'VIBRATION', reminders: 'REMINDERS',
     };
     const VIB: HapticLevel[] = ['off', 'light', 'full'];
     const draw = () => {
@@ -2431,6 +2460,17 @@ export class Menus {
           b.innerHTML = `<span>${labels[k]}</span><b class="${lv === 'off' ? 'off' : ''}">${lv.toUpperCase()}</b>`;
           return;
         }
+        if (k === 'scenes') {
+          // The short scenes (ui/scenes.ts): whole, only their big moment, or none.
+          const m = sceneMode(s.scenes);
+          b.innerHTML = `<span>${labels[k]}</span><b class="${m === 'off' ? 'off' : ''}">${m.toUpperCase()}</b>`;
+          return;
+        }
+        if (k === 'pressRoom') {
+          // Before career matches (meta/press.ts): ON (about every third match and every big one), BIG MATCHES, OFF.
+          b.innerHTML = `<span>${labels[k]}</span><b class="${v === 'off' ? 'off' : ''}">${v === 'big' ? 'BIG MATCHES' : v === 'off' ? 'OFF' : 'ON'}</b>`;
+          return;
+        }
         const on = k === 'colorblind' ? v === true : k === 'quickSubs' || k === 'sideShows' ? v !== false : v;
         const val = k === 'quality' ? String(v).toUpperCase() : k === 'camZoom' ? (s.camZoom ?? 'normal').toUpperCase() : on ? 'ON' : 'OFF';
         b.innerHTML = `<span>${labels[k]}</span><b class="${on === false ? 'off' : ''}">${val}</b>`;
@@ -2463,6 +2503,8 @@ export class Menus {
         else if (k === 'textSize') s.textSize = nextTextSize(s.textSize);
         else if (k === 'quickSubs') s.quickSubs = s.quickSubs === false;
         else if (k === 'sideShows') s.sideShows = s.sideShows === false;
+        else if (k === 'scenes') s.scenes = nextSceneMode(s.scenes);
+        else if (k === 'pressRoom') s.pressRoom = s.pressRoom === 'off' ? 'on' : s.pressRoom === 'big' ? 'off' : 'big';
         else if (k === 'reminders') {
           // (On needs the phone's own yes, asked now; until it comes the row says OFF.)
           const want = !s.reminders;

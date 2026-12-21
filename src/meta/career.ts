@@ -49,7 +49,7 @@ import {
 // cards and the club's week.
 import { pinCeil, readGrow, traitLift, type GrowPlayer } from './growth';
 import { defaultStaff, readStaff, type StaffState } from './staff';
-import { addTimeline, afterAnyMatch, defaultEvents, readEvents, rollEvents, rollPress, type EventsState } from './events';
+import { addTimeline, afterAnyMatch, defaultEvents, pressWeekOff, readEvents, rollEvents, type EventsState } from './events';
 import { INJURED_DIP, matchXp, openAll, seasonStart, seasonTurn, weekTick } from './week';
 import { sep } from '../ui/text';
 import { archiveCareerHonours, type MasteryState } from './mastery';
@@ -858,8 +858,7 @@ export function resolveCompTie(state: CareerState, my: number, their: number, wo
     });
   }
   checkBoard(state);
-  // (A semi final or a final next: the press wants a word.)
-  rollPress(state);
+  pressWeekOff(state);
   return out;
 }
 
@@ -954,7 +953,7 @@ export function resolveCupTie(state: CareerState, my: number, their: number, won
     afterAnyMatch(state, out.won, forfeit);
     cupHeadline(state, 'Blocky Cup', ROUND_NAMES[out.round], out.won, out.trophy);
     checkBoard(state);
-    rollPress(state);
+    pressWeekOff(state);
   }
   return out;
 }

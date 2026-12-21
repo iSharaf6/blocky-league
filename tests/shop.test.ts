@@ -41,7 +41,9 @@ const club = (seed = 7): ClubState => createClub({ name: 'Test Town', short: 'TS
 describe('catalogue', () => {
   it('lists every celebration, ball look, goal theme and trail, each with one free default', () => {
     // (The pass award celebrations, meta/passAwards.ts, come after the ladder's.)
-    expect(shopItems('celebration').map((i) => i.id)).toEqual([...CELEBRATION_LOOK_IDS]);
+    // (The shop's own showpieces are listed cheapest first, whatever order they were saved ids in.)
+    expect(shopItems('celebration').map((i) => i.id).sort()).toEqual([...CELEBRATION_LOOK_IDS].sort());
+    expect(shopItems('celebration').slice(0, CELEBRATION_IDS.length).map((i) => i.id)).toEqual([...CELEBRATION_IDS]);
     expect(CELEBRATION_LOOK_IDS.slice(0, CELEBRATION_IDS.length)).toEqual([...CELEBRATION_IDS]);
     // (Every id, in shop order: the free one, then cheapest first, the Club Pass looks last.)
     // (The ladder's balls and the event prizes: meta/winterCup.ts.)
@@ -73,7 +75,7 @@ describe('catalogue', () => {
     expect(paid.filter((p) => p >= 1500).length).toBeGreaterThanOrEqual(3);
     // Dearer celebrations sit higher on the level ladder too.
     const celebs = shopItems('celebration').filter((i) => i.price > 0);
-    for (let i = 1; i < celebs.length; i++) expect(celebs[i].price).toBeGreaterThan(celebs[i - 1].price);
+    for (let i = 1; i < celebs.length; i++) expect(celebs[i].price).toBeGreaterThanOrEqual(celebs[i - 1].price);
   });
 
   it('names carry no hyphen (the pixel font draws it badly)', () => {

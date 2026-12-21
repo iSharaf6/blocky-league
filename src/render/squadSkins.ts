@@ -1,8 +1,10 @@
 import { SQUAD_SKIN_IDS, type SquadSkinId } from '../core/save';
-import type { PlayerDef } from '../sim/types';
+import type { Look, PlayerDef } from '../sim/types';
 import { FX, type Cell, cellHash } from './kitDesigns';
 import { mix, shade } from './palette';
-import { VoxelGrid } from './voxel';
+import { MORE, moreSkin } from './squadSkinsMore';
+import { INK, WHITE, fill, partOf, type Put, type SquadKit, type SquadPart, type SquadVariant } from './squadParts';
+import type { VoxelGrid } from './voxel';
 
 /**
  * SQUAD SKINS (meta/shop.ts sells them, core/save.ts SQUAD_SKIN_IDS): the whole side, keeper and all, as something
@@ -24,14 +26,19 @@ import { VoxelGrid } from './voxel';
  * - statue: nothing but the boots and gloves. Hair looks are cast in gold; headgear and shades are worn over it.
  * - dinosaur, shark: hair, headgear, shades, gloves and boots.
  * - gingerbread man: hair, shades, gloves and boots, and all headgear but the ice cream hat, made to sit on him.
+ * - knight, panda, alien: hair, shades, gloves and boots, and all headgear but the halo (and on a knight the crowns,
+ *   worn on a plain helm). Ninja, pirate: hair, headgear, shades, gloves and boots. Skeleton: hair, gloves and boots;
+ *   headgear and shades are worn on a skull the size of his own head.
  * - The captain's armband stays on every one of them.
+ *
+ * The second six (knight, ninja, pirate, panda, alien, skeleton) are painted in render/squadSkinsMore.ts.
  *
  * Each part is painted in the coordinates of the part it stands in for (characters.ts): the head's skin cube x 0..8
  * (the face at 8), y 0..8, z 0..8; the torso x 0 (back) .. 4, y 0..6, z 0..7; an arm x 0..2, y 0 (fingertips) .. 4;
  * a leg x 0..1 (toe cap 2), y 0..4. PAD says how far outside that each may reach.
  */
 
-export type { SquadSkinId };
+export type { SquadKit, SquadPart, SquadSkinId, SquadVariant };
 
 /** The skin `id` names, or null (none worn, or one this build does not know). */
 export function squadSkinOf(id: string | undefined): SquadSkinId | null {
@@ -40,62 +47,13 @@ export function squadSkinOf(id: string | undefined): SquadSkinId | null {
 
 /** Does this headgear look stay on a captain in this skin (see the list above)? */
 export function squadKeepsHeadgear(skin: SquadSkinId, head: string): boolean {
+  if (moreSkin(skin)) return MORE[skin].hats === 'all' || MORE[skin].hats.includes(head);
   return skin === 'squadgold' || (skin === 'squadastro' && head === 'halo') || (skin === 'squadginger' && head === 'icecreamhat');
 }
-export const squadKeepsShades = (skin: SquadSkinId): boolean => skin === 'squadgold';
+export const squadKeepsShades = (skin: SquadSkinId): boolean => skin === 'squadgold' || skin === 'squadskeleton';
 export const squadKeepsBoots = (skin: SquadSkinId): boolean => skin === 'squadrobot';
 
-/** A part's voxels, and where the part's own (0, 0, 0) is in them. */
-export interface SquadPart {
-  g: VoxelGrid;
-  o: readonly [number, number, number];
-}
-
-type Box = readonly [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number];
-/** How far each part may reach (first cell to last, in the part's own coordinates). */
-const PAD: { readonly [k in 'head' | 'torso' | 'arm' | 'leg']: Box } = {
-  head: [-5, 0, -4, 14, 15, 12],
-  torso: [-7, 0, 0, 5, 6, 7],
-  arm: [-3, -2, -2, 3, 4, 3],
-  leg: [-1, 0, -1, 4, 4, 3],
-};
-
-/** Paint cell (x, y, z) of a part: a colour, or a colour and its fx (null clears it). */
-type Put = (x: number, y: number, z: number, c: Cell | null) => void;
-
-function partOf(kind: keyof typeof PAD, base?: VoxelGrid): { part: SquadPart; put: Put; has: (x: number, y: number, z: number) => boolean } {
-  const [x0, y0, z0, x1, y1, z1] = PAD[kind];
-  const g = new VoxelGrid(x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1);
-  const put: Put = (x, y, z, c) => {
-    if (c === null) g.set(x - x0, y - y0, z - z0, null);
-    else if (typeof c === 'number') g.set(x - x0, y - y0, z - z0, c);
-    else g.set(x - x0, y - y0, z - z0, c[0], c[1]);
-  };
-  if (base) {
-    for (let x = 0; x < base.nx; x++) for (let y = 0; y < base.ny; y++) for (let z = 0; z < base.nz; z++) {
-      const v = base.get(x, y, z);
-      if (v) put(x, y, z, [v & 0xffffff, base.fx(x, y, z)]);
-    }
-  }
-  return { part: { g, o: [-x0, -y0, -z0] }, put, has: (x, y, z) => g.filled(x - x0, y - y0, z - z0) };
-}
-
-/** A box of cells, corners included. */
-function fill(put: Put, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, c: Cell | null): void {
-  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) put(x, y, z, c);
-}
-
 // ------------------------------------------------------------------ who is who
-
-/** What sets one man of a squad apart from the next: three draws from his number (see squadVariant) and his own hash. */
-export interface SquadVariant {
-  /** 0..4, 0..4 and 0..5: never all three the same for two different numbers from 0 to 99. */
-  a: number;
-  b: number;
-  c: number;
-  /** A colour draw, 0..5, from the man himself. */
-  d: number;
-}
 
 function hashOf(s: string): number {
   let h = 2166136261;
@@ -118,7 +76,8 @@ export function squadVariant(def: Pick<PlayerDef, 'id' | 'number'>): SquadVarian
 const midnight = (v: SquadVariant): boolean => v.a === 2;
 
 /** What a part of this man in this skin is cached under: the same string, the same voxels. */
-export function squadKey(skin: SquadSkinId, v: SquadVariant): string {
+export function squadKey(skin: SquadSkinId, v: SquadVariant, look?: Pick<Look, 'skin' | 'hairColor'>): string {
+  if (moreSkin(skin)) return `${skin}-${MORE[skin].key(v)}${MORE[skin].face && look ? `-${look.skin}.${look.hairColor}` : ''}`;
   switch (skin) {
     case 'squadrobot': return `${skin}-${v.a}${v.b}${v.c}${v.d}`;
     case 'squadastro': return `${skin}-${midnight(v) ? 1 : 0}`;
@@ -129,15 +88,7 @@ export function squadKey(skin: SquadSkinId, v: SquadVariant): string {
   }
 }
 
-/** The colours a part takes from the kit he is in. */
-export interface SquadKit {
-  shirt: number;
-}
-
 // ------------------------------------------------------------------ colours
-
-const INK = 0x16161c;
-const WHITE = 0xffffff;
 
 /** ROBOT: the plate and its lit eyes. */
 const PLATE = [0xb4c0ce, 0x5f9ad6, 0xdf7f3a, 0xe8b23a, 0x35b8b0, 0x9a80dc] as const;
@@ -159,7 +110,8 @@ const CANE = 0xf0384e;
 const SWEETS = [0xff4a7a, 0xffd23a, 0x4ac8ff, 0xb07cff, 0xff8a2b, 0x62e0c0] as const;
 
 /** The colour of his hide where the kit leaves him bare: forearms and knees (characters.ts paints them in the kit's way). */
-export function squadHide(skin: SquadSkinId, v: SquadVariant): number {
+export function squadHide(skin: SquadSkinId, v: SquadVariant, kit: SquadKit): number {
+  if (moreSkin(skin)) return MORE[skin].hide(v, kit);
   switch (skin) {
     case 'squadrobot': return PLATE[v.c];
     case 'squadastro': return 0xf2f4f8;
@@ -174,6 +126,7 @@ export function squadHide(skin: SquadSkinId, v: SquadVariant): number {
 
 /** His head in this skin. `own` is the head he would have had (his hair, or his hair look): the statue is cast from it. */
 export function squadHead(skin: SquadSkinId, v: SquadVariant, kit: SquadKit, own: () => SquadPart, hatted: boolean): SquadPart {
+  if (moreSkin(skin)) return MORE[skin].head(v, kit, hatted);
   switch (skin) {
     case 'squadrobot': return robotHead(v);
     case 'squadastro': return astroHead(v, kit);
@@ -574,7 +527,8 @@ function gingerTop(v: SquadVariant, put: Put, has: (x: number, y: number, z: num
 // ------------------------------------------------------------------ torso, arms, legs
 
 /** His torso: the kit's own (`base`), and what this skin hangs on it. */
-export function squadTorso(skin: SquadSkinId, v: SquadVariant, base: VoxelGrid): SquadPart {
+export function squadTorso(skin: SquadSkinId, v: SquadVariant, base: VoxelGrid, kit: SquadKit): SquadPart {
+  if (moreSkin(skin)) return MORE[skin].torso(v, base, kit);
   const { part, put } = partOf('torso', base);
   switch (skin) {
     case 'squadastro':
@@ -606,7 +560,8 @@ export function squadTorso(skin: SquadSkinId, v: SquadVariant, base: VoxelGrid):
 }
 
 /** The arm on `side` (-1 his left, 1 his right): the kit's own (`base`), its forearm and hand in this skin. */
-export function squadArm(skin: SquadSkinId, v: SquadVariant, side: -1 | 1, base: VoxelGrid): SquadPart {
+export function squadArm(skin: SquadSkinId, v: SquadVariant, side: -1 | 1, base: VoxelGrid, kit: SquadKit): SquadPart {
+  if (moreSkin(skin)) return MORE[skin].arm(v, side, base, kit);
   const { part, put } = partOf('arm', base);
   // (Across the arm from the inside out: 0 and 1 are the arm, 2 stands off it, away from his body.)
   const Z = (k: number) => (side < 0 ? 1 - k : k);
@@ -654,7 +609,8 @@ export function squadArm(skin: SquadSkinId, v: SquadVariant, side: -1 | 1, base:
 }
 
 /** The leg on `side`: the kit's own (`base`), its knee and foot in this skin. */
-export function squadLeg(skin: SquadSkinId, v: SquadVariant, side: -1 | 1, base: VoxelGrid, bootLook: boolean): SquadPart {
+export function squadLeg(skin: SquadSkinId, v: SquadVariant, side: -1 | 1, base: VoxelGrid, bootLook: boolean, kit: SquadKit): SquadPart {
+  if (moreSkin(skin)) return MORE[skin].leg(v, side, base, kit);
   const { part, put } = partOf('leg', base);
   const Z = (k: number) => (side < 0 ? 2 - k : k);
   switch (skin) {

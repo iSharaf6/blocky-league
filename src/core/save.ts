@@ -82,6 +82,10 @@ export interface Settings {
   quickSubs?: boolean;
   /** Side shows: the commentary cam and the other corner pictures in a match (default on; game/sideShow.ts). */
   sideShows?: boolean;
+  /** PRESS CONFERENCES before a career match (meta/press.ts): 'on' (the default), 'big' matches only, or 'off'. */
+  pressRoom?: 'on' | 'big' | 'off';
+  /** SCENES (ui/scenes.ts: the team talk, a sale, going up): whole, only their big moment, or none. Default 'on'. */
+  scenes?: 'on' | 'short' | 'off';
   /** ROAD TO GLORY's "how it works" panel has been shown once (ui/career.ts; it stays one tap away on the hub). */
   roadIntroSeen?: boolean;
   /** Menu and HUD text size (Settings > TEXT SIZE; ui/textSize.ts). MEDIUM is the designed size; touch controls, pitch and camera never change. */
@@ -170,6 +174,8 @@ export function normalizeSettings(raw: unknown): Settings {
   if (typeof s.colorblind !== 'boolean') s.colorblind = false;
   if (typeof s.quickSubs !== 'boolean') s.quickSubs = true;
   if (typeof s.sideShows !== 'boolean') s.sideShows = true;
+  if (s.pressRoom !== 'big' && s.pressRoom !== 'off') s.pressRoom = 'on';
+  if (s.scenes !== 'short' && s.scenes !== 'off') s.scenes = 'on';
   if (typeof s.roadIntroSeen !== 'boolean') s.roadIntroSeen = false;
   if (!TEXT_SIZES.includes(s.textSize as TextSize)) s.textSize = 'medium';
   if (s.ballSkin !== undefined && !(BALL_LOOK_IDS as readonly string[]).includes(s.ballSkin)) s.ballSkin = undefined;
@@ -1054,7 +1060,7 @@ export const CELEBRATION_NAMES: { readonly [k in CelebrationId]: string } = {
 export const AWARD_CELEBRATION_IDS = ['bowling', 'leapfrog', 'shoulders'] as const;
 export type AwardCelebrationId = (typeof AWARD_CELEBRATION_IDS)[number];
 /** Celebrations sold in the SHOP only (no level earns them). Saved and owned: never rename or drop one. */
-export const SHOP_CELEBRATION_IDS = ['jetpack', 'djdrop', 'throne', 'trexride'] as const;
+export const SHOP_CELEBRATION_IDS = ['jetpack', 'djdrop', 'throne', 'trexride', 'ufolift', 'racecar', 'cannon', 'rockstar', 'surfwave'] as const;
 export type ShopCelebrationId = (typeof SHOP_CELEBRATION_IDS)[number];
 /** Every celebration a save can choose: the ladder's, the shop's own and the pass awards'. */
 export const CELEBRATION_LOOK_IDS = [...CELEBRATION_IDS, ...SHOP_CELEBRATION_IDS, ...AWARD_CELEBRATION_IDS] as const;
@@ -1123,7 +1129,9 @@ export const LOOK_SLOTS = ['squad', 'hair', 'head', 'arm', 'boots', 'gloves', 's
 export type LookSlot = (typeof LOOK_SLOTS)[number];
 /** Saved and owned: never rename or drop one; new ones go before the pass ids. */
 /** SQUAD SKINS (render/squadSkins.ts): the whole team, keeper and all, as something else. Its kit still shows. */
-export const SQUAD_SKIN_IDS = ['squadrobot', 'squadastro', 'squadgold', 'squaddino', 'squadshark', 'squadginger'] as const;
+export const SQUAD_SKIN_IDS = ['squadrobot', 'squadastro', 'squadgold', 'squaddino', 'squadshark', 'squadginger',
+  'squadknight', 'squadninja', 'squadpirate', 'squadpanda', 'squadalien', 'squadskeleton',
+] as const;
 export type SquadSkinId = (typeof SQUAD_SKIN_IDS)[number];
 export const LOOK_IDS = [
   ...SQUAD_SKIN_IDS,
@@ -1141,6 +1149,7 @@ export type LookId = (typeof LOOK_IDS)[number];
 export const PASS_LOOK_SLOT: readonly LookSlot[] = ['head', 'boots', 'head', 'shades', 'arm', 'shades', 'head', 'gloves', 'hair', 'boots', 'gloves', 'head'];
 export const LOOK_SLOT_OF: { readonly [k in LookId]: LookSlot } = {
   squadrobot: 'squad', squadastro: 'squad', squadgold: 'squad', squaddino: 'squad', squadshark: 'squad', squadginger: 'squad',
+  squadknight: 'squad', squadninja: 'squad', squadpirate: 'squad', squadpanda: 'squad', squadalien: 'squad', squadskeleton: 'squad',
   bun: 'hair', tips: 'hair', mohawk: 'hair', afro: 'hair', spikes: 'hair', flamehair: 'hair',
   headband: 'head', sweatband: 'head', halo: 'head', icecrown: 'head', crown: 'head', dinohood: 'head', diverhelm: 'head', icecreamhat: 'head',
   armband: 'arm', armrainbow: 'arm', armgold: 'arm',
@@ -1155,7 +1164,7 @@ export const LOOK_SLOT_OF: { readonly [k in LookId]: LookSlot } = {
  * STADIUM STYLE: decorative layers on your ground in every HOME match (render/stadiumStyle.ts), one per slot. Never
  * structural (the career's stadium levels own the stands) and never anything that changes play.
  */
-export const DECOR_SLOTS = ['pitch', 'net', 'flags', 'seats', 'tifo', 'kickoff', 'lights', 'mascot'] as const;
+export const DECOR_SLOTS = ['world', 'pitch', 'net', 'flags', 'seats', 'tifo', 'kickoff', 'song', 'lights', 'mascot'] as const;
 export type DecorSlot = (typeof DECOR_SLOTS)[number];
 /** Saved and owned: never rename or drop one. */
 /** Signature Club Pass stadium pieces share the month's permanent identity, separate from ordinary coin decor. */
@@ -1171,6 +1180,9 @@ export const DECOR_IDS = [
   'kickconfetti', 'kickfire', 'kickpyro',
   'lightclub', 'lightshow',
   'mascotbear', 'mascotrobot', 'mascotdragon', 'mascotdino', 'mascotshark',
+  'worldmoon', 'worldreef', 'worldcandy', 'worlddino', 'worldcastle', 'worldneon',
+  'kickparachute', 'kickjets', 'kickdragon',
+  'songtrumpet', 'songchip', 'songsamba', 'songrock', 'songdisco', 'songdrop',
   ...PASS_NET_IDS, ...PASS_ENTRY_IDS,
   ...AWARD_DECOR_IDS,
 ] as const;
@@ -1184,6 +1196,10 @@ export const DECOR_SLOT_OF: { readonly [k in DecorId]: DecorSlot } = {
   kickconfetti: 'kickoff', kickfire: 'kickoff', kickpyro: 'kickoff',
   lightclub: 'lights', lightshow: 'lights',
   mascotbear: 'mascot', mascotrobot: 'mascot', mascotdragon: 'mascot', mascotdino: 'mascot', mascotshark: 'mascot',
+  worldmoon: 'world', worldreef: 'world', worldcandy: 'world', worlddino: 'world', worldcastle: 'world', worldneon: 'world',
+  kickparachute: 'kickoff', kickjets: 'kickoff', kickdragon: 'kickoff',
+  // (GOAL SONGS, audio/goalSongs.ts: heard at every goal of yours, home or away.)
+  songtrumpet: 'song', songchip: 'song', songsamba: 'song', songrock: 'song', songdisco: 'song', songdrop: 'song',
   ...(Object.fromEntries(PASS_NET_IDS.map((id) => [id, 'net'])) as { [id in `net${PassId}`]: 'net' }),
   ...(Object.fromEntries(PASS_ENTRY_IDS.map((id) => [id, 'kickoff'])) as { [id in `kick${PassId}`]: 'kickoff' }),
   flagpinwheel: 'flags', kickballoons: 'kickoff', netweb: 'net', mowwaves: 'pitch', lightfairy: 'lights', tifobeach: 'tifo',

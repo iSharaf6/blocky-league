@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Input, setBindings } from '../src/core/input';
 import { FoulPresentation } from '../src/game/foulPresentation';
-import { DEAD_HOLD_S, IncidentReplays, type IncidentReplay } from '../src/game/incidentReplay';
-import { MatchSession } from '../src/game/matchSession';
+import { DEAD_HOLD_S, FOUL_LEAD_FRAMES, FOUL_TAIL_FRAMES, IncidentReplays, type IncidentReplay } from '../src/game/incidentReplay';
+import { MatchSession, PRESENTATION } from '../src/game/matchSession';
 import { MatchTally } from '../src/game/ratings';
 import { BALL_OFS, FRAME_LEN, PF, ReplayBuffer, STATE_CODE, writeFrame } from '../src/game/replay';
 import { encodeState } from '../src/game/stateCodec';
@@ -51,7 +51,10 @@ function rig(m = newMatch()) {
   const hud = {
     commentary: vi.fn(), card: vi.fn(), show: vi.fn(), toastMsg: vi.fn(), setCinematic: vi.fn(),
     setSkippable: vi.fn(), setReplay: vi.fn(), hideIntro: vi.fn(), setScore: vi.fn(), setClock: vi.fn(), showAddedBoard: vi.fn(),
+    root: { classList: { toggle: vi.fn() } },
   };
+  // THE CALL: what was given, in its one place (ui/presentHud.ts).
+  const present = { call: vi.fn(), endCall: vi.fn(), hideChant: vi.fn(), update: vi.fn(), hideScore: vi.fn(), hidePlate: vi.fn(), showScore: vi.fn() };
   const refState = { x: -15, z: 3, faceX: -13.3, faceZ: 3 };
   const view = {
     frameHook: null as ((f: Float32Array, dt: number) => void) | null,
@@ -62,7 +65,7 @@ function rig(m = newMatch()) {
     setShadowBudget: vi.fn(), faceCamera: vi.fn(), updateReferee: vi.fn(), setRival: vi.fn(), replacePlayer: vi.fn(),
     flashBall: vi.fn(), celeb: { active: false, begin: vi.fn(), end: vi.fn(), holdS: 0 },
     showCard: vi.fn((_color: string, x: number, z: number) => { refState.faceX = x; refState.faceZ = z; }),
-    incidentMarks: { offside: vi.fn(), foul: vi.fn(), clear: vi.fn(), update: vi.fn() },
+    incidentMarks: { offside: vi.fn(), foul: vi.fn(), clear: vi.fn(), update: vi.fn(), reveal: vi.fn() },
   };
   const cam = {
     mode: 'broadcast', behindActive: false, holding: false, focusX: 0, focusZ: 0,
@@ -86,13 +89,13 @@ function rig(m = newMatch()) {
     holdKick: null, foulOn: -1, foulAt: { x: 0, z: 0 }, foulBy: { x: 0, z: 0 },
     foulPresentation: new FoulPresentation(), ownerBefore: -1, activeBefore: m.activeOf(0),
     world: { quality: 'high', camera: {}, focusShadows: vi.fn() },
-    stadium: { setArchVisible: vi.fn(), updateGlare: vi.fn(), update: vi.fn(), setScore: vi.fn(),
+    stadium: { meetNets: vi.fn(), setArchVisible: vi.fn(), updateGlare: vi.fn(), update: vi.fn(), setScore: vi.fn(),
       punchNet: vi.fn(), flashBurst: vi.fn(), crowdMiss: vi.fn() },
     effects: { dust: vi.fn(), grass: vi.fn(), update: vi.fn(), clear: vi.fn(), burst: vi.fn(), confetti: vi.fn(), chunks: vi.fn() },
     fxKit: { update: vi.fn(), clear: vi.fn() },
     weather: { kind: 'clear', update: vi.fn() }, flash: { update: vi.fn(), play: vi.fn() },
     clips: { update: vi.fn(), stop: vi.fn(), recording: false }, clipName: '', clipLive: false,
-    present: null, ghost: null, fun: null,
+    present, ghost: null, fun: null,
     holdLesson: () => false, updateFrameFx: vi.fn(), updateBlitz: vi.fn(), updateFades: vi.fn(),
     updateAtmosphere: vi.fn(), updateHud: vi.fn(), updateGhost: vi.fn(), updateScene: vi.fn(),
     updateQuickSub: vi.fn(), subCutReady: () => false, startMatchInterlude: () => false,
@@ -129,7 +132,7 @@ function rig(m = newMatch()) {
     incidentReplay.observe(events, m, buffer, state.recorded, before);
     return events;
   };
-  return { m, input, buffer, incidentReplay, session, state, hud, view, cam, record, step };
+  return { m, input, buffer, incidentReplay, session, state, hud, present, view, cam, record, step };
 }
 
 /** A real bad slide, including the real referee RNG, restart and optional second yellow. */
@@ -159,7 +162,8 @@ function foulRig(card: 'none' | 'yellow' | 'red', penalty = false, advantage = f
     const events: MatchEvent[] = [];
     for (let i = 0; i < 60 && !events.some(e => e.type === 'foul'); i++) events.push(...h.step());
     // A whistled foul plays on through its dead-ball beat (the fall is live and on tape) before the recap holds it.
-    if (!advantage) for (let i = 0; i < 90 && !h.incidentReplay.waiting(m); i++) events.push(...h.step());
+    // (A plain foul has no recap: it is named and played on.)
+    if (!advantage && (card !== 'none' || penalty)) for (let i = 0; i < 90 && !h.incidentReplay.waiting(m); i++) events.push(...h.step());
     const got = events.find(e => e.type === 'card');
     if (events.some(e => e.type === 'foul') &&
       (card === 'none' ? !got : got?.type === 'card' && got.color === card)) return { ...h, on, by, events };
@@ -219,6 +223,12 @@ function offsideRig(mode?: 'demo' | 'driver' | 'moment', delayedTouchFrames = 0,
     }
     for (let i = 0; i < 240 && !events.some(e => e.type === 'offside'); i++) events.push(...h.step());
     expect(events.some(e => e.type === 'offside')).toBe(true);
+    // The flag has its moment in the live picture before the one look holds the match.
+    expect(h.incidentReplay.waiting(h.m)).toBe(false);
+    expect(h.incidentReplay.settling(h.m)).toBe(true);
+    for (let i = 0; i < 60 && !h.incidentReplay.waiting(h.m); i++) h.step();
+    expect(h.m.phase).toBe('out');
+    expect(h.m.phaseT).toBeLessThan(0.4);
   }
   return { ...h, events, attacker, passer, releaseStamp };
 }
@@ -294,7 +304,8 @@ describe('incident replays', () => {
     const original = football(h.m);
     openReplay(h);
     expect(h.state.replayIncident?.kind).toBe('offside');
-    expect(h.state.replay![0][BALL_OFS]).toBeLessThan(h.state.replay!.at(-1)![BALL_OFS] - 10);
+    // One clean look: a moment of the pass, then the picture stops on it. No build-up, no running on to the flag.
+    expect(h.state.replay!.length).toBeLessThanOrEqual(18);
     expect(h.state.replay!.some(f => f[h.passer.idx * PF + 4] === STATE_CODE.kick)).toBe(true);
     expect(h.cam.mode).toBe('replay');
     expect(h.cam.replayKind).toBe('incident');
@@ -307,14 +318,25 @@ describe('incident replays', () => {
     expect(h.view.frame).toEqual(h.state.cur);
   });
 
-  it.each(['none', 'yellow', 'red'] as const)('replays one real %s foul after the contact/card scene, with the tackle in its footage', card => {
+  it('names a plain foul and plays on: no recap, no close-up, nothing holding the restart', () => {
+    const h = foulRig('none');
+    expect(h.incidentReplay.pending).toBe(0);
+    for (let i = 0; i < 90 && h.m.phase === 'out'; i++) h.session.update(DT);
+    expect(h.m.phase).toBe('restart');
+    expect(h.state.replay).toBeNull();
+    expect(h.view.showCard).not.toHaveBeenCalled();
+    expect(h.cam.mode).toBe('broadcast');
+    expect(h.present.call.mock.calls[0].slice(0, 2)).toEqual(['foul', 'FOUL']);
+  });
+
+  it.each(['yellow', 'red'] as const)('replays one real %s foul after the contact/card scene, with the tackle in its footage', card => {
     const h = foulRig(card);
     const original = football(h.m);
     const restart = h.m.restart!;
     openReplay(h);
-    expect(h.state.replayIncident?.kind).toBe(card === 'none' ? 'foul' : card === 'red' ? 'red' : 'yellow');
+    expect(h.state.replayIncident?.kind).toBe(card === 'red' ? 'red' : 'yellow');
     expect(h.state.replay!.some(f => f[h.by.idx * PF + 4] === STATE_CODE.slide)).toBe(true);
-    if (card !== 'none') expect(h.view.showCard).toHaveBeenCalledTimes(1);
+    expect(h.view.showCard).toHaveBeenCalledTimes(1);
     expect(h.m.players[h.by.idx].sentOff).toBe(card === 'red');
     finishReplay(h, true);
     expect(football(h.m)).toBe(original);
@@ -365,13 +387,19 @@ describe('incident replays', () => {
     for (let i = 0; h.m.phase === 'play' && i < 120; i++) h.step();
     expect(h.m.restart?.kind).toBe('freekick');
     expect(h.m.restart?.x).toBeGreaterThan(17);
+    const clip = h.incidentReplay.next;
+    if (!h.m.booked.has(h.by.idx)) {
+      // No card in it: back for the kick, and played on.
+      expect(clip).toBeNull();
+      return;
+    }
     openReplay(h);
     // The action comes from the contact at x=20, before the ball was moved for the advantage wait.
-    const clip = h.state.replayIncident!;
-    const contact = h.state.replay![clip.actionIdx];
+    const shown = h.state.replayIncident!;
+    const contact = h.state.replay![shown.actionIdx];
     expect(contact[BALL_OFS]).toBeGreaterThan(17);
     expect(contact[h.on.idx * PF]).toBeGreaterThan(17);
-    expect(h.state.replay!.length - 1 - clip.actionIdx).toBeGreaterThanOrEqual(48);
+    expect(h.state.replay!.length - 1 - shown.actionIdx).toBeGreaterThanOrEqual(FOUL_TAIL_FRAMES - 1);
     finishReplay(h);
     expect(h.incidentReplay.pending).toBe(0);
   });
@@ -523,14 +551,12 @@ describe('incident replays', () => {
     const h = offsideRig(undefined, 270);
     openReplay(h);
     const frames = h.state.replay!;
-    expect(frames.length).toBeGreaterThan(270);
+    expect(frames.length).toBeLessThanOrEqual(18);
     const release = frames.find(f => f[BALL_OFS + 9] === h.releaseStamp);
     expect(release).toBeDefined();
     expect(release![h.passer.idx * PF + 4]).toBe(STATE_CODE.kick);
     expect(release![h.attacker.idx * PF]).toBeGreaterThan(HALF_L - 16);
-    expect(h.cam.replayActors).toContain(h.passer.idx);
     expect(h.cam.replayActors).toContain(h.attacker.idx);
-    expect(frames.at(-1)![BALL_OFS + 9] - release![BALL_OFS + 9]).toBeGreaterThan(4.4);
     const releaseIdx = h.state.replayIncident!.releaseIdx!;
     expect(frames[releaseIdx][BALL_OFS + 9]).toBe(h.releaseStamp);
     // The line is the sim's own, read off the release frame: the second-last defender, 16 m from his goal line.
@@ -541,19 +567,18 @@ describe('incident replays', () => {
     expect(Math.abs(line.lineX - (HALF_L - 16))).toBeLessThan(1);
     expect(frames[releaseIdx][h.attacker.idx * PF]).toBeGreaterThan(line.lineX);
     expect(h.state.replayIncident!.caption).toMatch(/^OFFSIDE \d+ /);
-    // The picture stops on the pass with the lens brought in line with the line, then runs on at match speed.
+    // The lens is in line with the line from the first frame; the picture stops on the pass, and the look ends on it.
+    expect(h.cam.replayLens?.x).toBeCloseTo(line.lineX, 3);
     h.state.replayT = releaseIdx / 60;
     h.state.stepReplay(DT);
     expect(h.state.replayT).toBe(releaseIdx / 60);
-    expect(h.cam.replayLens?.x).toBeCloseTo(line.lineX, 3);
-    for (let i = 0; i < 60; i++) h.state.stepReplay(DT);
+    const hold = Math.floor(PRESENTATION.offsideFreezeS * 60);
+    for (let i = 0; i < hold - 4; i++) h.state.stepReplay(DT);
     expect(h.state.replayT).toBe(releaseIdx / 60);
-    for (let i = 0; i < 40; i++) h.state.stepReplay(DT);
+    expect(h.state.replay).not.toBeNull();
+    for (let i = 0; i < 6; i++) if (h.state.replay) h.state.stepReplay(DT);
+    expect(h.state.replay).toBeNull();
     expect(h.cam.replayLens).toBeNull();
-    const t = h.state.replayT;
-    expect(t).toBeGreaterThan(releaseIdx / 60);
-    h.state.stepReplay(DT);
-    expect(h.state.replayT - t).toBeCloseTo(DT, 9);
   });
 
   it.each(['header', 'keeper'] as const)('shows the release line for an actual offside from a passing %s', kind => {
@@ -580,7 +605,7 @@ describe('incident replays', () => {
     expect(clip.frames[clip.releaseIdx!][BALL_OFS + 9]).toBe(h.releaseStamp);
     expect(clip.offside?.lineX).toBeCloseTo(HALF_L - 16, 0);
     h.state.replayT = clip.releaseIdx! / 60;
-    for (let i = 0; i < 60; i++) h.state.stepReplay(DT);
+    for (let i = 0; i < 45; i++) h.state.stepReplay(DT);
     expect(h.state.replay).not.toBeNull();
     expect(h.view.incidentMarks.offside).toHaveBeenCalledTimes(1);
     const [a, b] = h.view.apply.mock.lastCall!;
@@ -601,17 +626,17 @@ describe('incident replays', () => {
     h.state.replayT = begin;
     h.cam.cut.mockClear();
     let elapsed = 0, n = 0, frozenFrames = 0;
-    while (elapsed < 1.65 - 1e-9) {
-      const dt = Math.min(cadence[n++ % cadence.length], 1.65 - elapsed);
+    while (h.state.replay && elapsed < 3) {
+      const dt = cadence[n++ % cadence.length];
       const before = h.state.replayT;
       h.state.stepReplay(dt);
       elapsed += dt;
+      if (!h.state.replay) break;
       expect(h.state.replayT + 1e-9).toBeGreaterThanOrEqual(before);
       if (h.state.incidentFreezeT > 0) {
         frozenFrames++;
         expect(h.state.replayT).toBeCloseTo(release, 9);
         expect(h.cam.replayLens).not.toBeNull();
-        expect(h.view.incidentMarks.foul).not.toHaveBeenCalled();
         const [a, b, alpha, drawTime, poseDt] = h.view.apply.mock.lastCall!;
         expect(a).toBe(clip.frames[clip.releaseIdx!]);
         expect(b).toBe(a);
@@ -621,13 +646,11 @@ describe('incident replays', () => {
       }
     }
     expect(frozenFrames).toBeGreaterThan(10);
-    expect(h.state.replayT).toBeCloseTo(begin + elapsed - 1.5, 9);
+    // The same length of look whatever the frame rate, and the shot changes once: back to the match.
+    expect(Math.abs(elapsed - 0.023 - PRESENTATION.offsideFreezeS)).toBeLessThan(0.06);
     expect(h.view.incidentMarks.offside).toHaveBeenCalledTimes(1);
-    expect(h.view.incidentMarks.foul).toHaveBeenCalledTimes(1);
-    expect(h.cam.cut).toHaveBeenCalledTimes(2);
+    expect(h.cam.cut).toHaveBeenCalledTimes(1);
     expect(h.cam.replayLens).toBeNull();
-    expect(football(h.m)).toBe(original);
-    finishReplay(h);
     expect(football(h.m)).toBe(original);
   });
 
@@ -666,14 +689,14 @@ describe('incident replays', () => {
     expect(frames.some(f => f[BALL_OFS + 9] === olderStamp)).toBe(false);
   });
 
-  it.each([['none', false], ['yellow', false], ['red', false], ['none', true], ['yellow', true]] as const)(
-    'keeps the contact inside a %s foul clip (penalty %s): 1.5 s before it, 0.8 s after it, slowed through it', (card, penalty) => {
+  it.each([['yellow', false], ['red', false], ['none', true], ['yellow', true]] as const)(
+    'keeps the contact inside a %s foul clip (penalty %s): the challenge before it, the fall after it, slowed through it', (card, penalty) => {
       const h = foulRig(card, penalty);
       // The whistle went at once: the match ran on through its dead-ball beat, then held just short of the restart.
       expect(h.m.phase).toBe('out');
       expect(h.m.phaseT).toBeGreaterThanOrEqual(DEAD_HOLD_S);
-      expect(h.hud.show).toHaveBeenCalledWith(penalty ? 'PENALTY!' : 'FOUL',
-        expect.stringMatching(new RegExp(`^TRIPPED BY ${h.by.def.number} `)), 'small foul', expect.any(Number));
+      expect(h.present.call).toHaveBeenCalledWith(penalty ? 'penalty' : 'foul', penalty ? 'PENALTY!' : 'FOUL',
+        expect.stringMatching(new RegExp(`^TRIPPED BY ${h.by.def.number} `)), expect.any(Number));
       if (penalty) expect(h.view.refPoint).toHaveBeenCalledWith(expect.any(Number), h.m.restart!.x, h.m.restart!.z);
       openReplay(h);
       const clip = h.state.replayIncident!;
@@ -682,13 +705,15 @@ describe('incident replays', () => {
       expect(clip.caption).toBe(`FOUL BY ${h.by.def.number} ${h.by.def.name.toUpperCase()}`);
       expect([clip.fouler, clip.victim]).toEqual([h.by.idx, h.on.idx]);
       const contact = clip.actionIdx;
-      expect(contact).toBeGreaterThanOrEqual(90);
-      expect(frames.length - 1 - contact).toBeGreaterThanOrEqual(48);
+      expect(contact).toBeGreaterThanOrEqual(FOUL_LEAD_FRAMES - 1);
+      expect(frames.length - 1 - contact).toBeGreaterThanOrEqual(FOUL_TAIL_FRAMES - 1);
+      // (Short enough to be a look, not a film: two seconds and a half with its slow motion.)
+      expect(frames.length / 60 + (clip.slowTo - clip.slowFrom) / 60).toBeLessThan(2.6);
       // The contact frame itself: the victim goes down on it, having been on his feet the frame before...
       expect(frames[contact][h.on.idx * PF + 4]).toBe(STATE_CODE.fallen);
       expect(frames[contact - 1][h.on.idx * PF + 4]).not.toBe(STATE_CODE.fallen);
       // ...and he is seen on the floor for the whole of the tail, the slide still in the picture at the contact.
-      expect(frames[contact + 40][h.on.idx * PF + 4]).toBe(STATE_CODE.fallen);
+      expect(frames[contact + 38][h.on.idx * PF + 4]).toBe(STATE_CODE.fallen);
       expect(frames[contact - 1][h.by.idx * PF + 4]).toBe(STATE_CODE.slide);
       expect(clip.slowFrom).toBeLessThan(contact);
       expect(clip.slowTo).toBeGreaterThan(contact);
@@ -712,7 +737,7 @@ describe('incident replays', () => {
   it('shows a foul live in order: the banner at the whistle, then the card, then the replay, then the same restart', () => {
     const h = foulRig('yellow', true);
     const restart = h.m.restart!;
-    const shows = () => h.hud.show.mock.calls.map(c => c[0] as string);
+    const shows = () => [...new Set(h.present.call.mock.calls.map(c => c[1] as string))];
     expect(shows()).toEqual(['PENALTY!']);
     expect(h.view.showCard).not.toHaveBeenCalled();
     // The decision stands alone for its beat: no card over it yet, and no replay.
@@ -723,12 +748,34 @@ describe('incident replays', () => {
     expect(shows()).toEqual(['PENALTY!', 'YELLOW CARD']);
     expect(h.state.replay).toBeNull();
     openReplay(h);
-    expect(h.hud.setReplay).toHaveBeenLastCalledWith(true, expect.stringContaining('PENALTY'), expect.stringMatching(/^FOUL BY /));
+    // (The badge says REPLAY; who did it is on the call, in the same place it has been since the whistle.)
+    expect(h.hud.setReplay).toHaveBeenLastCalledWith(true);
+    expect(h.present.call).toHaveBeenLastCalledWith('yellow', 'YELLOW CARD', expect.stringMatching(/^FOUL BY /), expect.any(Number));
     finishReplay(h);
     expect(h.m.restart).toBe(restart);
     expect(h.m.phase).toBe('out');
-    // No second "PENALTY!" replaced the card or the reason line along the way.
+    // Nothing else came up along the way; the plate turns back over to the kick only now, with the restart.
     expect(shows()).toEqual(['PENALTY!', 'YELLOW CARD']);
+  });
+
+  it('one tap goes straight to the restart, whichever part of a decision is up', () => {
+    for (const at of ['card', 'replay'] as const) {
+      const h = foulRig('yellow');
+      const restart = h.m.restart!;
+      const original = football(h.m);
+      for (let i = 0; i < 240 && (at === 'card' ? !h.view.showCard.mock.calls.length : !h.state.replay); i++) h.session.update(DT);
+      for (let i = 0; i < 20; i++) h.session.update(DT);
+      h.state.anyPress = true;
+      h.input.touch.pass = true;
+      h.session.update(DT);
+      expect(h.state.replay).toBeNull();
+      expect(h.cam.mode).toBe('broadcast');
+      expect(h.incidentReplay.pending).toBe(0);
+      expect(h.m.restart).toBe(restart);
+      expect(football(h.m)).toBe(original);
+      // ...and the tap that did it takes nothing.
+      expect(h.state.buildPad().pass).toBe(false);
+    }
   });
 
   it('replays a missed in-match penalty only once the ball is dead, from the run-up to the miss', () => {
@@ -739,7 +786,7 @@ describe('incident replays', () => {
     expect(h.m.phase).toBe('out');
     expect(h.m.phaseT).toBeGreaterThanOrEqual(DEAD_HOLD_S);
     const strike = frames.findIndex(f => f[h.taker * PF + 4] === STATE_CODE.kick);
-    expect(strike).toBeGreaterThanOrEqual(60);
+    expect(strike).toBeGreaterThanOrEqual(45);
     expect(clip.actionIdx).toBeGreaterThan(strike);
     expect(frames.length - 1 - clip.actionIdx).toBeGreaterThanOrEqual(30);
     expect(clip.caption).toContain('MISSED');

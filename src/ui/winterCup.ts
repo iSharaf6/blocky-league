@@ -20,6 +20,8 @@ import { buzz } from '../platform/haptics';
 import { cssHex } from '../render/palette';
 import { overall } from '../sim/types';
 import { esc, fmt, mountMeta } from './club';
+import { fixtureTile } from './cup';
+import { townOf } from '../meta/market';
 import { escBack } from './panes';
 import { pixelIcon } from './pixelIcons';
 import { ShopStage, type StageClub } from './shopStage';
@@ -73,7 +75,7 @@ function prizeHtml(app: AppContext, kind: 'ball' | 'kit'): string {
   const mine = owns(app.save, kind, id);
   const on = mine && isEquipped(app.save, kind, id);
   const name = kind === 'ball' ? 'WINTER BALL' : 'WINTER KIT';
-  const how = kind === 'ball' ? `WIN ${WINTER_BALL_WINS} WINTER CUP TIES` : 'LIFT THE WINTER CUP';
+  const how = kind === 'ball' ? `WIN ${WINTER_BALL_WINS} TIES` : 'WIN THE CUP';
   const have = kind === 'ball' ? Math.min(WINTER_BALL_WINS, tot.wins) : Math.min(1, tot.cups);
   const need = kind === 'ball' ? WINTER_BALL_WINS : 1;
   const act = on
@@ -102,7 +104,8 @@ function roadHtml(w: SeasonWinter, due: number): string {
     const res = w.results[i];
     const venue = i === 3 ? 'N' : i === 1 ? 'A' : 'H';
     const reached = i <= w.round && (w.status === 'active' || res !== null);
-    const score = res ? `<b class="sc">${scoreHtml(res.my, res.their)}${res.pens ? '<small>PENS</small>' : ''}</b>` : '<b class="sc tbd">VS</b>';
+    // (Not played yet: what winning it pays, in the score's place.)
+    const score = res ? `<b class="sc">${scoreHtml(res.my, res.their)}${res.pens ? '<small>PENS</small>' : ''}</b>` : `<b class="sc tbd">+${WINTER_ROUND_COINS[i]}</b>`;
     const wdl = res ? `<i class="mc-wdl ${res.won ? 'w' : 'l'}">${res.won ? 'W' : 'L'}</i>` : '<i class="mc-wdl"></i>';
     const who = reached ? `${crestOf(c)}<span class="nm-full">${esc(c.name)}</span><span class="nm-short">${esc(c.short)}</span>` : '<span>STILL TO COME</span>';
     return `<div class="mc-ys wc-ys${due === i ? ' next' : ''}"><span class="mc-ysmd">${WINTER_ROUND_SHORT[i]}</span><span class="mc-chip ${venue === 'H' ? 'home' : venue === 'A' ? 'away' : ''}">${venue}</span><span class="mc-ysopp">${who}</span>${score}${wdl}</div>`;
@@ -116,17 +119,16 @@ export function winterTabHtml(app: AppContext, st: CareerState): string {
   if (!season || !w) return '';
   const live = winterLive();
   const due = dueRound(season);
-  const state = w.status === 'won' ? 'WINNERS' : w.status === 'out' ? `OUT IN THE ${WINTER_ROUND_NAMES[Math.max(0, w.results.findIndex((r) => r && !r.won))]}` : !live ? 'THE EVENT IS OVER' : due >= 0 ? `${WINTER_ROUND_NAMES[due]} NOW` : `${WINTER_ROUND_NAMES[w.round]} AFTER MD ${w.after[w.round]}`;
+  const state = w.status === 'won' ? 'WINNERS' : w.status === 'out' ? `OUT IN THE ${WINTER_ROUND_SHORT[Math.max(0, w.results.findIndex((r) => r && !r.won))]}` : !live ? 'THE EVENT IS OVER' : due >= 0 ? `${WINTER_ROUND_SHORT[due]} NOW` : `${WINTER_ROUND_SHORT[w.round]} AFTER MD ${w.after[w.round]}`;
   winterStills(app, st.club?.kit);
   return `<section class="wc-tab" aria-label="Winter Cup">
       <header class="wc-head">${pixelIcon('freeze', '#2f8fd6', 2)}<b>WINTER CUP</b>${live ? `<em class="wc-days">${winterCountdown()}</em>` : ''}<small>${state}</small></header>
       <div class="mc-fxlist wc-road">${roadHtml(w, due)}</div>
-      <p class="wc-pay">${WINTER_ROUND_SHORT.map((r, i) => `<span>${r} <b>+${WINTER_ROUND_COINS[i]}</b></span>`).join('')}</p>
       <div class="wc-prizes">${prizeHtml(app, 'ball')}${prizeHtml(app, 'kit')}</div>
     </section>`;
 }
 
-/** The Winter Cup rounds due after league matchday `md` (index), as rows in the fixture list. */
+/** The Winter Cup rounds due after league matchday `md` (index), as tiles among the fixtures. */
 export function winterRowsAfter(season: SeasonState, md: number): string {
   const w = season.winter;
   if (!w) return '';
@@ -137,12 +139,12 @@ export function winterRowsAfter(season: SeasonState, md: number): string {
     const res = w.results[i];
     // (A round you never reached, or one the event's end took away, is left out.)
     if (!res && (w.status !== 'active' || i < w.round || !winterLive())) return;
-    const c = w.clubs[i];
-    const venue = i === 3 ? 'N' : i === 1 ? 'A' : 'H';
-    const score = res ? `<b class="sc">${scoreHtml(res.my, res.their)}${res.pens ? '<small>PENS</small>' : ''}</b>` : '<b class="sc tbd">VS</b>';
-    const wdl = res ? `<i class="mc-wdl ${res.won ? 'w' : 'l'}">${res.won ? 'W' : 'L'}</i>` : '<i class="mc-wdl"></i>';
-    const who = i <= w.round ? `${crestOf(c)}<span class="nm-full">${esc(c.name)}</span><span class="nm-short">${esc(c.short)}</span>` : '<span>WINTER CUP</span>';
-    out += `<div class="mc-ys cup wc-ys${due === i ? ' next' : ''}"><span class="mc-ysmd wc-md" aria-label="Winter Cup ${WINTER_ROUND_NAMES[i].toLowerCase()}">${WINTER_ROUND_SHORT[i]}</span><span class="mc-chip ${venue === 'H' ? 'home' : venue === 'A' ? 'away' : ''}">${venue}</span><span class="mc-ysopp">${who}</span>${score}${wdl}</div>`;
+    const c = i <= w.round ? w.clubs[i] : undefined;
+    out += fixtureTile({
+      tag: WINTER_ROUND_SHORT[i], venue: i === 3 ? 'N' : i === 1 ? 'A' : 'H', who: c ? townOf(c.name) : 'WINTER CUP', kit: c?.kit, cls: 'wc-ys', next: due === i,
+      score: res ? `${scoreHtml(res.my, res.their)}${res.pens ? '<small>P</small>' : ''}` : undefined, res: res ? (res.won ? 'w' : 'l') : undefined,
+      aria: `Winter Cup, ${WINTER_ROUND_NAMES[i].toLowerCase()}, ${c?.name ?? 'still to come'}`,
+    });
   });
   return out;
 }

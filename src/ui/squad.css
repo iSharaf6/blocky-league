@@ -194,7 +194,7 @@
 .tx-p.drag-src { opacity: 0.35; }
 .tx-p.sel .tx-shirt { transform: translateY(-3px); }
 
-/* ----- the bench pane: chips in a grid, the only thing that scrolls ----- */
+/* ----- the bench pane: chips in a grid, all of them on screen ----- */
 
 .sq-benchpane { min-width: 0; }
 /* (ROTATE and TEAM TALK beside AUTO PICK on a 667 wide phone: the buttons take a second line, never off the pane.) */
@@ -202,7 +202,16 @@
 .sq-benchpane > .pane-h { flex-wrap: wrap; row-gap: 4px; padding: 3px 4px 0 0; }
 .sq-benchpane > .pane-h > .grow:not(:empty) { min-width: min(100%, 120px); }
 
-.sq-list { padding: 2px 4px 6px 2px; }
+.sq-list { flex: 1 1 auto; min-height: 0; padding: 2px 4px 3px 2px; }
+
+/* A full squad (12 off the pitch): three to a row, the position told by the number's colour, so the last reserve is
+   on screen with the first. */
+.sq-list.full .sq-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.sq-list.full .sq-sub { margin: 5px 0 3px; line-height: 1; }
+.sq-list.full .sq-chip { grid-template-columns: 24px minmax(0, 1fr); gap: 4px; min-height: 38px; padding: 2px 3px 2px 2px; font-size: 13px; }
+.sq-list.full .sq-role { display: none; }
+.sq-list.full .sq-chip .sq-ovr { min-width: 26px; font-size: 13px; }
+.sq-list.full .sq-num { font-size: 13px; }
 
 .sq-grid {
   list-style: none;
@@ -224,7 +233,10 @@
   appearance: none;
   width: 100%;
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto 32px;
+  /* (One line however many bits: an injury badge once sent the OVR to a second.) */
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
   align-items: center;
   gap: 6px;
   min-height: 40px;
@@ -237,6 +249,8 @@
   text-align: left;
   cursor: pointer;
   -webkit-touch-callout: none;
+  /* (Nothing round it scrolls: a finger that moves on a chip is a drag, whichever way it goes.) */
+  touch-action: none;
   transition: transform 0.08s, box-shadow 0.08s;
 }
 
@@ -277,6 +291,8 @@
   font: 400 14px / 1 var(--round);
 }
 
+.sq-chip .sq-ovr { min-width: 32px; }
+
 .sq-chip.sel {
   background: var(--yellow);
   transform: translateY(-2px);
@@ -314,8 +330,10 @@
 .tx.shell .tx-ment button { min-height: 36px; padding: 4px 2px 3px; font-size: 13px; }
 
 /* SUGGESTED SUBS: one row per change, one tap each (SUB ALL in the pane header does the lot). */
-.tx-sugg { display: grid; gap: 6px; margin-bottom: 8px; }
-.tx-sugg:empty { display: none; }
+.tx-sugg { display: grid; gap: 6px; }
+.tx-sugg[hidden], .tx-subs[hidden] { display: none; }
+.tx-views { flex: none; }
+.tx.shell .tx-views .seg button { min-height: 32px; padding: 3px 10px 2px; font-size: 12px; white-space: nowrap; }
 
 .tx-sg {
   appearance: none;
@@ -380,49 +398,57 @@
 
 /* ===== TRAIN: master (the squad) and detail (the picked player, his +2 buttons pinned) ===== */
 
-.tr-list { display: grid; align-content: start; gap: 5px; padding: 2px 4px 6px 2px; }
+/* Who to train next: his face, the stat, and the one button (the whole tab is this button). */
+.tr-next {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 6px 7px;
+  background: var(--ink);
+  color: #fff;
+}
+.tr-next .face { --fs: 44px; }
+.tr-next.done { grid-template-columns: 1fr; justify-items: center; padding: 14px; font: 400 14px var(--round); color: var(--yellow); }
+.tr-nx { display: grid; gap: 2px; min-width: 0; }
+.tr-nx small { font: 400 max(11px, var(--fs-floor, 0px))/1 var(--round); letter-spacing: 1px; color: var(--yellow); }
+.tr-nx b { font: 400 17px/1.05 var(--round); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr-nx em { font: 700 13px/1 var(--px); font-style: normal; color: #fff; }
+.tr-nx em i { margin-left: 6px; font-style: normal; color: #7be08f; }
+.panel .tr-next .tr-best { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 48px; min-width: 96px; padding: 5px 10px 4px; font-size: 16px; }
+.tr-next .tr-best .sd-cost { margin: 0; font: 700 12px/1 var(--px); }
+
+.tr-list { flex: 1 1 auto; --pg-w: 140px; --pg-h: 38px; --pg-gap: 6px; padding: 1px 1px 3px; }
 
 .tr-row {
   appearance: none;
-  width: 100%;
   display: grid;
-  grid-template-columns: 30px 26px minmax(0, 1fr) auto 32px;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 6px;
-  min-height: 38px;
-  padding: 3px 5px 3px 3px;
+  padding: 0 4px 0 0;
   background: #fff;
   border: 3px solid var(--ink);
-  box-shadow: 0 3px 0 var(--cream-2);
+  box-shadow: 0 2px 0 var(--cream-2);
   font: 400 15px var(--round);
   color: var(--ink);
   text-align: left;
   cursor: pointer;
 }
+.tr-row:focus-visible { outline: 3px solid var(--blue); outline-offset: -1px; }
 
 .tr-row .sq-role {
   display: grid;
   place-items: center;
-  height: 26px;
+  align-self: stretch;
   background: var(--role);
   color: #fff;
   font-size: 12px;
 }
 
-.tr-row .sq-num { background: none; color: var(--ink-2); text-shadow: none; }
-/* The BEST tip is optional: the OVR keeps the last column either way. */
-.tr-row .tr-tip { grid-column: 4; }
-.tr-row .sq-ovr { grid-column: 5; }
-.tr-row.sel { background: var(--yellow); box-shadow: 0 3px 0 var(--yellow-d); }
-
-.tr-tip {
-  padding: 3px 5px 2px;
-  background: var(--go);
-  color: #fff;
-  font: 400 11px / 1 var(--round);
-  font-style: normal;
-  letter-spacing: 0.5px;
-}
+.tr-row .sq-ovr { grid-column: 4; min-width: 30px; }
+.tr-row.sel { background: var(--yellow); box-shadow: 0 2px 0 var(--yellow-d); }
 
 .tr-detail {
   gap: 8px;
@@ -430,9 +456,7 @@
   background: #fff;
   border: 3px solid var(--ink);
   box-shadow: 0 4px 0 var(--cream-2);
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
 }
 
 .tr-id {
@@ -473,10 +497,13 @@
 
 .tr-id .mc-ovr { font-size: 15px; padding: 6px 5px 4px; min-width: 36px; }
 
+/* (The seven stats share the card's height between them: the rows give way on a short phone, nothing runs off.) */
 .tr-stats {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 44px);
   gap: 6px 12px;
 }
 
@@ -485,7 +512,7 @@
   grid-template-columns: 32px minmax(0, 1fr) 24px 46px;
   align-items: center;
   gap: 6px;
-  min-height: 38px;
+  min-height: 0;
   font: 400 13px var(--round);
 }
 
@@ -494,7 +521,9 @@
 .tr-st.key .mc-meter i { background: var(--go); }
 
 .tr-btn.btn {
-  min-height: 36px;
+  align-self: stretch;
+  min-height: 30px;
+  margin-bottom: 3px;
   min-width: 46px;
   padding: 6px 4px 5px;
   font-size: 13px;
@@ -504,7 +533,6 @@
 
 .tr-btn.btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--d); }
 
-/* (Its own line always: with TRAIN / GROW open on a 375 tall box the card scrolls instead of squeezing it to nothing.) */
 .tr-wage {
   flex: none;
   margin: auto 0 0;
@@ -527,6 +555,7 @@
 .ck-id { justify-content: center; gap: 8px; }
 /* (LARGE text: the editor outgrows its half and scrolls from its top, KIT / CREST first, rather than losing both ends.) */
 .ck-ed { justify-content: safe center; gap: 8px; overflow-y: auto; overscroll-behavior: contain; }
+@container app (max-height: 380px) { .ck-ed { gap: 5px; } }
 
 .shell .ck-id .mc-preview {
   position: static;

@@ -47,7 +47,7 @@
 .hub-screen .hub-acts :is(.hub-ico, .hub-coins, .hub-gems, .hub-noads) { min-height: 44px; height: 44px; }
 .hub-screen .hub-acts .hub-ico { min-width: 44px; width: 44px; }
 .hub-screen .hub-acts .coins.hub-coins { max-width: 170px; }
-.hub-screen .hub-acts .gems.hub-gems { max-width: 104px; }
+.hub-screen .hub-acts .gems.hub-gems { max-width: calc(122px * var(--ts, 1)); }
 .hub-screen .hub-acts :is(.hub-coins, .hub-gems) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hub-screen .hub-acts :is(.hub-coins i, .hub-coins .shop-tag, .hub-gems .gem) { flex-shrink: 0; }
 .hub-screen :is(.ha-short, .ha-mini, .hn-short, .hf-short) { display: none; }
@@ -81,7 +81,8 @@
   .hub-screen .hub-noads :is(.picon, .hn-full), .hub-screen .ha-full, .hub-screen .hf-full { display: none; }
   .hub-screen .hub-noads .hn-p { display: block; width: 100%; padding: 2px 0; font-size: calc(11px * var(--ts)); line-height: 1; letter-spacing: 0; white-space: nowrap; }
   .hub-screen :is(.ha-short, .hn-short, .hf-short) { display: inline; }
-  .hub-screen .hub-acts .gems.hub-gems { max-width: 80px; gap: 4px; padding: 0 5px; font-size: calc(15px * var(--ts)); }
+  /* (Four figures of gems, 3,015, whole: they were bought or earned, never an ellipsis.) */
+  .hub-screen .hub-acts .gems.hub-gems { max-width: calc(98px * var(--ts, 1)); gap: 4px; padding: 0 5px; font-size: calc(15px * var(--ts)); }
   .hub-screen .hub-acts .coins.hub-coins { max-width: 140px; gap: 5px; padding: 0 5px; font-size: calc(15px * var(--ts)); }
   .hub-screen .hub-coins i { width: 16px; height: 16px; }
   .hub-screen .hub-coins .shop-tag { padding: 4px 5px; font-size: calc(13px * var(--ts)); }
@@ -118,7 +119,7 @@
     .hub-screen .hub-progress { flex-basis: 104px; max-width: 104px; }
     .hub-screen .hub-progress :is(.hub-gift, .hub-tomorrow) { width: 54px; max-width: 54px; }
     .hub-screen .hub-progress .hub-gift .picon { display: none; }
-    .hub-screen .hub-acts .gems.hub-gems { max-width: 76px; font-size: calc(14px * var(--ts)); }
+    .hub-screen .hub-acts .gems.hub-gems { max-width: calc(92px * var(--ts, 1)); font-size: calc(13px * var(--ts)); }
     .hub-screen .hub-acts .coins.hub-coins { max-width: 108px; font-size: calc(14px * var(--ts)); }
   }
 }
@@ -144,7 +145,7 @@
     .hub-screen .hub-progress { flex-basis: 104px; max-width: 104px; }
     .hub-screen .hub-progress :is(.hub-gift, .hub-tomorrow) { width: 54px; max-width: 54px; }
     .hub-screen .hub-progress .hub-gift .picon { display: none; }
-    .hub-screen .hub-acts .gems.hub-gems { max-width: 76px; font-size: calc(14px * var(--ts)); }
+    .hub-screen .hub-acts .gems.hub-gems { max-width: calc(92px * var(--ts, 1)); font-size: calc(13px * var(--ts)); }
     .hub-screen .hub-acts .coins.hub-coins { max-width: 108px; font-size: calc(14px * var(--ts)); }
   }
 }
@@ -352,11 +353,11 @@
 }
 
 /* ---------------------------------------------------------------- SETTINGS
-   Slim tabs (GENERAL, CONTROLS, KEYS, MORE), the rows two by two, each row one line (its name and its value), and one
+   Slim tabs (GENERAL, SOUND, CONTROLS, KEYS, PAD, MORE), the rows two by two, each row one line (its name and its value), and one
    hint line under them that says what the last thing tapped does. REMOVE ADS sits in the header on every tab. */
 
 .panel.set-panel.shell .set-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-.panel.set-panel.shell .set-pane { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
+.panel.set-panel.shell .set-pane { min-height: 0; overflow: hidden; }
 .panel.set-panel.shell .set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; align-content: start; padding-bottom: 4px; }
 .panel.set-panel.shell .set-body > .set-pane[hidden] { display: none; }
 
@@ -390,13 +391,13 @@
 .panel.set-panel.shell .set-seg { grid-auto-flow: column; grid-auto-columns: auto; gap: 3px; }
 .panel.set-panel.shell .set-seg button { min-height: 32px; padding: 3px 7px 2px; font-size: 13px; letter-spacing: 0.3px; white-space: nowrap; border-width: 2px; box-shadow: none; }
 
-/* KEYS: the keyboard and the gamepad side by side, each list scrolling in its own pane. */
-.panel.set-panel.shell .kb-pane { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; overflow: hidden; }
-.panel.set-panel.shell .kb-pane .pane { min-height: 0; }
-.panel.set-panel.shell .kb-pane .pane-h b { font: 700 14px var(--px); letter-spacing: 1px; color: var(--ink); }
-.panel.set-panel.shell .kb-pane .kb-reset { min-height: 32px; padding: 6px 12px 5px; font-size: 13px; }
-.panel.set-panel.shell .kb-grid { align-content: start; gap: 5px; padding: 2px 6px 6px 0; }
-.panel.set-panel.shell .kb-slot { min-height: 36px; }
+/* KEYS and PAD: every action on screen, two to a row; the rows share the height between them. */
+.panel.set-panel.shell .kb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 46px); grid-auto-flow: row; gap: 5px 18px; align-content: start; padding: 1px 2px 3px; }
+.panel.set-panel.shell .kb-grid[hidden] { display: none; }
+.panel.set-panel.shell .kb-row { min-height: 0; }
+.panel.set-panel.shell .kb-slot { min-height: 0; height: 100%; }
+.panel.set-panel.shell .kb-row.last { grid-template-columns: minmax(0, 1fr); }
+.panel.set-panel.shell .kb-reset { justify-self: end; min-height: 0; height: calc(100% - 4px); padding: 4px 16px 2px; font-size: 13px; }
 
 /* REMOVE ADS in the header (the app): the shop's red, its price on a darker chip. */
 .panel.mc.shell .mc-top .set-noads {
@@ -426,6 +427,12 @@
   .panel.set-panel.shell .set-sw,
   .panel.set-panel.shell .set-row { min-height: 40px; font-size: 14px; }
   .panel.mc.shell .mc-top .set-noads { min-height: 36px; font-size: 13px; }
+}
+/* LARGE text on a phone: the rows give up the height their words took, so the last one is still on the screen. */
+@container app (max-height: 400px) {
+  :root.ts-large .panel.set-panel.shell .set-grid { gap: 4px 10px; }
+  :root.ts-large .panel.set-panel.shell :is(.toggles button, .set-sw, .set-row) { min-height: 33px; padding-top: 2px; padding-bottom: 1px; }
+  :root.ts-large .panel.set-panel.shell .set-pane[data-pane="more"] button[data-a] { min-height: 42px; gap: 2px; }
 }
 /* Narrow landscape phones (667 wide): the level rows' names keep their words (GROUND PASS, THROUGH BALL). */
 @container app (max-width: 760px) {
@@ -634,9 +641,20 @@
 .panel.ft-panel.shell .ft-match,
 .panel.ft-panel.shell .ft-gain { gap: 8px; }
 .panel.ft-panel.shell .ft-match .final { flex: none; }
-.panel.ft-panel.shell .ft-scroll { display: grid; gap: 6px; align-content: start; padding: 0 4px 4px 0; }
-.panel.ft-panel.shell .ft-scroll .stats { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; gap: 4px; }
-.panel.ft-panel.shell .ft-scroll .stats .st-row:nth-child(n + 6) { border-left: 0; padding-left: 0; }
+/* Under the score: the best players, or the match's ten numbers in two columns (label over a two-sided bar). */
+.panel.ft-panel.shell .ft-seg { flex: none; }
+.panel.ft-panel.shell .ft-seg button { min-height: 32px; padding: 3px 6px 2px; font-size: 13px; }
+.panel.ft-panel.shell .ft-best { flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 7px; }
+.panel.ft-panel.shell .ft-stats { flex: 1 1 auto; min-height: 0; display: grid; }
+.panel.ft-panel.shell :is(.ft-best, .ft-stats)[hidden] { display: none; }
+.panel.ft-panel.shell .ft-stats .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 34px)); grid-auto-flow: column; gap: 4px 18px; min-height: 0; }
+.panel.ft-panel.shell .ft-stats .stats .st-row:nth-child(n) { border-left: 0; padding-left: 0; }
+.panel.ft-panel.shell .ft-stats .st-row { grid-template-columns: minmax(34px, auto) minmax(0, 1fr) minmax(0, 1fr) minmax(34px, auto); grid-template-areas: 'a s s b' 'l l r r'; align-content: center; gap: 2px 4px; min-height: 0; }
+.panel.ft-panel.shell .ft-stats .st-row > b:first-child { grid-area: a; text-align: left; }
+.panel.ft-panel.shell .ft-stats .st-row > b:last-child { grid-area: b; text-align: right; }
+.panel.ft-panel.shell .ft-stats .st-row > span { grid-area: s; font-size: 12px; text-align: center; }
+.panel.ft-panel.shell .ft-stats .st-bar { grid-area: l; height: 7px; }
+.panel.ft-panel.shell .ft-stats .st-bar.r { grid-area: r; }
 
 .panel.mc.shell .ft-motm {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'face t r' 'face n r';
@@ -648,10 +666,12 @@
 .panel.mc.shell .ft-motm b { grid-area: n; min-width: 0; font: 400 16px / 1.1 var(--round); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel.mc.shell .ft-motm b small { font-size: 12px; color: #cfd3d8; margin-left: 6px; }
 .panel.mc.shell .ft-motm em { grid-area: r; font: 700 22px var(--px); font-style: normal; color: var(--yellow); }
-.panel.mc.shell .ft-scroll .ratings { gap: 4px; }
-.panel.mc.shell .ft-scroll .ratings li { padding: 2px 8px 2px 2px; font-size: 14px; border-width: 2px; }
-.panel.mc.shell .ft-scroll .ratings li .face { --fs: 24px; }
-.panel.mc.shell .ft-scroll .ratings b { font-size: 14px; padding: 2px 6px 1px; }
+/* (Your next three, side by side under him: the face, the name, the mark out of ten.) */
+.panel.mc.shell .ratings.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.panel.mc.shell .ratings.trio li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; min-width: 0; padding: 3px 5px 3px 3px; font-size: 13px; border-width: 2px; }
+.panel.mc.shell .ratings.trio li .face { --fs: 30px; }
+.panel.mc.shell .ratings.trio li span:not(.face) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel.mc.shell .ratings.trio b { font-size: 14px; padding: 3px 5px 2px; }
 
 .panel.ft-panel.shell .ft-earn {
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px;
@@ -664,20 +684,26 @@
 /* (ADBLOCKER DETECTED is wider than AD +340 COINS: the button's words take two lines, the coins stay whole beside it.) */
 .panel.ft-panel.shell .ft-earn .reward { min-width: min-content; }
 .panel.ft-panel.shell .ft-earn .ft-dbl { flex: 0 1 auto; min-width: 0; min-height: 40px; padding: 7px 12px 6px; font-size: 15px; letter-spacing: 1px; white-space: normal; line-height: 1.05; }
-/* (The column scrolls when its fixed parts outgrow a 375 tall box: TOMORROW and FREE TRY are never cut off.) */
-.panel.mc.shell .pane.ft-gain { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.panel.mc.shell .pane.ft-gain { overflow: hidden; }
 .panel.mc.shell .ft-gain .ft-prog { flex: none; grid-template-columns: auto minmax(0, 1fr); justify-items: stretch; align-items: center; column-gap: 14px; padding: 8px 12px; }
 .panel.mc.shell .ft-gain .ft-stars { font-size: 30px; gap: 2px; }
-.panel.ft-panel.shell .ft-extra { display: grid; gap: 6px; align-content: start; padding: 0 4px 4px 0; }
-/* The extras are part of that column, not a list of their own: as a pane in it they were squeezed to a 27 px strip
-   showing half a row on a phone (CrazyGames' QA at 745x290, 22 October). Whole, the column above scrolls, with its bar. */
-.panel.ft-panel.shell .ft-gain > .ft-extra { flex: none; min-height: auto; overflow: visible; }
-.panel.ft-panel.shell .ft-extra .ft-streak { justify-self: start; }
-.panel.ft-panel.shell .ft-extra .ft-daily li,
-.panel.ft-panel.shell .ft-extra .ft-shop { font-size: 14px; }
-.panel.ft-panel.shell .ft-extra .ft-shop,
-.panel.ft-panel.shell .ft-extra .ft-easy { margin: 0; justify-content: flex-start; text-align: left; }
-.panel.ft-panel.shell .ft-extra .clip-row.big { justify-content: flex-start; }
+/* What else the match brought, a line each, two or three at a time (ui/pager.ts). */
+.panel.ft-panel.shell .ft-extra { flex: 1 1 0; min-height: 0; --pg-cols: 2; --pg-h: 34px; --pg-gap: 5px; }
+.panel.ft-panel.shell .ft-extra .pgr-track > * { margin: 0; max-height: 48px; }
+.ft-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 10px; font: 400 14px / 1.1 var(--round); color: var(--go-d); background: #fff; border: 2px solid var(--cream-2); }
+.ft-line b { font: 700 15px var(--px); color: var(--yellow-d); }
+.ft-line.tier { color: var(--blue-d); background: #eef3ff; border-color: var(--blue); }
+.panel.ft-panel.shell .ft-extra .ft-streak { display: flex; align-items: center; justify-self: stretch; padding: 0 8px; font-size: 13px; letter-spacing: 0; white-space: nowrap; box-shadow: none; }
+.panel.ft-panel.shell .ft-extra .ft-streak b { margin-left: auto; font-size: 14px; }
+.panel.ft-panel.shell .ft-extra .ft-shop { display: flex; align-items: center; gap: 5px; font-size: 13px; text-align: left; }
+.panel.ft-panel.shell .ft-extra .ft-easy { justify-content: space-between; flex-wrap: nowrap; padding: 0 0 0 10px; background: #fff; border: 2px solid var(--cream-2); }
+.panel.ft-panel.shell .ft-extra .clip-row.big { flex-wrap: nowrap; justify-content: space-between; padding: 0 4px 0 10px; border-width: 2px; box-shadow: none; }
+.panel.ft-panel.shell .ft-extra .clip-row .btn { min-height: 0; height: calc(100% - 6px); padding: 2px 12px 0; font-size: 13px; }
+/* (TOMORROW on one line: the free try is its picture here, the name is on the hub.) */
+.panel.ft-panel.shell .ft-extra .cb-ft-tm { flex-wrap: nowrap; min-height: 0; padding: 2px 4px 2px 8px; box-shadow: none; }
+.panel.ft-panel.shell .ft-extra .cb-ft-tm > b { font-size: 11px; letter-spacing: 0.4px; }
+.panel.ft-panel.shell .ft-extra .cb-ft-tm .cb-chip { flex: 1 1 auto; padding: 1px 5px 0; }
+.panel.ft-panel.shell .ft-extra .cb-ft-tm u { display: none; }
 
 /* The moment's result: stars, the time left and the XP bar in the middle; RETRY and NEXT pinned. */
 .panel.mo-panel.shell .mo-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; align-content: safe center; justify-items: center; gap: 10px; }
@@ -692,7 +718,9 @@
   .panel.ft-panel.shell .ft-earn { min-height: 48px; }
   .panel.ft-panel.shell .ft-earn .reward { font-size: 24px; }
   .panel.mc.shell .ft-gain .ft-stars { font-size: 26px; }
-  .panel.mc.shell .ft-gain .ft-xp-h b { font-size: 16px; }
+  .panel.mc.shell .ft-gain .ft-xp-h { gap: 6px; font-size: 13px; letter-spacing: 0.3px; }
+  .panel.mc.shell .ft-gain .ft-xp-h b { font-size: 15px; }
+  .panel.mc.shell .ft-gain .ft-xp-h em { font-size: 14px; }
   .panel.mc.shell .ft-gain .ft-xp-bar { height: 12px; }
   .panel.mc.shell .ft-gain .ft-next { margin-top: 2px; }
 }
@@ -735,6 +763,8 @@
 .online-panel .net-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-items: start; min-width: 0; }
 .online-panel .net-step { display: grid; gap: 8px; min-width: 0; }
 .online-panel .net-step[hidden] { display: none; }
+/* (A code is copied or pasted whole, never read: its box shows the start of it and does not scroll.) */
+.online-panel .net-code { overflow: hidden; }
 .online-panel .net-cols .btn-row { gap: 10px; }
 @container app (max-height: 560px) {
   .panel.online-panel { gap: 8px; }

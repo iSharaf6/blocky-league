@@ -82,7 +82,19 @@ export class IncidentMarks {
     this.line.position.set(lineX, PITCH_Y + 0.045, 0);
     this.band.position.set(lineX + dir * (BAND_W / 2 + LINE_W / 2), PITCH_Y + 0.04, 0);
     this.line.visible = this.band.visible = true;
+    this.reveal(1);
     this.group.visible = true;
+  }
+
+  /** How much of the offside line is drawn (0..1): it runs out across the pitch from the near touchline. */
+  reveal(k: number): void {
+    const g = Math.max(0.001, Math.min(1, k));
+    this.line.scale.z = g;
+    this.line.position.z = HALF_W * (1 - g);
+    // (The shaded side comes up behind it, once it is most of the way over.)
+    const b = Math.max(0.001, Math.min(1, (k - 0.5) * 2));
+    this.band.scale.z = b;
+    this.band.position.z = HALF_W * (1 - b);
   }
 
   /** Follow the drawn frame (call after MatchView.apply). */

@@ -125,6 +125,11 @@ const ICON_ROWS = {
     '.XXXXXXXX.', 'XXXXXXXXXX', 'XXXXXXXXXX', 'XX.XX.XX.X', 'XXXXXXXXXX',
     'XXXXXXXXXX', '.XXXXXXXX.', '..XXX.....', '..XX......', '..X.......',
   ],
+  /** A pair of scales (a BALANCED answer to the press). */
+  scales: [
+    '....XX....', '.XXXXXXXX.', '.X..XX..X.', '.X..XX..X.', 'XXX.XX.XXX',
+    'XXX.XX.XXX', '.X..XX..X.', '....XX....', '...XXXX...', '..XXXXXX..',
+  ],
   /** A coin (a sponsor, the commercial manager). */
   coin: [
     '..XXXXXX..', '.XXXXXXXX.', 'XXXX..XXXX', 'XXX.XXXXXX', 'XXX.XXXXXX',

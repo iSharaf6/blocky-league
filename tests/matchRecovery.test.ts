@@ -64,7 +64,7 @@ function rig(m = match()) {
     tally, fun: { tracker }, time: 17, lastPasser: [9, 20], subQueue: [], moment: null,
     latch: { pass: false, shoot: false, through: false, power: false, skill: false },
     cur: new Float32Array(FRAME_LEN), prev: new Float32Array(FRAME_LEN),
-    foulPresentation: new FoulPresentation(), present: { hidePlate: vi.fn() },
+    foulPresentation: new FoulPresentation(), present: { endCall: vi.fn(), hideScore: vi.fn(), hidePlate: vi.fn() },
     wearing: m.players.map(p => p.def), paused: false,
   }) as MatchSession;
   return { m, session, input, tracker, tally, view, cam, hud, stadium, onFinish, opt };

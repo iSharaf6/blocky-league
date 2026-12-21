@@ -1,5 +1,5 @@
 /* The unlock ladder, the daily gift and the welcome offer (src/ui/menus.ts unlocks / gift / welcomeOffer).
-   The ladder is an app shell panel (shell.css): one sideways track, opened on the next unlock, no page scroll.
+   The ladder is an app shell panel (shell.css): pages of tiles, opened on the next unlock.
    The gift and the offer are small cards that fit a landscape phone with their button on screen. */
 
 /* ---- UNLOCKS */
@@ -10,66 +10,41 @@
 .ul-xpbar i { display: block; height: 100%; background: var(--blue); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18); }
 .ul-body .pane-h span:first-child { color: var(--ink); }
 .ul-how { font-size: 12px; color: var(--ink-2); }
-.ul-rail { padding: 14px 4px 12px; }
-.ul-track { position: relative; list-style: none; margin: 0; padding: 0; display: flex; gap: 12px; height: 100%; width: max-content; }
+/* The ladder in pages (ui/pager.ts), opening on the next unlock: a tile each, its picture, its name, and the level or EARNED. */
+.ul-pages { flex: 1 1 auto; list-style: none; margin: 0; padding: 3px 3px 4px; --pg-w: 150px; --pg-h: 54px; --pg-gap: 8px; }
 .ul-card {
-  position: relative;
-  flex: none;
-  width: 116px;
   display: grid;
-  justify-items: center;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
   align-content: center;
-  gap: 5px;
-  padding: 16px 6px 10px;
-  text-align: center;
+  align-items: center;
+  gap: 4px 9px;
+  padding: 0 7px;
   color: var(--ink-2);
   background: #fff;
   border: 3px solid var(--cream-2);
-  box-shadow: 0 4px 0 var(--cream-2);
 }
-.ul-card.got { color: var(--ink); border-color: var(--go); box-shadow: 0 4px 0 var(--go-d); }
-.ul-card.next { color: var(--ink); background: #fff5c4; border-color: var(--ink); box-shadow: 0 0 0 3px var(--yellow), 0 6px 0 3px var(--yellow-d); }
+.ul-card.got { color: var(--ink); border-color: var(--go); }
+.ul-card.next { color: var(--ink); background: #fff5c4; border-color: var(--ink); box-shadow: inset 0 0 0 3px var(--yellow); }
 .ul-card.legend { border-color: var(--yellow-d); }
-.ul-card .ul-lv {
-  position: absolute;
-  top: -11px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 6px 3px;
-  font: 700 13px var(--px);
-  font-style: normal;
-  white-space: nowrap;
-  color: var(--cream);
-  background: var(--ink);
-}
-.ul-card.got .ul-lv { background: var(--go-d); }
-.ul-card.next .ul-lv { color: var(--ink); background: var(--yellow); box-shadow: 0 3px 0 var(--yellow-d); }
-.ul-ic { display: grid; place-items: center; width: 56px; height: 56px; background: linear-gradient(#c8ecfc, #8fd0f2); }
+.ul-ic { grid-row: 1 / span 2; display: grid; place-items: center; width: 40px; height: 40px; background: linear-gradient(#c8ecfc, #8fd0f2); }
+.ul-ic .picon { width: 28px; height: 28px; }
 .ul-card:not(.got) .ul-ic { background: var(--cream); }
-.ul-card b { font: 400 15px / 1.1 var(--round); letter-spacing: 0.5px; }
-.ul-card small { font: 400 11px var(--round); letter-spacing: 1px; opacity: 0.8; }
-.ul-card em { font: 700 12px var(--px); font-style: normal; white-space: nowrap; color: var(--ink-2); }
+.ul-card b { align-self: end; min-width: 0; font: 400 14px / 1 var(--round); letter-spacing: 0.3px; overflow-wrap: anywhere; }
+.ul-card em { align-self: start; font: 700 12px/1 var(--px); font-style: normal; white-space: nowrap; color: var(--ink-2); }
 .ul-card.got em { color: var(--go-d); }
 .ul-card.next em { color: var(--red-d); }
 .ul .mc-actions .btn { min-height: 44px; }
 
-/* Tall screens (iPad, desktop): bigger cards, centred on the track instead of stretched. */
 @container app (min-height: 561px) {
-  .ul-track { align-items: center; }
-  .ul-card { width: 140px; min-height: 236px; gap: 8px; }
-  .ul-ic { width: 78px; height: 78px; }
-  .ul-ic .picon { width: 56px; height: 56px; }
+  .ul-pages { --pg-w: 200px; --pg-h: 84px; --pg-gap: 12px; }
+  .ul-ic { width: 62px; height: 62px; }
+  .ul-ic .picon { width: 44px; height: 44px; }
   .ul-card b { font-size: 18px; }
-  .ul-card small { font-size: 12px; }
   .ul-card em { font-size: 14px; }
 }
 
 @container app (max-height: 560px) {
-  .ul-rail { padding: 13px 4px 10px; }
-  .ul-card { width: 104px; gap: 4px; padding: 14px 4px 8px; }
-  .ul-ic { width: 46px; height: 46px; }
-  .ul-ic .picon { width: 32px; height: 32px; }
-  .ul-card b { font-size: 14px; }
   .ul .mc-actions .btn { min-height: 40px; padding: 8px 14px 6px; font-size: 14px; }
 }
 

@@ -12,6 +12,10 @@ import { FX, type Cell } from './kitDesigns';
 import { GRASS_A, GRASS_B, cssHex, mix, shade } from './palette';
 import { BoxBuilder, VoxelGrid, meshVoxels, voxelMaterial } from './voxel';
 import { signatureMonth, signatureNetColour } from './signatureStyle';
+import { WORLDS, WORLD_ARRIVE_S, WORLD_CUT_S, WorldScene, type SkyHolder } from './worlds';
+import { Walkout, isWalkout } from './walkouts';
+import type { GroundSound } from './worldSite';
+import type { WeatherKind } from '../sim/weather';
 
 /**
  * STADIUM STYLE (meta/shop.ts sells it, core/save.ts DECOR_IDS): decorative layers over your home ground, built on
@@ -21,6 +25,7 @@ import { signatureMonth, signatureNetColour } from './signatureStyle';
  * THE RULE (October 2026, after the owner's playtest: "stadium and shit looks broken"): the pitch stays clean. Nothing
  * here puts light, flame, smoke or confetti on the playing surface, and nothing translucent ever lies over the grass.
  *
+ * - world: the whole ground somewhere else (render/worlds.ts): all outside the stands replaced, sky and all;
  * - pitch: mowing patterns in the lawn's own two greens (checks, diagonals, rings), or your club's own crest mown into
  *   the centre circle in light and dark grass tones;
  * - nets: club stripes, honeycomb, rainbow or neon;
@@ -82,6 +87,18 @@ export interface DecorAnchors {
   };
   /** The big screen's face (its centre, width and height; it looks down the pitch towards -x), if the ground has one. */
   screen?: { x: number; y: number; z: number; w: number; h: number } | null;
+  /** What a WORLD needs (render/worlds.ts): all there is outside the walls, to take its place; the plots the club's
+   * buildings stand on; the big arch (its own shots leave it out); the scoreboard's picture; the ground's materials. */
+  outside?: readonly THREE.Object3D[];
+  zones?: readonly { x: number; z: number; hx: number; hz: number }[];
+  arch?: THREE.Object3D | null;
+  stars?: () => THREE.Object3D | null;
+  board?: THREE.Texture;
+  mats?: {
+    lawn: THREE.MeshLambertMaterial; line: THREE.MeshLambertMaterial; stand: THREE.MeshLambertMaterial;
+    glass: THREE.MeshBasicMaterial; outer: THREE.MeshLambertMaterial;
+    crowd: readonly THREE.MeshLambertMaterial[]; banners: readonly THREE.MeshLambertMaterial[];
+  };
 }
 
 const WHITE = 0xfbfbf4;
@@ -1156,6 +1173,10 @@ const clamp01 = (k: number): number => Math.max(0, Math.min(1, k));
  * stage play the effects).
  */
 export class Mascot {
+  /** Its posable parts, for a staged scene that poses it itself (render/scenes/). */
+  get joints(): { rig: THREE.Object3D; torso: THREE.Object3D; head: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D } {
+    return { rig: this.rig, torso: this.torso, head: this.head, armL: this.armL, armR: this.armR, legL: this.legL, legR: this.legR };
+  }
   readonly group = new THREE.Group();
   /** Everything above the ground: bounces, leans and spins. */
   private readonly rig = new THREE.Group();
@@ -1774,6 +1795,16 @@ export class StadiumDecor {
   /** The mascot cutaway: seconds until it starts (negative: none due), and seconds of it left. */
   private cutDue = -1;
   private cutLeft = 0;
+  /** The WORLD the ground stands in (render/worlds.ts): its opening shot, and its answer to a goal, take the lens. */
+  readonly world: WorldScene | null = null;
+  /** The walkout that brings the team on itself (render/walkouts.ts), and how far into it the match is (s; negative: not on). */
+  readonly walkout: Walkout | null = null;
+  walkT = -1;
+  private arriveT = -1;
+  /** The cut to it after your goal: seconds until it starts (negative: none due), how far in, the goal's end. */
+  private worldDue = -1;
+  private worldT = 0;
+  private worldX = 0;
   /** Our own shows (never the kit's three slots: a SHOP goal explosion is not cut short by the stadium's). */
   private readonly shows: Show[] = [new Show(), new Show(), new Show(), new Show()];
   private readonly m4 = new THREE.Matrix4();
@@ -1795,8 +1826,9 @@ export class StadiumDecor {
    * Dress the ground. `fx` (the match's effects kit) draws the shows; `camera` is the match's lens (the mascot
    * cutaway takes it for a second: leave it out and there is no cutaway).
    */
-  constructor(readonly a: DecorAnchors, readonly style: DecorStyle, private readonly fx: FxKit | null, private readonly camera: THREE.PerspectiveCamera | null = null) {
+  constructor(readonly a: DecorAnchors, readonly style: DecorStyle, private readonly fx: FxKit | null, private readonly camera: THREE.PerspectiveCamera | null = null, sky: SkyHolder | null = null) {
     const sl = style.slots;
+    if (sl.world && WORLDS[sl.world]) this.world = new WorldScene(sl.world, a, style, sky);
     this.crest = crestOfStyle(style);
     // The seats, stripes, flags and tifo are in the club's two colours: never blue and red in bands, so a blue and red
     // club's second colour is cream here (core/noStripeClash.ts). The crest above keeps the club's own colours.
@@ -1819,6 +1851,10 @@ export class StadiumDecor {
     if (sl.lights === 'lightfairy') this.buildFairy();
     else if (sl.lights) this.buildLights(sl.lights === 'lightshow');
     if (sl.kickoff === 'kickballoons') this.buildBalloons();
+    if (isWalkout(sl.kickoff)) {
+      this.walkout = new Walkout(sl.kickoff, style.shirt, style.shirt2, this.roofY);
+      this.add(this.a.pitch, this.walkout.group);
+    }
     if (sl.lights === 'lightshow') this.buildScreen();
     if (sl.mascot) {
       const kind = mascotKind(sl.mascot);
@@ -2796,12 +2832,27 @@ export class StadiumDecor {
 
   setTimeOfDay(t: 'day' | 'sunset' | 'night'): void {
     this.night = t === 'night';
+    this.world?.setTimeOfDay(t);
     this.fairy?.setNight(this.night);
     for (const h of this.halos) h.visible = this.night;
     for (const m of this.glowNets) {
       m.blending = this.night ? THREE.AdditiveBlending : THREE.NormalBlending;
       m.needsUpdate = true;
     }
+  }
+
+  setWeather(kind: WeatherKind): void {
+    this.world?.setWeather(kind);
+  }
+
+  /** How much longer the fly-in is for a WORLD's opening shot (s): 0 without one. */
+  get arriveS(): number {
+    return this.world ? WORLD_ARRIVE_S - 0.5 : 0;
+  }
+
+  /** The opening shot starts now: from out in the world, down onto the fly-in's own lens (update takes it from here). */
+  arrive(): void {
+    if (this.world) this.arriveT = 0;
   }
 
   /** The walkout: the kick-off show, the tifo unrolling, the cards going up, the mascot's wave (once a match). */
@@ -2813,6 +2864,7 @@ export class StadiumDecor {
     this.mascot?.wave();
     this.play(KICKOFF_SHOWS[this.style.slots.kickoff ?? ''], 0, 0, 0, 1, 0, this.pal, this.roofY);
     this.flyFar();
+    this.walkout?.fly('in');
   }
 
   /** Kick off by itself `s` seconds from now (no intro to wait for). */
@@ -2831,10 +2883,21 @@ export class StadiumDecor {
     if (gx !== undefined && gx !== 0) {
       this.play(GOAL_SHOWS[this.style.slots.kickoff ?? ''], Math.sign(gx) * HALF_L, 0, 0, -Math.sign(gx), 0, this.pal, this.roofY);
       this.flyEnd(gx);
+      this.walkout?.fly('goal', gx);
     }
     if (this.screen) this.screen.t = 6;
+    const worldCut = !!this.world && !!this.camera && gx !== undefined && cutAt >= 0;
+    if (this.world) {
+      // (It is under way as the lens gets there. Without a cut it answers at once, over the stand.)
+      this.world.goal(gx ?? HALF_L, worldCut ? cutAt : 0.3);
+      if (worldCut) {
+        this.worldDue = cutAt;
+        this.worldX = gx!;
+      }
+    }
     if (this.mascot) {
-      const cut = this.autoCutaway && cutAt >= 0;
+      // (One cut a goal: the world's, where there is one.)
+      const cut = this.autoCutaway && cutAt >= 0 && !worldCut;
       // (The dragon's first breath lands a moment into the cutaway.)
       this.mascot.dance(7, cut ? cutAt + 0.2 : 0.35);
       if (cut) this.mascotCutaway(cutAt);
@@ -2853,6 +2916,7 @@ export class StadiumDecor {
     this.partyT = 8;
     this.play(WIN_SHOWS[this.style.slots.kickoff ?? ''], 0, 0, 0, 1, 0, this.pal, this.roofY);
     this.flyFar();
+    this.walkout?.fly('win');
     this.mascot?.dance(8);
   }
 
@@ -2882,16 +2946,28 @@ export class StadiumDecor {
     return Math.abs(g.x + 1.2) < HALF_L && g.z - CUT_BACK > -HALF_W && g.z - CUT_BACK < HALF_W;
   }
 
-  /** Is the lens on the mascot this frame? (The session can hold its own cuts while it is.) */
+  /** Is the lens on the mascot (or the world) this frame? (The session can hold its own cuts while it is.) */
   get cutting(): boolean {
-    return this.cutDue === 0 && this.cutLeft > 0;
+    return (this.cutDue === 0 && this.cutLeft > 0) || (this.worldDue === 0 && this.worldT < WORLD_CUT_S);
+  }
+
+  /** Your world's answer to this goal is still to be seen, or on screen now: the replay waits for it. */
+  get answering(): boolean {
+    return this.worldDue >= 0;
+  }
+
+  /** Whatever the ground does that is worth hearing (a rocket, a roar, five jets). */
+  set onSound(f: (id: GroundSound) => void) {
+    if (this.world) this.world.onSound = f;
+    if (this.walkout) this.walkout.onCue = f;
   }
 
   /**
    * One frame. `cutOk`: the mascot cutaway may take the lens now (the goal celebration, not a replay); when it is not,
-   * a cutaway that is due or running is dropped.
+   * a cutaway that is due or running is dropped. `flying`: the pre-match fly-in has the lens (a world's opening shot goes
+   * over it); `x`, `z`: where the lens looks on the pitch.
    */
-  update(dt: number, time: number, cutOk = true): void {
+  update(dt: number, time: number, cutOk = true, flying = false, x = 0, z = 0): void {
     if (this.kickDue >= 0) {
       this.kickDue -= dt;
       if (this.kickDue < 0) this.kickoff();
@@ -2959,6 +3035,7 @@ export class StadiumDecor {
       this.beach.update(time, this.beachParty);
     }
     this.updateBalloons(dt);
+    this.walkout?.update(dt, this.walkT);
     const sc = this.screen;
     if (sc) {
       if (sc.t > 0) sc.t = Math.max(0, sc.t - dt);
@@ -2966,6 +3043,34 @@ export class StadiumDecor {
       if (sc.t > 0) sc.tex.offset.y = Math.floor(time * 4) % 2 ? 0.5 : 0;
     }
     this.updateCut(dt, cutOk);
+    this.updateWorld(dt, cutOk, flying, x, z);
+  }
+
+  /** The WORLD: its life, its opening shot over the fly-in, and the cut to its answer to your goal. */
+  private updateWorld(dt: number, cutOk: boolean, flying: boolean, x: number, z: number): void {
+    const w = this.world;
+    if (!w) return;
+    w.update(dt, this.partyT > 0, x, z);
+    const cam = this.camera;
+    if (!cam) return;
+    if (this.arriveT >= 0) {
+      this.arriveT += dt;
+      if (!flying || this.arriveT >= WORLD_ARRIVE_S) this.arriveT = -1;
+      else w.arrive(cam, this.arriveT);
+    }
+    if (this.worldDue < 0) return;
+    if (this.worldDue > 0) {
+      this.worldDue = Math.max(0, this.worldDue - dt);
+      if (this.worldDue > 0) return;
+      this.worldT = 0;
+    }
+    if (!cutOk || this.worldT >= WORLD_CUT_S) {
+      this.worldDue = -1;
+      return;
+    }
+    if (this.a.arch) this.a.arch.visible = false;
+    w.cut(cam, this.worldX, this.worldT);
+    this.worldT += dt;
   }
 
   /** The mascot cutaway: a low shot from the pitch, pushing in a little, the dugout and the home fans behind it. */
@@ -3008,6 +3113,8 @@ export class StadiumDecor {
     for (const g of this.geos) g.dispose();
     for (const m of this.mats) m.dispose();
     for (const t of this.texs) t.dispose();
+    this.world?.dispose();
+    this.walkout?.dispose();
     this.wave?.mesh.dispose();
     this.cards?.mesh.dispose();
     this.fairy?.dispose();

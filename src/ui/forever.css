@@ -260,7 +260,7 @@
 
 /* ----- the CUPS tab: Continental and World Club Cups ----- */
 
-.cr-scroll .fv-comphead { margin: 10px 0 5px; }
+.cr-page > .fv-comphead { margin: 0; }
 .fv-comphead.world { background: #1c4fa3; }
 .fv-comphead.locked { background: #8f8c85; }
 .fv-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -381,6 +381,12 @@
 /* ----- MY CLUB > STADIUM: the ground, part by part (ui/club.ts) ----- */
 
 .sd-parts .sd-list { display: grid; align-content: start; gap: 4px; padding-right: 3px; }
+
+/* The ground's eleven parts, two to a row: all of them on one screen (ui/pager.ts keeps them in pages if a frame is ever too short). */
+.shell .mc-body.sd-body.sd-tilesbody { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.sd-tiles { flex: 1 1 auto; --pg-cols: 2; --pg-h: 34px; --pg-gap: 6px; }
+@container app (min-height: 561px) { .sd-tiles { --pg-h: 52px; --pg-gap: 8px; } }
+.sd-tiles .sd-part { min-height: 0; gap: 6px; padding: 0 7px; font-size: 13px; }
 
 .sd-part {
   appearance: none;
@@ -523,3 +529,30 @@
 }
 
 .cr-scroll .fv-group th { white-space: nowrap; }
+
+/* MANAGER STYLE (meta/press.ts): what the reporters call you, on the CLUB tab. */
+.fv-style i { padding: 3px 6px 2px; margin-right: 2px; font: 700 11px / 1 var(--px); color: #fff; background: var(--go-d); border-radius: 4px; }
+.fv-style i.fierce { background: var(--red-d); }
+.fv-style i.cool { background: var(--blue-d); }
+
+/* ----- the CLUB tab's opened parts and the CUPS pages (ui/pager.ts rows: they share the page, nothing scrolls) ----- */
+.cr-rows .fv-row { min-height: 0; padding-top: 0; padding-bottom: 0; }
+.cr-rows .fv-empty { display: grid; align-content: center; padding: 0 10px; }
+.cr-rows .fv-conf { background: var(--ink); color: #fff; padding: 0 8px; }
+.cr-rows .fv-conf .fv-bar { background: rgba(255, 255, 255, 0.25); }
+.cr-rows .fv-conf > em { background: var(--yellow); color: var(--ink); }
+.cr-rows .fv-rec > span { min-width: 104px; font-size: 11px; }
+.cr-rows .fv-rec > b { font-size: 14px; }
+.cr-rows .fv-rec.m2 > b { color: var(--go-d); }
+.cr-rows .fv-rec.m0 > b { color: var(--red-d); }
+.cr-rows .fv-rec.fv-form > b { display: flex; gap: 3px; }
+.cr-rows .fv-style > b { display: flex; align-items: center; gap: 8px; }
+.cr-rows .fv-style i { font-style: normal; }
+.cr-rows .fv-got { background: #f1eaff; }
+.cr-rows .gl-tl .gl-tltext { font-size: 13px; line-height: 1.1; }
+.fv-lockpage { flex: 1 1 auto !important; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 10px; text-align: center; background: var(--cream-2); }
+.fv-lockpage b { font: 400 18px/1 var(--round); }
+.fv-lockpage span { max-width: 260px; font: 400 13px/1.25 var(--round); color: var(--ink-2); }
+.cr-page > .fv-fxs { display: grid; gap: 5px; }
+.cr-page .fv-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@container app (min-height: 401px) { :root.ts-large .cr-rows .fv-prospect .fv-t :is(small) { white-space: normal; } }

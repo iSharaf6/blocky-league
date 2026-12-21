@@ -10,7 +10,7 @@ import { armbandCell, bootCell, gloveCell, headgearGeometry, isHeadgear, paintHa
 import { cssHex, HAIR, SKIN, shade } from './palette';
 import {
   squadArm, squadHead, squadHide, squadKeepsBoots, squadKeepsHeadgear, squadKeepsShades, squadKey, squadLeg, squadSkinOf, squadTorso, squadVariant,
-  type SquadPart, type SquadSkinId, type SquadVariant,
+  type SquadKit, type SquadPart, type SquadSkinId, type SquadVariant,
 } from './squadSkins';
 import { meshVoxels, VoxelGrid } from './voxel';
 
@@ -226,6 +226,8 @@ export function tickKitFx(): void {
  * shaded so it reads as the player lit up, not a cut-out. Shared by everyone who flashes.
  */
 let flashMaterial: THREE.MeshLambertMaterial | null = null;
+/** The squads whose kit-material shapes have their hidden twins already (Footballer.fuse). */
+const fxWarmed = new WeakSet<BodyBones>();
 function charFlashMaterial(): THREE.MeshLambertMaterial {
   if (!flashMaterial) {
     flashMaterial = makeCharMaterial();
@@ -363,6 +365,8 @@ interface SquadMan {
   v: SquadVariant;
   /** Has a headgear look on over it (the captain, and only the few that fit: squadKeepsHeadgear). */
   hatted: boolean;
+  /** The side's captain (a skin may give him the biggest hat). */
+  captain: boolean;
 }
 
 function squadManOf(def: Pick<PlayerDef, 'id' | 'number'>, kit: Kit): SquadMan | null {
@@ -370,20 +374,21 @@ function squadManOf(def: Pick<PlayerDef, 'id' | 'number'>, kit: Kit): SquadMan |
   const skin = squadSkinOf(style.looks?.squad);
   if (!skin) return null;
   const head = style.captain === def.id ? style.looks?.head : undefined;
-  return { skin, v: squadVariant(def), hatted: !!head && isHeadgear(head) && squadKeepsHeadgear(skin, head) };
+  return { skin, v: squadVariant(def), hatted: !!head && isHeadgear(head) && squadKeepsHeadgear(skin, head), captain: style.captain === def.id };
 }
 
 /** The six parts of a man in a squad skin, as voxels: his kit's own torso, arms and legs with the skin over them. */
 function squadParts(m: SquadMan, o: Outfit, def: Pick<PlayerDef, 'number' | 'look'>, hairLook?: string) {
   const { skin, v } = m;
-  const hide = squadHide(skin, v);
+  const own: SquadKit = { shirt: o.shirt, shirt2: o.shirt2, skin: SKIN[def.look.skin % SKIN.length], hair: HAIR[def.look.hairColor % HAIR.length], captain: m.captain, keeper: o.gloves !== null };
+  const hide = squadHide(skin, v, own);
   // (No gloves on a claw, a fin or a robot's grip: a keeper's sleeves run to the cuff and his hands are the skin's.)
   const bare: Outfit = { ...o, gloves: null, gloveLook: undefined, bootLook: squadKeepsBoots(skin) ? o.bootLook : undefined };
   return {
-    head: () => squadHead(skin, v, { shirt: o.shirt }, () => ({ g: headGrid(def.look, hairLook), o: [2, 0, 2] }), m.hatted),
-    torso: () => squadTorso(skin, v, torsoGrid(o, def.number)),
-    arm: (side: -1 | 1, band?: string) => squadArm(skin, v, side, armGrid(bare, hide, band)),
-    leg: (side: -1 | 1) => squadLeg(skin, v, side, legGrid(bare, hide, hide), !!bare.bootLook),
+    head: () => squadHead(skin, v, own, () => ({ g: headGrid(def.look, hairLook), o: [2, 0, 2] }), m.hatted),
+    torso: () => squadTorso(skin, v, torsoGrid(o, def.number), own),
+    arm: (side: -1 | 1, band?: string) => squadArm(skin, v, side, armGrid(bare, hide, band), own),
+    leg: (side: -1 | 1) => squadLeg(skin, v, side, legGrid(bare, hide, hide), !!bare.bootLook, own),
   };
 }
 
@@ -909,10 +914,10 @@ export class Footballer {
     if (man) {
       // The whole side in a squad skin: the same six parts on the same joints, each with a left and a right of its own.
       const sq = squadParts(man, o, def, hairLook);
-      const key = squadKey(man.skin, man.v);
+      const key = squadKey(man.skin, man.v, def.look);
       const own = man.skin === 'squadgold' ? `-${JSON.stringify(def.look)}-${hairLook ?? ''}` : '';
-      torsoG = cached(`t-${key}-${kitKey}-${def.number}`, () => meshPart(sq.torso(), TORSO_D / 2, 0, TORSO_W / 2));
-      headG = cached(`h-${key}-${o.shirt}${own}${man.hatted ? '-hat' : ''}`, () => meshPart(sq.head(), HEAD / 2, 0, HEAD / 2));
+      torsoG = cached(`t-${key}-${kitKey}-${def.number}${man.captain ? '-cap' : ''}`, () => meshPart(sq.torso(), TORSO_D / 2, 0, TORSO_W / 2));
+      headG = cached(`h-${key}-${o.shirt}-${o.shirt2}${own}${man.hatted ? '-hat' : ''}${man.captain ? '-cap' : ''}`, () => meshPart(sq.head(), HEAD / 2, 0, HEAD / 2));
       armLG = cached(`a-${key}-${kitKey}-L${band ?? ''}`, () => meshPart(sq.arm(-1, band), 1.5, ARM_L, 1));
       armG = cached(`a-${key}-${kitKey}-R`, () => meshPart(sq.arm(1), 1.5, ARM_L, 1));
       legLG = cached(`l-${key}-${kitKey}-L`, () => meshPart(sq.leg(-1), 1, LEG_H, 1.5));
@@ -1000,6 +1005,18 @@ export class Footballer {
       mesh.receiveShadow = false;
       this.group.add(mesh);
       this.fused.push({ mesh, base });
+      if (fx && !fxWarmed.has(bones)) {
+        // (Kit-material shapes in the hit flash and by a replay's lens: two hidden twins of the first such man, so
+        // render/warm.ts has drawn both looks before the match. They wear his own shapes, and go with him.)
+        fxWarmed.add(bones);
+        const flash = new THREE.SkinnedMesh(mesh.geometry, charFlashMaterial());
+        flash.bind(bones.skeleton, new THREE.Matrix4());
+        flash.boundingSphere = mesh.boundingSphere;
+        for (const twin of [flash, new THREE.Mesh(mine[0].geo, seeThroughMaterial)]) {
+          twin.visible = false;
+          this.group.add(twin);
+        }
+      }
     }
     this.applyMaterial();
   }

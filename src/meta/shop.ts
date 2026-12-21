@@ -115,6 +115,11 @@ const SHOP_CELEB: { readonly [k in (typeof SHOP_CELEBRATION_IDS)[number]]: Look 
   djdrop: { name: 'DJ Drop', price: 5000, blurb: 'Decks rise out of the pitch and the whole team jumps to the beat.' },
   throne: { name: 'Golden Throne', price: 5500, blurb: 'Your mates carry you past the crowd on a golden throne.' },
   trexride: { name: 'T Rex Ride', price: 6500, blurb: 'Whistle for your T Rex, jump on and ride it past the stands.' },
+  ufolift: { name: 'Beam Me Up', price: 6500, blurb: 'A saucer beams you up, mates and all, then spits you out.' },
+  racecar: { name: 'Victory Lap', price: 6000, blurb: 'Burn a smoking donut on a race car, then spray the podium.' },
+  cannon: { name: 'Human Cannonball', price: 5500, blurb: 'Climb in, light the fuse and fly head first into the hay.' },
+  rockstar: { name: 'Rock Concert', price: 5500, blurb: 'Shred a golden guitar, then dive off the stage.' },
+  surfwave: { name: 'Surf\'s Up', price: 6000, blurb: 'Surf a giant wave across the pitch. Mind the shark.' },
 };
 /** The balls no level earns (core/save.ts SHOP_BALL_IDS). */
 const SHOP_BALL: { readonly [k in (typeof SHOP_BALL_IDS)[number]]: Look } = {
@@ -200,6 +205,12 @@ const LOOKS: { readonly [k in Exclude<LookId, PassId | AwardLookId>]: Look } = {
   squaddino: { name: 'Dino Squad', price: 7000, blurb: 'Eleven dinosaurs in your kit, snouts, spikes and all.' },
   squadshark: { name: 'Shark Squad', price: 7000, blurb: 'Eleven sharks with fins and teeth. Swim at them.' },
   squadgold: { name: 'Golden Squad', price: 7500, blurb: 'Your whole team as living gold statues that catch the light.' },
+  squadninja: { name: 'Ninja Squad', price: 6500, blurb: 'Eleven masked ninjas with swords on their backs. One is a fox, one is a cat.' },
+  squadpanda: { name: 'Panda Squad', price: 6500, blurb: 'Eleven round pandas with full bellies. One is red, one is fast asleep.' },
+  squadknight: { name: 'Knight Squad', price: 7000, blurb: 'Shining armour, giant plumes and your number on every shield.' },
+  squadpirate: { name: 'Pirate Squad', price: 7000, blurb: 'Beards, hooks and parrots, and the biggest hat of all for your captain.' },
+  squadalien: { name: 'Alien Squad', price: 7500, blurb: 'One eye, three eyes, glowing antennae. Your keeper has six arms.' },
+  squadskeleton: { name: 'Skeleton Squad', price: 7500, blurb: 'Eleven cheerful skeletons whose bones light up at night.' },
   bun: { name: 'Top Bun', price: 350, blurb: 'Your captain ties it all up on top.' },
   tips: { name: 'Frosted Tips', price: 450, blurb: 'Spiky hair with icy dyed tips.' },
   mohawk: { name: 'Mohawk', price: 600, blurb: 'A tall red mohawk. Everyone sees you coming.' },
@@ -255,6 +266,24 @@ const DECOR: { readonly [k in Exclude<DecorId, PassDecorId | AwardDecorId>]: Loo
   mascotdino: { name: 'Dino Mascot', price: 2800, blurb: 'A baby T Rex by your dugout who stomps and roars when you score.' },
   mascotshark: { name: 'Shark Mascot', price: 2900, blurb: 'A shark on two legs who snaps along to the crowd.' },
   mascotdragon: { name: 'Dragon Mascot', price: 5000, blurb: 'A dragon by your dugout that breathes fire into the air.' },
+  // (WORLDS, render/worlds.ts: everything outside the pitch, at every home match.)
+  worldmoon: { name: 'Moon Base', price: 9000, blurb: 'Play on the moon with Earth in the sky, and a rocket that launches when you score.' },
+  worldreef: { name: 'Under The Sea', price: 9000, blurb: 'Play on the sea floor with a sunken ship, and a giant whale that leaps over the stand when you score.' },
+  worldcandy: { name: 'Candy Land', price: 8500, blurb: 'Gingerbread houses, a chocolate river, and giant gummy bears that jump when you score.' },
+  worlddino: { name: 'Lost Island', price: 9500, blurb: 'Long necks walk past the stand, and the volcano erupts when you score.' },
+  worldcastle: { name: 'Castle Kingdom', price: 8500, blurb: 'Your own castle in club colours, with a dragon that wakes and flies a lap when you score.' },
+  worldneon: { name: 'Neon City', price: 9000, blurb: 'Flying cars, giant screens with your crest, and fireworks between the towers when you score.' },
+  // (WALKOUTS, render/walkouts.ts.)
+  kickparachute: { name: 'Parachute Drop', price: 4500, blurb: 'Your team float down on parachutes in your colours and land in line.' },
+  kickjets: { name: 'Jet Flyover', price: 4000, blurb: 'Five jets roar over your team and paint the sky in your colours.' },
+  kickdragon: { name: 'Dragon Flyover', price: 5500, blurb: 'A dragon breathes a ring of fire and your team walk out through it.' },
+  // (GOAL SONGS, audio/goalSongs.ts: every goal of yours, home or away, with the crowd joining in.)
+  songtrumpet: { name: 'Trumpet Fanfare', price: 1500, blurb: 'Trumpets and marching drums blast out at every goal you score, home or away.' },
+  songchip: { name: '8 Bit Hero', price: 1500, blurb: 'You score and the stadium turns into an arcade. High score!' },
+  songsamba: { name: 'Samba Party', price: 1800, blurb: 'Whistles, drums and a tune the whole crowd sings LA LA LA to.' },
+  songrock: { name: 'Stadium Rock', price: 2000, blurb: 'Loud guitars, huge drums and thousands of fans singing OH.' },
+  songdisco: { name: 'Disco Fever', price: 2000, blurb: 'Funky strings and a bouncing bass. The whole ground starts to dance.' },
+  songdrop: { name: 'The Drop', price: 2500, blurb: 'The beat builds, goes quiet, then drops as you celebrate.' },
 };
 
 /** Event prizes (meta/winterCup.ts): earned by playing the event, never sold. */
@@ -366,7 +395,7 @@ const byPrice = (list: ShopItem[]): ShopItem[] => list.sort((a, b) => (a.pass ? 
 
 /** Slot order for the slot categories (the shop lists a slot's looks together, cheapest first). */
 const LOOK_ORDER: readonly LookSlot[] = ['squad', 'hair', 'head', 'arm', 'boots', 'gloves', 'shades'];
-const DECOR_ORDER: readonly DecorSlot[] = ['pitch', 'net', 'flags', 'seats', 'tifo', 'kickoff', 'lights', 'mascot'];
+const DECOR_ORDER: readonly DecorSlot[] = ['world', 'pitch', 'net', 'flags', 'seats', 'tifo', 'kickoff', 'song', 'lights', 'mascot'];
 const bySlot = <S extends string>(order: readonly S[]) => (list: ShopItem[]): ShopItem[] =>
   list.sort((a, b) => (a.pass ? 1 : 0) - (b.pass ? 1 : 0) || order.indexOf(a.slot as S) - order.indexOf(b.slot as S) || a.price - b.price);
 
@@ -376,8 +405,13 @@ export const PHONE_PARTS: readonly string[] = [
   'kit:candy', 'ball:donut', 'trail:sprinkles', 'goalfx:candyrain', 'look:icecreamhat', 'decor:flagcandy',
   'kit:dino', 'ball:dinoegg', 'trail:dinoprints', 'goalfx:trex', 'look:dinohood', 'decor:mascotdino',
   'look:squadginger', 'look:squadrobot', 'look:squadastro', 'look:squaddino', 'look:squadshark', 'look:squadgold',
+  'look:squadknight', 'look:squadninja', 'look:squadpirate', 'look:squadpanda', 'look:squadalien', 'look:squadskeleton',
   'celebration:jetpack', 'celebration:djdrop', 'celebration:throne', 'celebration:trexride',
+  'celebration:ufolift', 'celebration:racecar', 'celebration:cannon', 'celebration:rockstar', 'celebration:surfwave',
   'kit:deepsea', 'ball:pearl', 'trail:fishschool', 'goalfx:kraken', 'look:diverhelm', 'decor:mascotshark',
+  'decor:worldmoon', 'decor:worldreef', 'decor:worldcandy', 'decor:worlddino', 'decor:worldcastle', 'decor:worldneon',
+  'decor:kickparachute', 'decor:kickjets', 'decor:kickdragon',
+  'decor:songtrumpet', 'decor:songchip', 'decor:songsamba', 'decor:songrock', 'decor:songdisco', 'decor:songdrop',
 ];
 /** The looks a build lists and sells. */
 export const soldHere = (all: readonly ShopItem[], portal: boolean): readonly ShopItem[] =>
@@ -468,7 +502,7 @@ export const CAT_LABEL: { readonly [k in ShopCat]: string } = {
 /** What each slot is, in a word or two (the shop's slot chips and the detail line). */
 export const SLOT_LABEL: { readonly [k in LookSlot | DecorSlot]: string } = {
   squad: 'squad skin', hair: 'hair', head: 'headgear', arm: 'armband', boots: 'boots', gloves: 'keeper gloves', shades: 'shades',
-  pitch: 'pitch', net: 'nets', flags: 'corner flags', seats: 'seats', tifo: 'crowd', kickoff: 'shows', lights: 'floodlights', mascot: 'mascot',
+  world: 'world', pitch: 'pitch', net: 'nets', flags: 'corner flags', seats: 'seats', tifo: 'crowd', kickoff: 'shows', song: 'goal song', lights: 'floodlights', mascot: 'mascot',
 };
 
 /** Who wears a player look in a match (the detail pane says so in a line). */

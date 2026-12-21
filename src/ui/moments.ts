@@ -14,7 +14,7 @@ import { makeTeam, PRESET_CLUBS, resolveKitClash } from '../meta/data';
 import { MOMENTS, firstOpenMoment, momentStarTotals, momentUnlocked, nextMoment, starRules, type Moment } from '../meta/moments';
 import { closeMeta, esc, mountMeta, topBar, type MetaScreen } from './club';
 import { coachText } from './coach';
-import { revealInPane } from './panes';
+import { showInPages } from './pager';
 import { pixelIcon } from './pixelIcons';
 import { scoreHtml, sep } from './text';
 
@@ -98,7 +98,7 @@ function listScreen(app: AppContext, scr: MetaScreen, sel: string, back: () => v
     `${topBar('MENU', 'MOMENTS', `SHORT CHALLENGES${sep()}${tot.got}/${tot.of} STARS`, app.save.coins)}
     <div class="mc-body split mo-body">
       <div class="pane">
-        <div class="pane-scroll mo-list" data-scroll-key="mo-list">${cards}</div>
+        <div class="pgr mo-list" data-key="mo-list">${cards}</div>
       </div>
       <div class="pane mo-detail">${detailHtml(app, mo)}</div>
     </div>`,
@@ -118,7 +118,7 @@ function listScreen(app: AppContext, scr: MetaScreen, sel: string, back: () => v
       },
     },
   );
-  revealInPane(scr.panel.querySelector('.mo-card.sel'));
+  showInPages(scr.panel.querySelector('.mo-card.sel'), false);
 }
 
 // ------------------------------------------------------------------ the selected moment
@@ -139,13 +139,13 @@ function detailHtml(app: AppContext, mo: Moment): string {
   // A start from a score other than 0 0: the score with the score divider (never a dash).
   if (mo.spec.score[0] || mo.spec.score[1]) facts.push(`FROM ${scoreHtml(mo.spec.score[hs], mo.spec.score[hs === 0 ? 1 : 0])}`);
   return `<div class="mo-dhead"><i class="mo-icon big" aria-hidden="true">${pixelIcon(mo.icon, 'currentColor', 4)}</i><div><h3>${esc(mo.title)}</h3><p class="mo-facts">${facts.join(sep())}</p></div></div>
-    <div class="pane-scroll mo-dscroll">
+    <div class="mo-dscroll">
       <p class="mo-brief">${esc(mo.brief)}</p>
       <ul class="mo-rules" aria-label="Star rules">
         ${rules.map((r, i) => `<li class="${got > i ? 'got' : ''}">${starsHtml(i + 1, false)}<span>${esc(r.charAt(0).toUpperCase() + r.slice(1))}</span></li>`).join('')}
       </ul>
       <p class="mo-tip"><b>HOW</b> ${esc(fillKeys(coachText(mo.tip, currentDevice())))}</p>
-      <div class="mo-best">${got ? `BEST ${starsHtml(got)}` : 'NO STARS YET'}${sep()}+${momentXp(0)} XP FIRST TRY${sep()}${esc(mo.xpNote)}</div>
+      <div class="mo-best">${got ? `BEST ${starsHtml(got)}` : 'NO STARS YET'}${sep()}${got ? esc(mo.xpNote) : `+${momentXp(0)} XP FIRST TRY`}</div>
     </div>
     <div class="mc-actions"><button class="btn btn-go btn-lg mo-play pulse" data-a="play">PLAY</button></div>`;
 }
@@ -160,12 +160,14 @@ function ensureCss(): void {
   s.id = 'mo-css';
   s.textContent = `
 .mo-screen .mo-body { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-.mo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; padding: 3px 6px 8px 3px; }
+.mo-list { flex: 1 1 auto; --pg-cols: 2; --pg-h: 56px; padding: 3px 3px 5px; }
+.mo-list .mo-card { max-height: 92px; }
 .mo-card { display: grid; grid-template-columns: 38px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; row-gap: 7px; align-items: center; min-width: 0; min-height: 60px; padding: 6px 8px; text-align: left; font: inherit; color: var(--ink); background: #fff; border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--cream-2); cursor: pointer; transition: transform 0.06s; }
 .mo-card:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--cream-2); }
 .mo-card:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .mo-card.sel { border-color: var(--blue-d); background: #eaf2ff; box-shadow: 0 4px 0 var(--blue-d), inset 0 0 0 2px var(--blue); transform: translateY(-2px); }
 .mo-card.locked { opacity: 0.55; cursor: default; }
+.mo-card.locked .mo-stars { display: none; }
 .mo-card.locked:active { transform: none; box-shadow: 0 4px 0 var(--cream-2); }
 .mo-card > b { min-width: 0; font: 700 13px / 1.15 var(--px); letter-spacing: 0.5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .mo-card .mo-icon { grid-row: 1 / span 2; }
@@ -186,7 +188,7 @@ function ensureCss(): void {
 .mo-dhead > div { display: grid; gap: 4px; min-width: 0; }
 .panel.mc .mo-dhead h3 { margin: 0; font: 700 clamp(15px, 2vw, 20px) / 1.1 var(--px); letter-spacing: 0.5px; color: var(--ink); }
 .mo-facts { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font: 400 13px var(--round); letter-spacing: 1px; color: var(--ink-2); }
-.mo-dscroll { display: grid; gap: 8px; align-content: start; padding-right: 4px; }
+.mo-dscroll { flex: 1 1 auto; min-height: 0; display: grid; gap: 8px; align-content: start; overflow: hidden; }
 .mo-brief { margin: 0; font: 400 16px/1.25 var(--round); }
 .mo-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .mo-rules li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; font: 400 14px/1.2 var(--round); padding: 3px 8px; background: var(--cream); border: 2px solid var(--cream-2); }
@@ -200,6 +202,11 @@ function ensureCss(): void {
 .mo-detail .mo-play { flex: 1 1 auto; min-width: 0; }
 @media (max-height: 560px) {
   .mo-brief { font-size: 14px; }
+  .mo-dscroll { gap: 5px; }
+  .mo-rules { gap: 3px; }
+  .mo-rules li { font-size: 13px; padding: 2px 8px; }
+  .mo-tip { font-size: 13px; line-height: 1.2; }
+  .mo-best { font-size: 12px; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
   .mo-dhead { grid-template-columns: 40px minmax(0, 1fr); gap: 8px; }
   .mo-icon.big { width: 40px; height: 40px; }
   .mo-icon.big .picon { width: 26px; height: 26px; }

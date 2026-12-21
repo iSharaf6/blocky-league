@@ -1,7 +1,8 @@
 /**
  * ROAD TO GLORY screens on the app shell (docs/UX.md): the hub (the next match with a big PLAY on the left, always on
- * screen, with compact SQUAD / TRAINING / TRANSFERS / STADIUM under it; the TABLE, FIXTURES and CUP tabs in a pane on
- * the right, scrolled to your row and the current matchday), match launch and the one-screen season summary.
+ * screen, with compact SQUAD / TRAINING / TRANSFERS / STADIUM under it; the TABLE, FIXTURES, CUP and CLUB tabs in a
+ * pane on the right, in pages (ui/pager.ts) that open on the match you play next), match launch and the one-screen
+ * season summary. Nothing here scrolls.
  * Transfers live in one place, the market (ui/market.ts): its BACK returns here.
  * Rules live in meta/career.ts; this file only renders and wires them to AppContext.
  */
@@ -22,7 +23,7 @@ import { payBoard } from '../meta/board';
 import { payoutText, syncCareerGems } from '../meta/gemSources';
 import { partDef, stadiumParts } from '../meta/ground';
 import { bestProspectIndex, matchLift, promoteProspect, releaseProspect } from '../meta/life';
-import { marketUnread } from '../meta/market';
+import { marketUnread, townOf } from '../meta/market';
 import { masteryOf } from '../meta/mastery';
 import { isDerby, storyTag } from '../meta/story';
 // The long game (ui/glory.ts draws it): event cards, SIM THIS MATCH, the staff, what is coming up.
@@ -32,12 +33,12 @@ import { unseenReports } from '../meta/staff';
 import { SIMS_DONE, UNLOCKS, isOpen, rivalFire, simBlock, simMatch } from '../meta/week';
 import type { MatchResult } from '../game/matchSession';
 import { buzz } from '../platform/haptics';
-import { clubTabHtml, compFinishText, compsHtml, matchFacts, playMoments, recapHtml, seasonStripHtml } from './forever';
+import { clubTabHtml, compFinishText, compPages, matchFacts, playMoments, recapHtml, seasonStripHtml } from './forever';
 import { cssHex } from '../render/palette';
 import { goalsOf } from '../sim/shootout';
 import type { Kit, Side } from '../sim/types';
 import { careerState, closeMeta, clubCreate, esc, fmt, mountMeta, openClub, topBar, type ToastKind } from './club';
-import { cupFinishText, cupSeasonRow, cupTabHtml, cupTrophyScreen } from './cup';
+import { cupFinishText, cupSeasonRow, cupTabHtml, cupTrophyScreen, fixtureTile } from './cup';
 import { equipItem } from '../meta/shop';
 import { WINTER_ROUND_NAMES, WINTER_WEATHER, resolveWinterTie, winterDue, type WinterStep } from '../meta/winterCup';
 import { prizeLine, winterCardBits, winterRowsAfter, winterTabHtml, winterTrophyScreen } from './winterCup';
@@ -47,8 +48,10 @@ import { playEvents } from './glory';
 import { settleAwards } from '../meta/awards';
 import { awardsPaneHtml, leadersHtml, playAwardsCard } from './awards';
 import { playAwardsNight } from './awardsNight';
-import { revealInPane } from './panes';
+import { openedPart, playCup, playSeasonEnd, playStandOpen } from './scenes';
+import { faceOffBefore, noteMatch, playFirstShirt, playHubScene, playPreSeason } from './scenesMore';
 import { pixelIcon } from './pixelIcons';
+import { pressBefore } from './pressRoom';
 import { roadIntro } from './roadIntro';
 import { scoreHtml, sep } from './text';
 import './career.css';
@@ -123,23 +126,28 @@ export function openCareer(app: AppContext, flash?: Flash, tab?: HubTab): void {
   // Just won the BLOCKY CUP: the trophy lift first (once), then the hub on the cup tab.
   const cup = st.season?.cup;
   if (cup && cup.status === 'won' && !cup.celebrated) {
-    cupTrophyScreen(app, st, () => openCareer(app, undefined, 'cup'));
+    playCup(app.save, st, true, 'BLOCKY CUP', `blocky${st.season!.number}`, () => cupTrophyScreen(app, st, () => openCareer(app, undefined, 'cup')));
     return;
   }
   // Just won the WINTER CUP: its trophy lift (once), then the hub on the cup tab.
   const winter = st.season?.winter;
   if (winter && winter.status === 'won' && !winter.celebrated) {
-    winterTrophyScreen(app, st, () => openCareer(app, undefined, 'cup'));
+    playCup(app.save, st, true, 'WINTER CUP', `winter${st.season!.number}`, () => winterTrophyScreen(app, st, () => openCareer(app, undefined, 'cup')));
     return;
   }
   if (st.summary) {
-    seasonSummary(app, st);
+    // (Going up, a title, going down: a scene of its own first, once a season. AWARDS NIGHT still comes after the summary.)
+    playSeasonEnd(app.save, st, () => seasonSummary(app, st));
     return;
   }
   refreshMarket(st);
   // A cup tie up next opens on the draw (the Continental and World Club Cups too); academy prospects on the CLUB tab.
   const cupNext = cupDue(st) >= 0 || nextMatch(st)?.competition === 'continental' || nextMatch(st)?.competition === 'world';
-  careerHub(app, st, tab ?? (cupNext ? 'cup' : hubMemo.tab), flash);
+  // (Something has just happened that deserves a picture? ui/scenesMore.ts: at most one a visit, then the hub.)
+  playHubScene(app, st, (go) => {
+    careerHub(app, st, tab ?? (cupNext ? 'cup' : hubMemo.tab), flash);
+    if (go === 'market') openMarket(app, { backLabel: 'ROAD TO GLORY', onBack: () => openCareer(app) });
+  });
 }
 
 /**
@@ -148,6 +156,14 @@ export function openCareer(app: AppContext, flash?: Flash, tab?: HubTab): void {
  */
 function showMoments(app: AppContext, root: HTMLElement, st: CareerState, onDone?: () => void): boolean {
   if (payBoard(st, app.save) > 0) app.persist();
+  // (A part of the ground that has opened: the ribbon and the lights first, then its card.)
+  const part = openedPart(st);
+  if (part) {
+    playStandOpen(app.save, st, part, () => {
+      if (root.isConnected && !playMoments(root, st, () => app.persist(), onDone)) onDone?.();
+    });
+    return true;
+  }
   return playMoments(root, st, () => app.persist(), onDone);
 }
 
@@ -190,12 +206,19 @@ function tableHtml(rows: TableRow[], info: Map<string, LeagueClub>, division: nu
       </tr>`;
     })
     .join('');
-  const upLabel = division > TOP_DIVISION ? 'PROMOTION' : 'TOP TWO PRIZE';
+  // (What the green and the red mean rides on the header: no line of its own under the table.)
+  const upLabel = division > TOP_DIVISION ? 'GO UP' : 'PRIZE';
   return `<div class="mc-tablewrap"><table class="mc-table">
-      <thead><tr><th>#</th><th class="club">CLUB</th><th>P</th><th>W</th><th>D</th><th>L</th><th class="xs">GF</th><th class="xs">GA</th><th>GD</th><th>PTS</th></tr></thead>
+      <thead><tr><th>#</th><th class="club"><span class="mc-legend"><i class="up"></i>${upLabel}${division < BOTTOM_DIVISION ? '<i class="down"></i>GO DOWN' : ''}</span></th><th>P</th><th>W</th><th>D</th><th>L</th><th class="xs">GF</th><th class="xs">GA</th><th>GD</th><th>PTS</th></tr></thead>
       <tbody>${body}</tbody>
-    </table></div>
-    <p class="mc-legend"><i class="up"></i>${upLabel}${division < BOTTOM_DIVISION ? '<i class="down"></i>RELEGATION' : ''}</p>`;
+    </table></div>`;
+}
+
+/** Pages one screen each in the hub's right pane: `name` shows on the bar under them, `here` is the one it opens on. */
+function pagesHtml(key: string, list: readonly { name: string; html: string; here?: boolean }[]): string {
+  return `<div class="pgr cr-scroll cr-pages" data-key="${key}">${list
+    .map((x) => `<div class="cr-page" data-pg-sec="${x.name}"${x.here ? ' data-pg-here' : ''}>${x.html}</div>`)
+    .join('')}</div>`;
 }
 
 function fixtureScore(f: Fixture): string {
@@ -204,53 +227,54 @@ function fixtureScore(f: Fixture): string {
 }
 
 /**
- * Your season, one row per matchday (the cup's rounds slot in after the matchday they follow), the next match marked.
- * A row tap opens that matchday's other results under it; the last one played starts open.
+ * Your season as tiles in pages, a match each (the cups' rounds slot in after the matchday they follow), opening on the
+ * page with the next one. A tap on a matchday opens its other results (matchdayHtml).
  */
-function fixturesHtml(st: CareerState, season: SeasonState, info: Map<string, LeagueClub>, open: number): string {
+function fixturesHtml(st: CareerState, season: SeasonState, info: Map<string, LeagueClub>): string {
   const cup = season.cup;
   const cupClubMap = cup ? cupClubs(st) : null;
   const due = cupDue(st);
-  // The cup round that comes after this league matchday (QF after MD2...), as its own row.
+  // The cup round that comes after this league matchday (QF after MD2...), as its own tile.
   const cupAfter = (md: number): string => {
     const r = CUP_AFTER.findIndex((n) => n === md + 1);
     return cup && cupClubMap && r >= 0 ? cupSeasonRow(cup, r, cupClubMap, due === r) : '';
   };
-  const others = (mine: Fixture) =>
-    season.fixtures
-      .filter((f) => f.md === mine.md && f !== mine)
-      .map(
-        (f) => `<div class="mc-fx">
-        <span class="h">${clubNames(info.get(f.home))}${kitDot(info.get(f.home))}</span>
-        ${fixtureScore(f)}
-        <span class="a">${kitDot(info.get(f.away))}${clubNames(info.get(f.away))}</span>
-      </div>`,
-      )
-      .join('');
-  const rows = season.fixtures
+  const tiles = season.fixtures
     .filter((f) => f.home === YOU || f.away === YOU)
     .sort((a, b) => a.md - b.md)
     .map((f) => {
       const home = f.home === YOU;
       const opp = info.get(home ? f.away : f.home);
-      let res = `<i class="mc-wdl">${sep()}</i>`;
-      if (f.hg !== null && f.ag !== null) {
-        const my = home ? f.hg : f.ag;
-        const their = home ? f.ag : f.hg;
-        res = my > their ? '<i class="mc-wdl w">W</i>' : my === their ? '<i class="mc-wdl d">D</i>' : '<i class="mc-wdl l">L</i>';
-      }
-      const isOpen = f.md === open;
-      const next = f.md === season.matchday && due < 0 && winterDue(st) < 0;
-      return `<button class="mc-ys cr-ys${next ? ' next' : ''}${isOpen ? ' open' : ''}" data-a="md" data-v="${f.md}" aria-expanded="${isOpen}" aria-label="Matchday ${f.md + 1}: other results">
-          <span class="mc-ysmd">MD${f.md + 1}</span>
-          <span class="mc-chip ${home ? 'home' : 'away'}">${home ? 'H' : 'A'}</span>
-          <span class="mc-ysopp">${kitDot(opp)}${clubNames(opp)}</span>
-          ${fixtureScore(f)}
-          ${res}
-        </button>${isOpen ? `<div class="cr-others">${others(f)}</div>` : ''}${cupAfter(f.md)}${winterRowsAfter(season, f.md)}`;
+      const done = f.hg !== null && f.ag !== null;
+      const my = (home ? f.hg : f.ag) ?? 0;
+      const their = (home ? f.ag : f.hg) ?? 0;
+      return `${fixtureTile({
+        tag: `MD${f.md + 1}`, venue: home ? 'H' : 'A', who: opp ? townOf(opp.name) : '?', kit: opp?.kit, md: f.md,
+        next: f.md === season.matchday && due < 0 && winterDue(st) < 0,
+        score: done ? scoreHtml(f.hg!, f.ag!) : undefined, res: done ? (my > their ? 'w' : my === their ? 'd' : 'l') : undefined,
+        aria: `Matchday ${f.md + 1}, ${home ? 'home' : 'away'} to ${opp?.name ?? '?'}`,
+      })}${cupAfter(f.md)}${winterRowsAfter(season, f.md)}`;
     })
     .join('');
-  return `<div class="mc-fxlist cr-fx">${rows}</div>`;
+  return `<div class="pgr cr-scroll cr-fixtures" data-key="cr-fix-${season.number}-${season.matchday}-${due}-${winterDue(st)}">${tiles}</div>`;
+}
+
+/** Every result of one matchday, yours first, in the fixtures' place. */
+function matchdayHtml(season: SeasonState, info: Map<string, LeagueClub>, md: number): string {
+  const yours = (f: Fixture) => f.home === YOU || f.away === YOU;
+  const rows = season.fixtures
+    .filter((f) => f.md === md)
+    .sort((a, b) => Number(yours(b)) - Number(yours(a)))
+    .map((f) => `<div class="mc-fx${yours(f) ? ' you' : ''}">
+        <span class="h">${clubNames(info.get(f.home))}${kitDot(info.get(f.home))}</span>
+        ${fixtureScore(f)}
+        <span class="a">${kitDot(info.get(f.away))}${clubNames(info.get(f.away))}</span>
+      </div>`)
+    .join('');
+  return `<div class="cr-in cr-scroll">
+      <header class="cr-inh"><button class="btn btn-white fv-mini" data-a="md" data-v="-1" aria-label="Back to the fixtures">← ALL</button><b>MATCHDAY ${md + 1}</b></header>
+      <div class="cr-mdrows">${rows}</div>
+    </div>`;
 }
 
 /** One side of the next-match card: shirt, short name, full name, a fact line. */
@@ -387,14 +411,12 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
   const scr = mountMeta(app, 'mc-career-screen shell');
   let tab = tab0;
   hubMemo.tab = tab;
-  /** The matchday whose other results show under your row (the last one played, to start with). */
-  let open = (st.season?.matchday ?? 0) - 1;
-  /** Bring you into view after the next draw: your table row, the next match, your cup tie. */
-  let focus = true;
+  /** The matchday whose results are open on FIXTURES (-1: the list). */
+  let open = -1;
+  /** The part of the club open on CLUB ('': the tiles). */
+  let part = '';
   /** START A NEW CLUB AS A LEGEND asks twice. */
   let confirmLegend = false;
-  /** THE STORY SO FAR on the CLUB tab: the latest lines, or all of them. */
-  let storyAll = false;
   const draw = () => {
     const season = st.season!;
     const nm = nextMatch(st);
@@ -410,15 +432,25 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
           : compCard(app, st, nm)
       : '<section class="mc-next cr-next cr-done"><b>SEASON DONE</b><button class="btn btn-go btn-lg mc-play" data-a="summary">SEE HOW YOU FINISHED</button></section>';
     const comps = !!(season.continental || season.world);
+    // The CUPS tab: a page a cup, opening on the one you play next.
+    const cupPages = () => {
+      const winter = winterTabHtml(app, st);
+      const pages = [
+        ...(winter ? [{ name: 'WINTER CUP', html: winter, here: nm?.competition === 'winter' }] : []),
+        { name: 'BLOCKY CUP', html: cupTabHtml(st), here: nm?.competition === 'cup' },
+        ...compPages(st),
+      ];
+      return pagesHtml(`cr-cups-${season.number}-${nm?.competition ?? ''}-${pages.length}`, pages);
+    };
     const body =
       tab === 'table'
         ? // The league, then the race for its season awards (ui/awards.ts): every club's scorers, assists, clean sheets.
-          `${tableHtml(table, info, season.division)}${leadersHtml(st)}`
+          pagesHtml('cr-table', [{ name: 'LEAGUE TABLE', html: tableHtml(table, info, season.division) }, { name: 'THE AWARDS RACE', html: leadersHtml(st) }])
         : tab === 'cup'
-          ? `${winterTabHtml(app, st)}${cupTabHtml(st)}${compsHtml(st)}`
+          ? cupPages()
           : tab === 'club'
-            ? clubTabHtml(st, confirmLegend, storyAll)
-            : fixturesHtml(st, season, info, open);
+            ? clubTabHtml(st, part, confirmLegend)
+            : open >= 0 ? matchdayHtml(season, info, open) : fixturesHtml(st, season, info);
     const tabs: [HubTab, string][] = [['table', 'TABLE'], ['fixtures', 'FIXTURES'], ['cup', comps || season.winter ? 'CUPS' : 'CUP'], ['club', 'CLUB']];
     const cupNext = cupDue(st) >= 0 || (!!nm && nm.competition !== 'league' && nm.competition !== 'cup');
     // Academy prospects waiting for a decision light up the CLUB tab, as a cup tie due lights up CUP.
@@ -463,7 +495,7 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
               .join('')}</div>
             <button class="cr-how" data-a="how" aria-label="How ROAD TO GLORY works">?</button>
           </div>
-          <div class="pane-scroll cr-scroll" data-scroll-key="cr-${tab}">${body}</div>
+          ${body}
         </section>
       </div>`,
       {
@@ -505,9 +537,11 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
         },
         staff: () => openClub(app, { tab: 'staff', backLabel: 'ROAD TO GLORY', onBack: () => openCareer(app, undefined, tab) }),
         stafflocked: () => scr.toast(`STAFF OPENS AFTER ${staffLeft(st)} MORE ${staffLeft(st) === 1 ? 'MATCH' : 'MATCHES'}`, 'info'),
-        // THE STORY SO FAR: all of it, or the latest lines.
-        story: () => {
-          storyAll = !storyAll;
+        // A part of the club opened from its tile, or back to the tiles.
+        part: (el) => {
+          part = el.dataset.v ?? '';
+          confirmLegend = false;
+          buzz('tap');
           draw();
         },
         // COMING UP: a tap goes where the thing is.
@@ -529,14 +563,15 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
           tab = el.dataset.v as HubTab;
           hubMemo.tab = tab;
           confirmLegend = false;
-          focus = true;
+          open = -1;
+          // (THIS SEASON's strip goes straight to the board.)
+          part = el.dataset.part ?? '';
           draw();
         },
         md: (el) => {
-          const md = Number(el.dataset.v);
-          open = open === md ? -1 : md;
+          open = Number(el.dataset.v);
+          buzz('tap');
           draw();
-          revealInPane(scr.panel.querySelector('.cr-others') ?? el);
         },
         // The academy: promote (into the reserves) or release; PROMOTE BEST is the one-tap helper.
         promote: (el) => promote(Number(el.dataset.i)),
@@ -562,10 +597,6 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
         },
       },
     );
-    if (focus) {
-      focus = false;
-      revealInPane(scr.panel.querySelector('.cr-scroll tr.you, .cr-scroll .mc-ys.next, .cr-scroll .cup-tie.next, .cr-scroll .fv-fx.you'), 'center');
-    }
   };
   const promote = (i: number) => {
     const p = st.academy.prospects[i];
@@ -578,7 +609,8 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
     sfx.coin();
     buzz('success');
     draw();
-    scr.toast(`${plainName(p.name).toUpperCase()} JOINS THE SQUAD`, 'good');
+    // (The captain has a shirt for him: ui/scenesMore.ts.)
+    playFirstShirt(app, st, r.player, () => scr.toast(`${plainName(p.name).toUpperCase()} JOINS THE SQUAD`, 'good'));
   };
   // Gems the career has earned since the last visit (objectives met, legacy levels, cups: meta/gemSources.ts): paid
   // once each, into the wallet beside the coins.
@@ -603,6 +635,10 @@ function staffLeft(st: CareerState): number {
 
 /** Play what's next on the road: a BLOCKY CUP tie when one is due, otherwise the league matchday. */
 export function playMatchday(app: AppContext, st: CareerState): void {
+  // Nose to nose in the tunnel before the return derby (ui/scenesMore.ts); no reporters that day.
+  if (faceOffBefore(app, st, () => playMatchday(app, st))) return;
+  // The reporters first, before some of them (ui/pressRoom.ts): what you tell them is in the teams made below.
+  if (pressBefore(app, st, () => playMatchday(app, st))) return;
   const nm = nextMatch(st);
   const season = st.season;
   if (!nm || !season) return;
@@ -744,6 +780,7 @@ function playCupTie(app: AppContext, st: CareerState, nm: NextMatch): void {
       }
       // Back on the draw, to see who else went through.
       returnToCareer(app, flash, 'cup');
+      if (o && !o.won && round === 2) playCup(app.save, careerState(app), false, 'BLOCKY CUP', `blocky${seasonNo}`, () => {});
     },
     quitNote: "Walking off counts as a 3:0 defeat: you're out of the cup.",
     onQuit: () => {
@@ -824,6 +861,7 @@ function playWinterTie(app: AppContext, st: CareerState, nm: NextMatch): void {
           : { msg: `OUT OF THE WINTER CUP / THE LEAGUE GOES ON`, kind: 'bad' };
       }
       returnToCareer(app, flash, 'cup');
+      if (s && !s.won && round === 3) playCup(app.save, careerState(app), false, 'WINTER CUP', `winter${seasonNo}`, () => {});
     },
     quitNote: "Walking off counts as a 3:0 defeat: you're out of the Winter Cup.",
     onQuit: () => {
@@ -845,7 +883,9 @@ function kickOffXi(st: CareerState): { id: string; name: string }[] {
 /** Appearances, goals, records and milestones from a full-time result (meta/life.ts via career.ts afterMatch). */
 function recordFacts(st: CareerState, r: MatchResult, hs: Side, xi: { id: string; name: string }[], vs: string): void {
   try {
-    afterMatch(st, matchFacts(r, hs, xi, st.club?.squad ?? [], vs));
+    const facts = matchFacts(r, hs, xi, st.club?.squad ?? [], vs);
+    afterMatch(st, facts);
+    noteMatch(st, facts);
   } catch {
     // (The record book never stands between a result and its coins.)
   }
@@ -918,6 +958,8 @@ function playCompTie(app: AppContext, st: CareerState, nm: NextMatch): void {
             : { msg: `OUT OF THE ${name} / THE LEAGUE GOES ON`, kind: 'bad' };
       }
       returnToCareer(app, flash, 'cup');
+      // (The big two have no trophy screen of their own: the lift is over the hub; a final lost, the hug.)
+      if (o && (o.trophy || (!o.won && o.stage === 'final'))) playCup(app.save, careerState(app), o.trophy, COMP_NAMES[o.kind], `${o.kind}${seasonNo}`, () => {});
     },
     quitNote: knockout ? "Walking off counts as a 3:0 defeat: you're out." : 'Walking off counts as a 3:0 defeat in the group.',
     onQuit: () => {
@@ -991,7 +1033,7 @@ function seasonSummary(app: AppContext, st: CareerState): void {
         ? recapHtml(st)
         : tab === 'awards'
           ? awardsPaneHtml(sum)
-          : `${tableHtml(table, info, season.division)}${past ? `<div class="mc-histrow">${past}</div>` : ''}`;
+          : pagesHtml(`cr-sum-table-${sum.season}`, [{ name: 'FINAL TABLE', html: tableHtml(table, info, season.division) }, ...(past ? [{ name: 'PAST SEASONS', html: `<div class="mc-histrow">${past}</div>` }] : [])]);
     scr.render(
       `${topBar('MENU', `SEASON ${sum.season}`, 'FINAL WHISTLE', app.save.coins)}
       <div class="mc-body cr-body cr-sum ${cls === 'champ' || cls === 'up' ? 'cr-party' : ''}">
@@ -1010,7 +1052,7 @@ function seasonSummary(app: AppContext, st: CareerState): void {
             ${hasAwards ? `<button class="${tab === 'awards' ? 'on' : ''}" data-a="stab" data-v="awards" aria-pressed="${tab === 'awards'}">AWARDS</button>` : ''}
             <button class="${tab === 'table' ? 'on' : ''}" data-a="stab" data-v="table" aria-pressed="${tab === 'table'}">FINAL TABLE</button>
           </div></div>
-          <div class="pane-scroll cr-scroll" data-scroll-key="cr-sum-${tab}">${pane}</div>
+          ${pane}
         </section>
       </div>
       <div class="mc-actions">
@@ -1023,14 +1065,13 @@ function seasonSummary(app: AppContext, st: CareerState): void {
           tab = el.dataset.v === 'table' ? 'table' : el.dataset.v === 'awards' && hasAwards ? 'awards' : 'story';
           sumMemo.tab = tab;
           draw();
-          if (tab === 'table') revealInPane(scr.panel.querySelector('.cr-scroll tr.you'), 'center');
         },
         next: () => {
           // (The Scouting Network tier owned decides the new season's academy intake: meta/premium.ts.)
           syncNetwork(st, app.save);
           const s = startNextSeason(st);
           app.persist();
-          openCareer(app, s ? { msg: `SEASON ${s.number} / ${DIVISION_NAMES[s.division]}`, kind: 'info' } : undefined);
+          playPreSeason(app, st, () => openCareer(app, s ? { msg: `SEASON ${s.number} / ${DIVISION_NAMES[s.division]}`, kind: 'info' } : undefined));
         },
       },
     );
@@ -1040,7 +1081,6 @@ function seasonSummary(app: AppContext, st: CareerState): void {
   if (gemsPaid.length) app.persist();
   draw();
   if (gemsPaid.length) scr.toast(payoutText(gemsPaid), 'good');
-  if (tab === 'table') revealInPane(scr.panel.querySelector('.cr-scroll tr.you'), 'center');
   sfx.coin();
   // A promotion or a title: a party (the trophy lift's confetti, in the club's colours).
   if (cls === 'champ' || cls === 'up') {

@@ -51,6 +51,12 @@ export const DECOR_BONUS: { readonly [k in DecorId]: AtmoBonus } = {
   lightclub: { income: 2 }, lightshow: { income: 4 },
   mascotbear: { show: 20, chants: 1 }, mascotrobot: { show: 35, chants: 1 }, mascotdragon: { show: 60, chants: 2 },
   mascotdino: { show: 38, chants: 1 }, mascotshark: { show: 40, chants: 1 },
+  // (A WORLD, render/worlds.ts: people travel to see it. The caps are reached without one.)
+  worldmoon: { income: 5, crowd: 5 }, worldreef: { income: 5, crowd: 5 }, worldcandy: { income: 5, crowd: 5 },
+  worlddino: { income: 5, crowd: 5 }, worldcastle: { income: 5, crowd: 5 }, worldneon: { income: 5, crowd: 5 },
+  kickparachute: { crowd: 7 }, kickjets: { crowd: 7 }, kickdragon: { crowd: 10, chants: 1 },
+  // (A GOAL SONG, audio/goalSongs.ts: a crowd with a tune in its head sings more.)
+  songtrumpet: { chants: 1 }, songchip: { chants: 1 }, songsamba: { chants: 1 }, songrock: { chants: 1 }, songdisco: { chants: 1 }, songdrop: { chants: 1 },
   // Premium signatures are a visual identity. The ordinary coin pieces already reach every atmosphere cap.
   ...(Object.fromEntries([...PASS_NET_IDS, ...PASS_ENTRY_IDS].map((id) => [id, {}])) as { [id in (typeof PASS_NET_IDS)[number] | (typeof PASS_ENTRY_IDS)[number]]: AtmoBonus }),
   // Club Pass awards (meta/passAwards.ts) are looks too: no atmosphere a coin piece couldn't already give.

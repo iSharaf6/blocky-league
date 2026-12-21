@@ -1,21 +1,22 @@
 /* The SEASON / BADGES / TITLES screen (src/ui/badges.ts): an app shell screen (shell.css). The tabs and CLAIM ALL
-   share one row; SEASON is a purple strip over a sideways track; BADGES and TITLES are grids scrolling in their pane. */
+   share one row; SEASON is a purple strip over the tiers, in pages; BADGES is five tiles and the picked one beside them;
+   TITLES come in pages. Nothing scrolls (docs/UX.md section 11, ui/pager.ts). */
 
 .bd-screen .panel.mc { width: min(1040px, 100%); }
-.bd-journeys { display: flex; gap: 6px; min-width: 0; overflow-x: auto; padding: 2px 2px 5px; touch-action: pan-x; }
-.bd-journeys button { flex: 0 0 auto; display: grid; gap: 3px; min-height: 42px; padding: 6px 10px; color: var(--ink); background: var(--cream); border: 2px solid var(--ink); border-top: 4px solid var(--journey); cursor: pointer; font: 400 12px var(--round); }
-.bd-journeys button.on { color: #fff; background: #3a1f78; }
-.bd-journeys small { font-size: max(10px, var(--fs-floor, 0px)); }
-/* This 30-day pass season leads the strip (its colour, its days left); OLD JOURNEYS opens the twelve after it. */
-.bd-journeys .bd-cyc { border-width: 3px 3px 3px 3px; border-color: var(--ink); border-left: 8px solid var(--journey); background: #fff5c4; }
-.bd-journeys .bd-cyc.on { color: var(--ink); background: var(--yellow); box-shadow: inset 0 -3px 0 var(--yellow-d); }
-.bd-journeys .bd-oldbtn { color: var(--ink); background: var(--cream-2); border-top: 4px solid var(--ink-2); }
-.bd-journeys .bd-oldbtn[aria-expanded='true'] { color: #fff; background: #5b2bc4; }
-.bd-journeys .bd-oldbtn:disabled { cursor: default; opacity: 1; }
-.bd-screen .bd-passoffer { overflow-y: auto; justify-content: flex-start; }
+/* OLD JOURNEYS: a page of the twelve in place of the track. */
+.bd-journeys { flex: 1 1 auto; padding: 3px 3px 6px; --pg-w: 180px; --pg-h: 70px; }
+.bd-journey { appearance: none; display: grid; align-content: center; justify-items: start; gap: 6px; padding: 6px 12px; text-align: left; color: var(--ink); background: #fff; border: 3px solid var(--ink); border-left: 12px solid var(--journey); box-shadow: 0 3px 0 var(--cream-2); cursor: pointer; }
+.bd-journey b { font: 400 17px / 1.05 var(--round); letter-spacing: 0.3px; }
+.bd-journey small { font: 400 max(12px, var(--fs-floor, 0px)) / 1.1 var(--round); letter-spacing: 0.3px; color: var(--ink-2); }
+.bd-journey.on { color: #fff; background: #3a1f78; }
+.bd-journey.on small { color: #e6dcff; }
+.bd-journey:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--cream-2); }
+.bd-journey:focus-visible, .bd-swap:focus-visible, .bd-track:focus-visible { outline: 3px solid var(--blue); outline-offset: 1px; }
+.bd-swap { appearance: none; flex: none; min-height: 34px; padding: 4px 10px 3px; font: 400 13px / 1 var(--round); letter-spacing: 0.4px; color: var(--ink); background: #fff; border: 2px solid var(--ink); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); cursor: pointer; white-space: nowrap; }
+.bd-swap.now { background: var(--yellow); }
+.bd-swap:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+.bd-screen .bd-passoffer { justify-content: flex-start; }
 .bd-screen .bd-passoffer > * { flex-shrink: 0; }
-.bd-screen .bd-head { flex-wrap: wrap; }
-.bd-screen .bd-earned-look { color: var(--ink-2); font: 400 max(10px, var(--fs-floor, 0px))/1.3 var(--round); }
 .bd-title.prestige { border-color: var(--prestige); box-shadow: 0 3px 0 var(--prestige); }
 .bd-title.prestige b::before { content: '★ '; color: var(--prestige); }
 
@@ -147,6 +148,7 @@
 
 .mc-body.bd-sbody.with-offer.awards { grid-template-columns: 236px minmax(0, 1fr); }
 .bd-awardcard { gap: 5px; }
+.bd-screen .bd-passoffer.bd-awardcard { justify-content: space-evenly; }
 .bd-po-sub { font: 400 max(10px, var(--fs-floor, 0px)) / 1 var(--round); letter-spacing: 1px; color: #f1eaff; }
 .bd-aws { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; }
 .bd-aw {
@@ -182,9 +184,13 @@
 /* (No store: the gem price is the one button, as big as GET IT.) */
 .panel .bd-po-buys > .btn.btn-yellow.bd-po-gembuy:only-child { min-height: 46px; font-size: 16px; }
 
+/* (The round face: money has to read at a glance, and the pixel 4 looks like a 9.) */
+.panel .btn.bd-po-buy, .panel .btn.bd-po-gembuy { font-family: var(--round); font-weight: 400; }
+.panel .btn.bd-po-buy b { font-weight: 400; }
+
 /* A PASS AWARD on the pass track: gold, as the card's. */
 .bd-tile.ptile.award { background: #fff0b8; border-color: var(--yellow-d); }
-.bd-railgrid:not(.pass-on) .bd-tile.ptile.award { background: #f3e3a6; }
+.bd-railwrap:not(.pass-on) .bd-tile.ptile.award { background: #f3e3a6; }
 .bd-tile.ptile.award.ready { background: var(--yellow); }
 .bd-tile.ptile.award.got { background: #e6f6e9; border-color: var(--go-d); }
 .bd-legend { display: inline-flex; align-items: center; gap: 6px; font: 400 13px var(--round); letter-spacing: 1px; color: var(--ink-2); white-space: nowrap; }
@@ -206,22 +212,12 @@
 .bd-chip b { display: inline-flex; align-items: center; gap: 4px; font: 400 14px var(--round); }
 .bd-chip em { font-style: normal; color: #fff; background: var(--go-d); padding: 4px 6px 3px; }
 
-.bd-rail { padding: 0 0 10px; }
-.bd-railgrid {
-  position: relative;
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: 24px minmax(56px, 120px);
-  grid-auto-columns: 70px;
-  gap: 6px;
-  height: 100%;
-  width: max-content;
-}
-.bd-railgrid.with-pass { grid-template-rows: 24px minmax(52px, 110px) minmax(52px, 110px); }
-/* The labels stay put beside the rail, in their own column, as the tiers slide by. */
-.bd-railwrap { flex: 1 1 auto; min-height: 0; display: flex; gap: 6px; }
-.bd-labcol { flex: none; padding: 0 0 10px; }
-.bd-railwrap > .bd-rail { flex: 1 1 auto; min-width: 0; }
+/* The labels stay put beside the tiers' pages: the same three rows, the pager's bar (30px) left free under them. */
+.bd-railwrap { flex: 1 1 auto; min-height: 0; display: flex; gap: 6px; --rows: 24px minmax(0, 1fr); }
+.bd-railwrap.with-pass { --rows: 24px minmax(0, 1fr) minmax(0, 1fr); }
+.bd-labcol, .bd-col { display: grid; grid-template-rows: var(--rows); gap: 7px; min-height: 0; }
+.bd-labcol { flex: none; width: 62px; padding: 7px 0 37px; }
+.bd-rail { flex: 1 1 auto; padding: 7px 7px 7px 1px; --pg-w: 62px; --pg-rows: 1; --pg-gap: 6px; }
 .bd-lab {
   display: grid;
   place-items: center;
@@ -234,10 +230,10 @@
 }
 .bd-lab.free { color: var(--ink); background: var(--cream-2); border: 2px solid var(--ink); }
 .bd-lab.pass { color: var(--yellow); background: #5b2bc4; border: 2px solid var(--ink); }
-.bd-tn { display: grid; place-items: center; font: 400 13px var(--round); color: var(--ink-2); background: var(--cream); border-bottom: 3px solid var(--cream-2); }
+.bd-tn { order: -1; display: grid; place-items: center; font: 400 13px var(--round); color: var(--ink-2); background: var(--cream); border-bottom: 3px solid var(--cream-2); }
 .bd-tn.on { color: #fff; background: #8a5cf6; border-bottom-color: #5b2bc4; }
 .bd-tn.next { color: var(--ink); background: var(--yellow); border-bottom-color: var(--yellow-d); }
-.bd-tile { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; padding: 5px 2px 4px; font: inherit; color: var(--ink); background: #fff; border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--cream-2); cursor: pointer; }
+.bd-tile { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; min-height: 0; padding: 5px 2px 4px; font: inherit; color: var(--ink); background: #fff; border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--cream-2); cursor: pointer; }
 .bd-tile.lock { background: var(--cream); color: var(--ink-2); }
 .bd-tile.big { border-color: var(--yellow-d); }
 .bd-tile.ready { background: var(--yellow); box-shadow: 0 3px 0 var(--yellow-d); animation: bd-bob 1.1s ease-in-out infinite; }
@@ -246,7 +242,7 @@
 .bd-tile.ptile.big { background: #e2d3ff; }
 .bd-tile.ptile.ready { background: var(--yellow); }
 .bd-tile.ptile.got { background: #e6f6e9; border-color: var(--go-d); }
-.bd-railgrid:not(.pass-on) .bd-tile.ptile { background: #ddd2f5; }
+.bd-railwrap:not(.pass-on) .bd-tile.ptile { background: #ddd2f5; }
 .bd-tile em { font: 400 max(10px, var(--fs-floor, 0px)) var(--round); font-style: normal; letter-spacing: 0.5px; color: #fff; background: var(--ink); padding: 2px 4px 1px; }
 .bd-tile:active { transform: translateY(3px); box-shadow: 0 0 0 var(--cream-2); }
 .bd-tile:focus-visible, .bd-title:focus-visible, .bd-chip:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
@@ -259,37 +255,52 @@
 .bd-coins.bd-item small { font-size: max(9px, var(--fs-floor, 0px)); line-height: 1; white-space: nowrap; }
 @keyframes bd-bob { 50% { transform: translateY(-2px); } }
 
-/* ---- BADGES: cards in a grid, scrolling in their pane */
+/* ---- BADGES: the five as tiles; the picked one, its eight tiers and CLAIM beside them */
 
-.bd-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 10px; padding: 2px 4px 10px 2px; }
-.bd-track { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; background: #fff; border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--cream-2); }
-.bd-track.ready { box-shadow: 0 4px 0 var(--yellow-d); background: #fffbe8; }
-.bd-ic { display: grid; place-items: center; width: 44px; height: 44px; background: var(--c); border: 3px solid var(--ink); box-shadow: inset -4px -4px 0 rgba(0, 0, 0, 0.2), inset 4px 4px 0 rgba(255, 255, 255, 0.22); }
-.bd-ic svg { width: 26px; height: 26px; }
-.bd-body { display: grid; gap: 5px; min-width: 0; }
-.bd-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
-.bd-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 400 16px var(--round); letter-spacing: 1px; white-space: nowrap; }
-.bd-pips { flex: none; display: inline-flex; gap: 2px; }
-.bd-pips i { display: grid; place-items: center; min-width: 18px; height: 17px; padding: 0 1px; font: 400 max(9px, var(--fs-floor, 0px)) var(--round); font-style: normal; color: #b9b5aa; background: var(--cream); border: 2px solid var(--cream-2); }
-.bd-pips i.on { color: #fff; background: var(--c); border-color: var(--ink); }
-.bd-foot { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px; }
-.bd-next { flex: 1 1 auto; min-width: 0; margin: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; font: 400 12px var(--round); letter-spacing: 0.5px; color: var(--ink-2); white-space: nowrap; }
-.bd-next span { font-size: max(10px, var(--fs-floor, 0px)); letter-spacing: 1px; color: #fff; background: var(--ink-2); padding: 2px 5px 1px; }
-.bd-next em { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; color: var(--ink); background: var(--cream); border: 2px solid var(--cream-2); padding: 1px 5px 0; }
-/* (The badge's name takes two lines when the card is tight, SAFE HANDS at 1080 wide, rather than an ellipsis.) */
-.bd-next { flex-wrap: wrap; row-gap: 2px; }
-.bd-next em:last-child { white-space: normal; text-overflow: clip; line-height: 1.05; }
-.bd-next.done span { background: var(--go-d); }
-/* (A tier waiting to be claimed: its CLAIM button takes the room, the next prize shows only its title.) */
-.bd-track.ready .bd-next em:first-of-type { display: none; }
-.panel .btn.bd-claim { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 8px 10px 6px; font-size: 13px; }
-.bd-gc { min-height: 34px; padding: 7px 10px 5px; font-size: 12px; }
+.mc-body.bd-bbody { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 14px; }
+.bd-list { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 190px)); align-content: center; gap: 10px; padding: 5px 5px 6px 3px; }
+.bd-track { position: relative; appearance: none; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: 7px; padding: 6px 8px; font: inherit; color: var(--ink); background: #fff; border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--cream-2); cursor: pointer; }
+.bd-track:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--cream-2); }
+.bd-track.ready { background: #fff5c4; border-color: var(--yellow-d); }
+.bd-track.on { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue), 0 3px 0 3px var(--blue-d); background: #e4efff; }
+.bd-track > b { font: 400 17px / 1 var(--round); letter-spacing: 0.4px; }
+.bd-track .bd-bar { width: 100%; box-sizing: border-box; }
+.bd-track .bd-dot { top: -5px; right: -5px; height: auto; padding: 3px 5px 2px; font-size: max(11px, var(--fs-floor, 0px)); border: 0; }
+.bd-ic { flex: none; display: grid; place-items: center; width: 52px; height: 52px; background: var(--c); border: 3px solid var(--ink); box-shadow: inset -4px -4px 0 rgba(0, 0, 0, 0.2), inset 4px 4px 0 rgba(255, 255, 255, 0.22); }
+.bd-ic svg { width: 30px; height: 30px; }
+.bd-pips { display: inline-flex; gap: 2px; }
+.bd-pips i { width: 9px; height: 9px; background: var(--cream-2); }
+.bd-pips i.on { background: var(--c); box-shadow: inset 0 0 0 1px var(--ink); }
+.bd-badge { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; padding: 10px 12px 12px; background: #fff; border: 3px solid var(--ink); border-top: 8px solid var(--c); box-shadow: 0 4px 0 var(--cream-2); box-sizing: border-box; }
+.bd-badge header { display: flex; align-items: center; gap: 12px; }
+.panel.mc .bd-badge h3 { margin: 0; font: 400 26px / 1 var(--round); letter-spacing: 0.6px; color: var(--ink); }
+.bd-badge header small { display: block; margin-top: 5px; font: 400 15px / 1.15 var(--round); color: var(--ink-2); }
+.bd-steps8 { list-style: none; margin: 0; padding: 0; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 120px)); align-content: center; gap: 7px; }
+.bd-steps8 li { position: relative; min-width: 0; min-height: 0; display: grid; align-content: center; justify-items: center; gap: 6px; padding: 12px 3px 4px; text-align: center; background: var(--cream); border: 2px solid var(--cream-2); overflow: hidden; }
+.bd-steps8 em { position: absolute; top: 0; left: 0; min-width: 20px; padding: 3px 4px 2px; box-sizing: border-box; font: 400 max(11px, var(--fs-floor, 0px)) / 1 var(--round); font-style: normal; color: #fff; background: #8a8578; }
+.bd-steps8 u { position: absolute; top: 3px; right: 4px; font: 400 max(11px, var(--fs-floor, 0px)) / 1 var(--round); text-decoration: none; color: var(--ink-2); }
+.bd-steps8 b { font: 400 14px / 1 var(--round); letter-spacing: 0; overflow-wrap: anywhere; }
+.bd-steps8 small { display: inline-flex; align-items: center; gap: 4px; font: 400 14px / 1 var(--round); }
+.bd-steps8 small > span { display: inline-grid; place-items: center; width: 24px; height: 20px; }
+.bd-steps8 small > span svg { max-width: 100%; max-height: 100%; width: auto; }
+.bd-steps8 .got { background: #e6f6e9; border-color: var(--go-d); }
+.bd-steps8 .got em { background: var(--go-d); }
+.bd-steps8 .next { background: #fff5c4; border-color: var(--yellow-d); }
+.bd-steps8 .next em { color: var(--ink); background: var(--yellow); }
+.bd-badge footer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; min-height: 46px; }
+.bd-badge footer .bd-bar { height: 26px; box-sizing: border-box; }
+.bd-badge footer .bd-bar span { font-size: 14px; line-height: 22px; }
+.bd-togo { margin: 0; font: 400 15px / 1.1 var(--round); letter-spacing: 0.2px; color: var(--ink-2); text-align: center; }
+.bd-togo b { font-weight: 400; color: var(--ink); }
+.panel .btn.bd-claim { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 7px 10px 5px; font: 400 19px / 1 var(--round); letter-spacing: 0.4px; box-shadow: 0 4px 0 var(--d); }
+.bd-gcs { flex: none; display: flex; gap: 8px; padding: 0 5px 4px 3px; }
+.bd-gc { flex: 1 1 0; min-height: 34px; padding: 7px 8px 5px; font: 400 13px / 1 var(--round); box-shadow: 0 3px 0 var(--d); }
 
 /* ---- TITLES: a grid, the one worn first */
 
-.bd-titles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 8px; padding: 2px 4px 10px 2px; }
-.bd-title { display: grid; gap: 2px; min-width: 0; min-height: 52px; text-align: left; padding: 7px 10px; font: inherit; color: var(--ink); background: #fff; border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--cream-2); cursor: pointer; }
-.bd-title b { font: 400 16px var(--round); letter-spacing: 0.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-titles { flex: 1 1 auto; padding: 3px 3px 7px; --pg-w: 180px; --pg-h: 56px; }
+.bd-title { display: grid; align-content: center; gap: 4px; min-width: 0; min-height: 52px; text-align: left; padding: 7px 10px; font: inherit; color: var(--ink); background: #fff; border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--cream-2); cursor: pointer; }
+.bd-title b { font: 400 16px var(--round); letter-spacing: 0.5px; overflow-wrap: anywhere; line-height: 1.05; }
 .bd-title small { font: 400 11px var(--round); letter-spacing: 1px; color: var(--ink-2); }
 .bd-title.on { background: var(--blue); color: #fff; border-color: var(--blue-d); box-shadow: 0 4px 0 var(--blue-d); }
 .bd-title.on small { color: #dbe8ff; }
@@ -300,8 +311,11 @@
 /* ---- tall screens (iPad, desktop): a bigger track, centred, and a bigger pass card */
 
 @container app (min-height: 561px) {
-  .bd-railgrid { grid-auto-columns: 96px; gap: 8px; align-content: center; grid-template-rows: 30px minmax(70px, 160px); }
-  .bd-railgrid.with-pass { grid-template-rows: 30px minmax(70px, 160px) minmax(70px, 160px); }
+  .bd-railwrap { --rows: 30px minmax(0, 150px); align-items: stretch; }
+  .bd-railwrap.with-pass { --rows: 30px minmax(0, 150px) minmax(0, 150px); }
+  .bd-labcol, .bd-col { align-content: center; }
+  .bd-labcol { width: 84px; }
+  .bd-rail { --pg-w: 84px; }
   .bd-tn { font-size: 16px; }
   .bd-lab { font-size: 14px; }
   .bd-coins { gap: 5px; font-size: 19px; }
@@ -373,15 +387,37 @@
   .panel .bd-po-buys > .btn.bd-po-buy, .panel .bd-po-buys > .btn.bd-po-gembuy { min-height: 42px; padding: 5px 3px 4px; font-size: 14px; }
   .panel .bd-po-buys > .btn.bd-po-gembuy { font-size: 12px; }
   .bd-boost { min-height: 30px; font-size: 12px; padding: 2px 6px 1px; }
-  .bd-railgrid { grid-auto-columns: 64px; gap: 5px; grid-template-rows: 22px minmax(52px, 1fr); }
-  .bd-railgrid.with-pass { grid-template-rows: 22px minmax(48px, 1fr) minmax(48px, 1fr); }
-  .bd-track { grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 6px 8px; }
-  .bd-ic { width: 38px; height: 38px; }
-  .bd-ic svg { width: 22px; height: 22px; }
-  .bd-body { gap: 4px; }
-  .bd-head b { font-size: 15px; }
-  .bd-foot { min-height: 28px; }
-  .panel .btn.bd-claim { min-height: 34px; }
+  .bd-swap { min-height: 28px; padding: 3px 8px 2px; font-size: 12px; }
+  .bd-railwrap { --rows: 21px minmax(0, 1fr); }
+  .bd-railwrap.with-pass { --rows: 21px minmax(0, 1fr) minmax(0, 1fr); }
+  .bd-labcol { width: 54px; }
+  .bd-rail { --pg-w: 58px; }
+  .mc-body.bd-bbody { gap: 10px; }
+  .bd-list { gap: 9px; }
+  .bd-track { gap: 5px; padding: 4px 6px; }
+  .bd-track > b { font-size: 14px; }
+  .bd-track .bd-ic { width: 36px; height: 36px; }
+  .bd-track .bd-ic svg { width: 21px; height: 21px; }
+  .bd-badge { gap: 6px; padding: 6px 9px 7px; border-top-width: 6px; }
+  .bd-badge header { gap: 9px; }
+  .bd-badge .bd-ic { width: 34px; height: 34px; }
+  .bd-badge .bd-ic svg { width: 20px; height: 20px; }
+  .panel.mc .bd-badge h3 { font-size: 19px; }
+  .bd-badge header small { margin-top: 2px; font-size: 13px; }
+  .bd-steps8 { gap: 5px; }
+  .bd-steps8 li { gap: 4px; padding-top: 11px; }
+  .bd-steps8 b { font-size: 12px; }
+  .bd-steps8 small { font-size: 13px; }
+  .bd-steps8 small > span { width: 20px; height: 15px; }
+  .bd-badge footer { min-height: 38px; gap: 10px; }
+  .bd-badge footer .bd-bar { height: 22px; }
+  .bd-badge footer .bd-bar span { font-size: 12.5px; line-height: 18px; }
+  .bd-togo { font-size: 13px; }
+  .panel .btn.bd-claim { min-height: 34px; font-size: 17px; }
+  .bd-journeys { --pg-rows: 3; --pg-w: 150px; }
+  .bd-journey { padding: 4px 10px; gap: 4px; }
+  .bd-journey b { font-size: 15px; }
+  .bd-titles { --pg-w: 160px; --pg-h: 48px; }
   .bd-title { min-height: 46px; padding: 5px 8px; }
   .bd-title b { font-size: 15px; }
 }
@@ -390,9 +426,6 @@
    strip a line tighter and the pass card compact, so GET IT and both reward rows (FREE and PASS) show whole, with
    room under the strips for their scrollbars (ui/scrollbars.ts). */
 @container app (max-height: 400px) {
-  .bd-journeys button { min-height: 0; gap: 1px; padding: 4px 10px 3px; }
-  .bd-railgrid { grid-template-rows: 20px minmax(46px, 1fr); }
-  .bd-railgrid.with-pass { grid-template-rows: 20px minmax(42px, 1fr) minmax(42px, 1fr); }
   .bd-passoffer { gap: 3px; padding: 5px 6px 6px; }
   .bd-po-facts { gap: 2px; }
   .bd-po-facts li { padding: 0 4px; }
@@ -405,16 +438,15 @@
   .bd-po-facts.row li { padding: 1px 3px 0; font-size: 11px; }
   .bd-po-facts.row b { font-size: 13px; }
   .bd-aw { gap: 2px; padding: 4px 3px 4px; }
-  .bd-aw-art { width: 38px; height: 38px; }
+  .bd-aw-art { width: 56px; height: 56px; }
   .bd-aw b { font-size: 11px; }
   .bd-aw em { display: none; }
   .panel .bd-po-buys > .btn.bd-po-buy, .panel .bd-po-buys > .btn.bd-po-gembuy { min-height: 38px; }
 }
 
-/* The smallest frames (a portal's 745 by 290 lays out at 963 by 375): the award card without its coin line. */
+/* The smallest frames (a portal's 745 by 290 lays out at 963 by 375): the award card's pictures a step smaller. */
 @container app (max-height: 385px) {
-  .bd-awardcard .bd-po-facts { display: none; }
-  .bd-aw-art { width: 32px; height: 32px; }
+  .bd-aw-art { width: 44px; height: 44px; }
 }
 
 /* Narrow: the theme name gives way to the bar, the pass card narrows. */
@@ -423,7 +455,11 @@
   .mc-body.bd-sbody.with-offer { grid-template-columns: 136px minmax(0, 1fr); }
   .mc-body.bd-sbody.with-offer.awards { grid-template-columns: 206px minmax(0, 1fr); }
   .bd-po-note { display: none; }
-  .bd-list { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  .bd-badge header small { font-size: 12px; }
+  .bd-steps8 b { font-size: 9.6px; letter-spacing: -0.2px; }
+  .bd-track { padding: 4px; }
+  .bd-track > b { font-size: 12px; letter-spacing: 0; }
+  .bd-pips i { width: 7px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

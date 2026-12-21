@@ -1,15 +1,23 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { ShopCelebrationId } from '../core/save';
-import { clamp, wrapAngle } from '../core/math';
-import { VU, charMaterial, kitFxMaterial, tickKitFx, type FootballerRig } from './characters';
+import { SHOP_CELEBRATION_IDS, type ShopCelebrationId } from '../core/save';
+import { charMaterial, kitFxMaterial, tickKitFx, type FootballerRig } from './characters';
+import {
+  FLAME, FOIL, GOLD, GOLD_DARK, GOLD_LIT, INK, LIT, PALE, PARTY, STEEL, VELVET, WOOD, boxes, letters, lum, pair, plate, type Box,
+} from './celebBoxes';
+import {
+  dropProps2, makeProps2, type Built2, type CannonProps, type CarProps, type RockProps, type SurfProps, type UfoProps,
+} from './celebProps2';
 import { SH, shapeGeometry, type ShapeId } from './fx/shapes';
 import { BoxBuilder, VoxelGrid, meshVoxels } from './voxel';
 
+export { PARTY };
+export { ACT, JOINT_N, actPose, flipJoints, mixJoints, readJoints, writeJoints, type Act } from './celebPoses';
+
 /**
  * What the showpiece celebrations bring on with them (render/celebration.ts says who does what when): the jetpack, the
- * decks and speakers, the golden throne, the T Rex, and the smoke, confetti and rings of sound round them; and the
- * poses the footballers strike with them, set on their joints after the ordinary pose.
+ * decks and speakers, the golden throne, the T Rex, and the smoke, confetti and rings of sound round them. (The second
+ * five's are in celebProps2.ts, the poses struck with them in celebPoses.ts.)
  *
  * Every prop is made by prepare(), hidden, before the match begins, so World.warmShaders draws it once then
  * (render/warm.ts) and nothing is built in the middle of a goal. They wear the footballers' own two materials, and the
@@ -18,78 +26,6 @@ import { BoxBuilder, VoxelGrid, meshVoxels } from './voxel';
  * Sizes: the props a man touches are in his own model metres (he stands 1.65 tall) and scaled with him, so his hands
  * are where the handles are on every screen. Forward is +x, up +y, his left -z, as in characters.ts.
  */
-
-/** A box of a prop: its middle, its size, its colour and (where it glows or glints) its kit material (characters.ts). */
-type Box = readonly [x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number, fx?: number];
-
-const GOLD = 0xffbe22;
-const GOLD_LIT = 0xffe07a;
-const GOLD_DARK = 0xc98512;
-const VELVET = 0xc4142c;
-const WOOD = 0x7a4a24;
-const INK = 0x20202a;
-const STEEL = 0x5a5f70;
-const PALE = 0xf4f1e6;
-/** The kit materials used here: gold foil, always lit, flames. */
-const FOIL = 1;
-const LIT = 4;
-const FLAME = 6;
-
-/** The lights of the party, a colour a beam. */
-export const PARTY = [0xff3d8a, 0x28c8ff, 0xffd23a, 0x5bf06a, 0xb06cff, 0xff8a2b] as const;
-
-/** Boxes as one shape (the kit material's channel on it when any of them, or `fx`, asks for it). */
-function boxes(list: readonly Box[], fx = list.some((b) => !!b[7])): THREE.BufferGeometry {
-  const b = new BoxBuilder();
-  for (const q of list) b.box(q[0], q[1], q[2], q[3], q[4], q[5], q[6]);
-  const g = b.build();
-  if (fx) {
-    const a = new Float32Array(list.length * 24);
-    list.forEach((q, i) => a.fill(q[7] ?? 0, i * 24, i * 24 + 24));
-    g.setAttribute('aFx', new THREE.BufferAttribute(a, 1));
-  }
-  return g;
-}
-
-/** Each box and its twin on the other side (z mirrored). */
-const pair = (list: readonly Box[]): Box[] => list.flatMap((q): Box[] => [q, [q[0], q[1], -q[2], q[3], q[4], q[5], q[6], q[7]]]);
-
-/** A chunky round plate as rows of boxes: `r` its radius, `n` rows (odd), standing (facing +x) or lying (facing up). */
-function plate(x: number, y: number, z: number, r: number, n: number, depth: number, color: number, lying = false, fx = 0): Box[] {
-  const out: Box[] = [];
-  const cell = (2 * r) / n;
-  for (let i = 0; i < n; i++) {
-    const v = (i - (n - 1) / 2) * cell;
-    const w = 2 * Math.max(1, Math.round((Math.sqrt(Math.max(0, r * r - v * v)) / cell) * 2) / 2) * cell;
-    out.push(lying ? [x + v, y, z, cell, depth, w, color, fx] : [x, y + v, z, depth, cell, w, color, fx]);
-  }
-  return out;
-}
-
-/** Letters a man reads from in front of the desk (3 x 5 pixels a letter), as lit boxes standing proud of x. */
-const FONT: { readonly [c: string]: string } = {
-  A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100',
-  G: '011100101101011', H: '101101111101101', I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111',
-  M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', Q: '010101101110011', R: '110101110101101',
-  S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101',
-  Y: '101101010010010', Z: '111001010100111', 0: '111101101101111', 1: '010110010010111', 2: '110001010100111', 3: '110001010001110',
-  4: '101101111001001', 5: '111100110001110', 6: '011100110101010', 7: '111001010010010', 8: '010101010101010', 9: '010101011001110',
-};
-function letters(word: string, x: number, y: number, px: number, color: number): Box[] {
-  const w = [...word.toUpperCase()].filter((c) => FONT[c]).slice(0, 4);
-  const out: Box[] = [];
-  const cols = w.length * 4 - 1;
-  w.forEach((c, i) => {
-    for (let j = 0; j < 15; j++) {
-      if (FONT[c][j] !== '1') continue;
-      // (Read from in front, left to right is from his left to his right: +z to -z.)
-      out.push([x, y + (2 - Math.floor(j / 3)) * px, ((cols - 1) / 2 - (i * 4 + (j % 3))) * px, 0.03, px, px, color, LIT]);
-    }
-  });
-  return out;
-}
-
-const lum = (c: number): number => (((c >> 16) & 255) * 0.299 + ((c >> 8) & 255) * 0.587 + (c & 255) * 0.114) / 255;
 
 // ------------------------------------------------------------------ smoke, confetti, rings
 
@@ -541,7 +477,7 @@ const BRIDLE: readonly Box[] = [
 
 // ------------------------------------------------------------------ all of them
 
-type Built = { jetpack?: JetProps; djdrop?: DjProps; throne?: ThroneProps; trexride?: RexProps };
+type Built = { jetpack?: JetProps; djdrop?: DjProps; throne?: ThroneProps; trexride?: RexProps } & Built2;
 
 /** Every prop of the showpieces, all under one group in the match's own space. */
 export class CelebProps {
@@ -592,8 +528,7 @@ export class CelebProps {
 
   /** Make what celebration `id` needs, hidden (a celebration with no props, or one already made: nothing to do). */
   prepare(id: string | undefined): void {
-    if (id !== 'jetpack' && id !== 'djdrop' && id !== 'throne' && id !== 'trexride') return;
-    if (this.built[id as ShopCelebrationId]) return;
+    if (!(SHOP_CELEBRATION_IDS as readonly (string | undefined)[]).includes(id) || this.built[id as ShopCelebrationId]) return;
     if (!this.bits) {
       // (The goal explosions' own two looks: render/fx/kit.ts.)
       this.solid = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
@@ -645,6 +580,8 @@ export class CelebProps {
       root.add(litter);
       const crown = add(this.mesh(this.keep(crownGeometry())));
       this.built.throne = { root, litter, crown };
+    } else if (id !== 'trexride') {
+      makeProps2(id as keyof Built2, { c1, c2, word: this.word, keep: (g) => this.keep(g), mesh: (g) => this.mesh(g), light: this.light!, add }, this.built, beamCone);
     } else {
       const root = add(new THREE.Group());
       const hips = new THREE.Group();
@@ -672,6 +609,11 @@ export class CelebProps {
   get dj(): DjProps { return this.built.djdrop!; }
   get throne(): ThroneProps { return this.built.throne!; }
   get rex(): RexProps { return this.built.trexride!; }
+  get ufo(): UfoProps { return this.built.ufolift!; }
+  get car(): CarProps { return this.built.racecar!; }
+  get gun(): CannonProps { return this.built.cannon!; }
+  get gig(): RockProps { return this.built.rockstar!; }
+  get surf(): SurfProps { return this.built.surfwave!; }
 
   /** The party's lights: a beam out of each lamp and two off the desk, fanning up and over, a colour round every beat. */
   sweep(t: number, power: number, beat: number): void {
@@ -694,6 +636,21 @@ export class CelebProps {
     if (beat !== this.beat && b.instanceColor) b.instanceColor.needsUpdate = true;
     this.beat = beat;
   }
+
+  /** Lamp `i` of `b` at (x, y, z) in its own metres, its light `len` long towards (dx, dy, dz), `power` wide. */
+  beam(b: THREE.InstancedMesh, i: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, len: number, power: number): void {
+    this.q.setFromUnitVectors(this.y, this.w.set(dx, dy, dz).normalize());
+    b.setMatrixAt(i, this.m4.compose(this.v.set(x, y, z), this.q, this.s.set(len * power, len, len * power)));
+    b.instanceMatrix.needsUpdate = true;
+  }
+
+  /** ...and the party's colours, moved on one lamp with every `beat`. */
+  tint(b: THREE.InstancedMesh, n: number, beat: number): void {
+    if (beat === this.beat) return;
+    this.beat = beat;
+    for (let i = 0; i < n; i++) b.setColorAt(i, this.c.set(PARTY[(i + beat) % PARTY.length]));
+    if (b.instanceColor) b.instanceColor.needsUpdate = true;
+  }
   private beat = -1;
   private readonly m4 = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -703,17 +660,44 @@ export class CelebProps {
   private readonly y = new THREE.Vector3(0, 1, 0);
   private readonly c = new THREE.Color();
 
-  /** Put on him what he wears for `id` (still hidden: the choreography shows it). */
-  mount(id: string, j: FootballerRig): void {
-    if (this.worn.length) return;
+  /**
+   * Put on a man what he wears for `id` (still hidden: the choreography shows it). `part`: 0 the star, or the mate the
+   * choreography has given a part with a costume of its own (celebShows.ts: Dancer.part).
+   */
+  mount(id: string, j: FootballerRig, part = 0): void {
+    const top = topOf(j.head);
+    if (part) {
+      if (id === 'racecar') this.wear(this.car.flag, j.armR);
+      else if (id === 'surfwave') {
+        this.wear(this.surf.shark, j.head);
+        this.surf.shark.position.set(0, Math.max(0.56, Math.min(0.72, top - 0.1)), 0);
+      }
+      return;
+    }
     if (id === 'jetpack') this.wear(this.jet.pack, j.torso);
     else if (id === 'djdrop') {
       this.wear(this.dj.phones, j.head);
       // (The band clears tall hair and a hat.)
-      this.dj.phones.userData.k = Math.max(1, (topOf(j.head) + 0.04) / 0.85);
+      this.dj.phones.userData.k = Math.max(1, (top + 0.04) / 0.85);
     } else if (id === 'throne') {
       this.wear(this.throne.crown, j.head);
-      this.throne.crown.position.set(0, topOf(j.head) + 0.004, 0);
+      this.throne.crown.position.set(0, top + 0.004, 0);
+    } else if (id === 'ufolift') {
+      this.wear(this.ufo.antennae, j.head);
+      this.ufo.antennae.position.set(0, top - 0.02, 0);
+    } else if (id === 'racecar') this.wear(this.car.bottle, j.torso);
+    else if (id === 'cannon') {
+      this.wear(this.gun.cape, j.torso);
+      this.gun.cape.position.set(-0.25, 0.5, 0);
+      this.wear(this.gun.helmet, j.head);
+      this.gun.helmet.userData.k = Math.max(1, (top + 0.05) / 0.86);
+    } else if (id === 'rockstar') {
+      this.wear(this.gig.guitar, j.torso);
+      this.gig.guitar.position.set(0.27, 0.16, 0.04);
+      this.gig.guitar.rotation.set(0.42, 0, 0);
+    } else if (id === 'surfwave') {
+      this.wear(this.surf.fish, j.head);
+      this.surf.fish.userData.y = top;
     }
   }
 
@@ -735,6 +719,7 @@ export class CelebProps {
     this.worn.length = 0;
     for (const o of this.group.children) o.visible = false;
     if (this.built.djdrop) this.built.djdrop.beams.visible = false;
+    if (this.built.rockstar) this.built.rockstar.beams.visible = false;
     this.bits?.clear();
     this.rings?.clear();
   }
@@ -747,6 +732,7 @@ export class CelebProps {
     this.bits?.mesh.dispose();
     this.rings?.mesh.dispose();
     this.built.djdrop?.beams.dispose();
+    dropProps2(this.built);
     this.solid?.dispose();
     this.light?.dispose();
     this.built = {};
@@ -768,294 +754,4 @@ function topOf(head: THREE.Object3D): number {
   see(head, 1);
   for (const c of head.children) if (c.visible) see(c, c.scale.y);
   return Math.min(top, 1.35);
-}
-
-// ------------------------------------------------------------------ the poses
-
-/** What a man does with his joints in a showpiece, over his ordinary pose (0: just that). */
-export const ACT = {
-  none: 0, whistle: 1, leap: 2, ride: 3, rear: 4, whoop: 5, sit: 6, sitCheer: 7, carry: 8, scratch: 9, hush: 10, drop: 11,
-  groove: 12, jump: 13, ignite: 14, fly: 15, flail: 16, hero: 17, point: 18, duck: 19, shield: 20, bow: 21, scatter: 22, beckon: 23,
-} as const;
-export type Act = (typeof ACT)[keyof typeof ACT];
-
-/** The channels a pose sets: hips x y z, then hips, torso, head, left arm, right arm, left leg, right leg turns (x y z each). */
-export const JOINT_N = 24;
-const HIP_Y = 5 * VU;
-const BP = 0, BR = 3, TR = 6, HR = 9, AL = 12, AR = 15, LL = 18, LR = 21;
-
-export function readJoints(j: FootballerRig, out: Float32Array): void {
-  out[0] = j.body.position.x; out[1] = j.body.position.y; out[2] = j.body.position.z;
-  turn(j.body, out, BR); turn(j.torso, out, TR); turn(j.head, out, HR);
-  turn(j.armL, out, AL); turn(j.armR, out, AR); turn(j.legL, out, LL); turn(j.legR, out, LR);
-}
-function turn(o: THREE.Object3D, out: Float32Array, i: number): void {
-  out[i] = o.rotation.x; out[i + 1] = o.rotation.y; out[i + 2] = o.rotation.z;
-}
-
-export function writeJoints(j: FootballerRig, v: Float32Array): void {
-  j.body.position.set(v[0], v[1], v[2]);
-  j.body.rotation.set(v[BR], v[BR + 1], v[BR + 2]);
-  j.torso.rotation.set(v[TR], v[TR + 1], v[TR + 2]);
-  j.head.rotation.set(v[HR], v[HR + 1], v[HR + 2]);
-  j.armL.rotation.set(v[AL], v[AL + 1], v[AL + 2]);
-  j.armR.rotation.set(v[AR], v[AR + 1], v[AR + 2]);
-  j.legL.rotation.set(v[LL], v[LL + 1], v[LL + 2]);
-  j.legR.rotation.set(v[LR], v[LR + 1], v[LR + 2]);
-}
-
-/** `to` seen `k` of the way from `from` (angles the short way round), into `out`. */
-export function mixJoints(out: Float32Array, from: Float32Array, to: Float32Array, k: number): void {
-  for (let i = 0; i < JOINT_N; i++) out[i] = i < BR ? from[i] + (to[i] - from[i]) * k : from[i] + wrapAngle(to[i] - from[i]) * k;
-}
-
-/** The same pose struck the other way round, left for right (which way he looks and twists stays as it was asked for). */
-export function flipJoints(p: Float32Array): void {
-  p[BR] = -p[BR]; p[BR + 1] = -p[BR + 1]; p[TR] = -p[TR]; p[HR] = -p[HR];
-  swap(p, AL, AR);
-  swap(p, LL, LR);
-}
-function swap(p: Float32Array, l: number, r: number): void {
-  for (let i = 0; i < 3; i++) {
-    const a = p[l + i];
-    p[l + i] = i < 2 ? -p[r + i] : p[r + i];
-    p[r + i] = i < 2 ? -a : a;
-  }
-}
-
-function set3(p: Float32Array, i: number, x: number, y: number, z: number): void {
-  p[i] = x; p[i + 1] = y; p[i + 2] = z;
-}
-
-/**
- * Act `a` over the pose in `p` (his ordinary one: whatever the act does not say, his running legs for one, stays his).
- * `t` is the show's clock, `u` and `v` the act's own two numbers. A hanging arm is 0 and +z lifts it forward and up
- * (characters.ts iconic() has the rest of the axes).
- */
-export function actPose(a: Act, p: Float32Array, t: number, u: number, v: number): void {
-  switch (a) {
-    case ACT.whistle:
-      // Two fingers in his mouth, the other arm calling it over.
-      set3(p, AR, -0.95, 0, 2.3);
-      set3(p, AL, -0.75 + 0.3 * Math.sin(t * 15), 0, 2.45);
-      set3(p, TR, 0, 0, 0.12);
-      set3(p, HR, 0, 0, 0.12);
-      break;
-    case ACT.beckon:
-      set3(p, AR, 0.5, 0, 1.9 + 0.5 * Math.sin(t * 14));
-      set3(p, AL, 0.9, 0, 0.5);
-      set3(p, HR, 0, u, 0.05);
-      break;
-    case ACT.leap: {
-      // Up and over (u 0..1), arms flung wide and legs split. v: how far he turns over on the way.
-      const s = Math.sin(Math.PI * clamp(u, 0, 1));
-      set3(p, BP, 0, HIP_Y, 0);
-      set3(p, BR, 0, 0, v * Math.PI * 2 * (0.5 - 0.5 * Math.cos(Math.PI * clamp(u, 0, 1))));
-      set3(p, TR, 0, 0, -0.2 * s);
-      set3(p, HR, 0, 0, 0.1);
-      set3(p, AL, -0.5 - 0.5 * s, 0, 2.5);
-      set3(p, AR, 0.5 + 0.5 * s, 0, 2.5);
-      set3(p, LL, 0.5 * s, 0, 0.9 * s);
-      set3(p, LR, -0.5 * s, 0, -0.7 * s);
-      break;
-    }
-    case ACT.ride:
-    case ACT.rear:
-    case ACT.whoop: {
-      // Astride it, a hand on the bar and the other whirling over his head (ride); thrown back, his fist in the air
-      // (rear); both arms up (whoop). u: how far his mount is pitched, v: the bounce of its stride (-1..1).
-      const up = a === ACT.rear ? 1 : 0;
-      set3(p, BP, 0, HIP_Y, 0);
-      set3(p, BR, 0, 0, u);
-      set3(p, TR, 0, 0, (a === ACT.ride ? 0.06 : 0) - u * (up ? 0.35 : 0.8) + v * 0.12);
-      set3(p, HR, a === ACT.ride ? 0.1 * Math.sin(t * 9) : 0, 0, 0.06 - v * 0.1 + up * 0.14);
-      set3(p, LL, 1.16, 0, 0.5);
-      set3(p, LR, -1.16, 0, 0.5);
-      if (a === ACT.whoop) set3(p, AL, -0.85 - 0.2 * Math.sin(t * 11), 0, 2.75);
-      else set3(p, AL, 0, -0.62, 1.3 + u * 0.4);
-      if (a === ACT.ride) set3(p, AR, 0.95 + 0.5 * Math.sin(t * 11), 0, 2.55 + 0.45 * Math.cos(t * 11));
-      else set3(p, AR, 0.75 + 0.2 * Math.sin(t * 13), 0, 2.8);
-      break;
-    }
-    case ACT.sit:
-    case ACT.sitCheer: {
-      // Sat on his throne, his legs out over the edge. A hand on its arm and a slow wave of the other (u: which way he
-      // looks); or both arms up.
-      const wave = Math.sin(t * 6.2);
-      set3(p, BP, 0, HIP_Y, 0);
-      set3(p, BR, 0, 0, 0.03);
-      set3(p, TR, 0, u * 0.25, 0.02);
-      set3(p, HR, 0.07 * wave, u, 0.04);
-      set3(p, LL, 0.12, 0, 1.42);
-      set3(p, LR, -0.12, 0, 1.42);
-      if (a === ACT.sit) {
-        set3(p, AL, 0.12, 0, 1.12);
-        set3(p, AR, 0.95 + 0.42 * wave, 0, 2.6);
-      } else {
-        set3(p, AL, -0.85 - 0.2 * wave, 0, 2.8);
-        set3(p, AR, 0.85 + 0.2 * wave, 0, 2.8);
-      }
-      break;
-    }
-    case ACT.carry:
-      // Both hands on the rails over his head, his legs walking under him. u: how deep he dips.
-      p[BP + 1] -= 0.2 * u;
-      set3(p, TR, 0, 0, -0.04);
-      set3(p, HR, 0, 0, 0.05);
-      set3(p, AL, -0.12, 0, Math.PI - 0.12);
-      set3(p, AR, 0.12, 0, Math.PI - 0.12);
-      if (u > 0.05) {
-        p[LL] += 0.45 * u; p[LL + 2] += 0.5 * u;
-        p[LR] -= 0.45 * u; p[LR + 2] -= 0.4 * u;
-      }
-      break;
-    case ACT.scratch:
-      // One hand working the record (u -1..1), the other holding a headphone to his ear, nodding along (v).
-      set3(p, BP, 0, HIP_Y - 0.03 * v, 0);
-      set3(p, BR, 0, 0, 0);
-      set3(p, TR, 0, 0.12 * u, -0.12);
-      set3(p, HR, -0.2, -0.1, 0.05 - 0.22 * v);
-      set3(p, AL, 0.02, 0, 2.62);
-      set3(p, AR, -0.02, 0.02 + 0.3 * u, 1.12 + 0.1 * u);
-      break;
-    case ACT.hush:
-      // The beat of quiet before the drop: stock still, head down, one arm straight up.
-      set3(p, BP, 0, HIP_Y - 0.07, 0);
-      set3(p, BR, 0, 0, 0);
-      set3(p, TR, 0, 0, -0.16);
-      set3(p, HR, 0, 0, -0.3);
-      set3(p, AL, 0, -0.05, 1.12);
-      set3(p, AR, 0.62, 0, 3.0);
-      set3(p, LL, 0.2, 0, 0.2);
-      set3(p, LR, -0.2, 0, -0.1);
-      break;
-    case ACT.drop: {
-      // Off the ground with it (u 0..1 through the beat): a hand to his ear, the other pumping, knees up.
-      const s = Math.sin(Math.PI * clamp(u, 0, 1));
-      set3(p, BP, 0, HIP_Y, 0);
-      set3(p, BR, 0, 0, 0);
-      set3(p, TR, 0, 0, -0.1 * s);
-      set3(p, HR, -0.12, 0, 0.1 * s - 0.2 * (1 - s));
-      set3(p, AL, 0.02, 0, 2.62);
-      set3(p, AR, 0.45, 0, 1.9 + 1 * s);
-      set3(p, LL, 0.4 * s, 0, 0.7 * s);
-      set3(p, LR, -0.4 * s, 0, -0.5 * s);
-      break;
-    }
-    case ACT.groove:
-      // Feeling it build: lower and lower (u), a nod on every beat (v), arms pushing down. v < 0: stock still.
-      set3(p, BP, 0, HIP_Y - 0.19 * u - 0.03 * Math.max(0, v), 0);
-      set3(p, TR, 0, 0, -0.42 * u);
-      set3(p, HR, 0, 0, 0.42 * u - 0.2 * Math.max(0, v));
-      set3(p, AL, 0.55 * u + 0.1, 0, 0.75 + 0.25 * v);
-      set3(p, AR, -0.55 * u - 0.1, 0, 0.75 + 0.25 * v);
-      set3(p, LL, 0.32 * u, 0, 0.42 * u);
-      set3(p, LR, -0.32 * u, 0, -0.3 * u);
-      break;
-    case ACT.jump: {
-      // Up with everyone else (u 0..1 through the beat): arms thrown up, legs kicked apart.
-      const s = Math.sin(Math.PI * clamp(u, 0, 1));
-      set3(p, BP, 0, HIP_Y - 0.08 * (1 - s), 0);
-      set3(p, TR, 0, 0, -0.2 * (1 - s));
-      set3(p, HR, 0, 0, 0.18);
-      set3(p, AL, -0.35 - 0.35 * s, 0, 1.7 + 1.1 * s);
-      set3(p, AR, 0.35 + 0.35 * s, 0, 1.7 + 1.1 * s);
-      set3(p, LL, 0.55 * s, 0, 0.35 * s);
-      set3(p, LR, -0.55 * s, 0, -0.45 * s);
-      break;
-    }
-    case ACT.ignite: {
-      // Down on his haunches with the thing shaking on his back (u: how deep, v: how hard it shakes).
-      const q = Math.sin(t * 58) * v;
-      set3(p, BP, 0.012 * q, HIP_Y - 0.2 * u, 0.012 * q);
-      set3(p, BR, 0.03 * q, 0, 0);
-      set3(p, TR, 0, 0, -0.45 * u);
-      set3(p, HR, 0, 0.05 * q, 0.5 * u);
-      set3(p, AL, 0.75 * u, 0, -0.75 * u);
-      set3(p, AR, -0.75 * u, 0, -0.75 * u);
-      set3(p, LL, 0.34 * u, 0, 0.45 * u);
-      set3(p, LR, -0.34 * u, 0, -0.32 * u);
-      break;
-    }
-    case ACT.fly:
-      // Flat out behind one fist, his whole body along the way he is going (u: the turn of it), feet together.
-      set3(p, BP, 0, HIP_Y, 0);
-      set3(p, BR, 0, 0, u);
-      set3(p, TR, 0, 0, 0);
-      set3(p, HR, 0, 0, 0.3);
-      set3(p, AL, 0.5, 0, -0.35);
-      set3(p, AR, 0.3, 0, 3.0);
-      set3(p, LL, 0.06, 0, -0.2 + 0.16 * Math.sin(t * 24));
-      set3(p, LR, -0.06, 0, -0.2 - 0.16 * Math.sin(t * 24));
-      break;
-    case ACT.flail: {
-      // It coughs: arms windmilling, legs running on nothing, tipping every way (u: how far over he goes).
-      set3(p, BP, 0, HIP_Y, 0);
-      set3(p, BR, 0.5 * u * Math.sin(t * 9.5), 0, 0.42 * u * Math.sin(t * 7.3 + 1));
-      set3(p, TR, 0, 0, 0.1);
-      set3(p, HR, 0.2 * u * Math.sin(t * 8), 0, 0.15);
-      set3(p, AL, 0.4 * Math.sin(t * 19) - 0.2, 0, 1.7 + 1.2 * Math.sin(t * 19 + 1.2));
-      set3(p, AR, -0.4 * Math.sin(t * 19) + 0.2, 0, 1.7 - 1.2 * Math.sin(t * 19 + 1.2));
-      set3(p, LL, 0.15, 0, 0.9 * Math.sin(t * 21));
-      set3(p, LR, -0.15, 0, -0.9 * Math.sin(t * 21));
-      break;
-    }
-    case ACT.hero: {
-      // Down on one knee, a fist on the grass and his head bowed (u 0), then the head comes up and the fist with it (1).
-      set3(p, BP, 0, HIP_Y - 0.185, 0);
-      set3(p, BR, 0, 0, -0.1);
-      set3(p, LR, -0.22, 0, 1.3);
-      set3(p, LL, 0.16, 0, -1.3);
-      set3(p, TR, 0, 0, -0.62 + 0.66 * u);
-      set3(p, HR, 0, 0, -0.35 + 0.5 * u);
-      set3(p, AR, 0.1 + 0.75 * u, 0, 0.72 + 2.15 * u + 0.14 * u * Math.sin(t * 12));
-      set3(p, AL, 1.05 - 0.55 * u, 0, -0.7 + 0.6 * u);
-      break;
-    }
-    case ACT.point:
-      // Pointing at him up there, following him round (u: how high he is, rad), the other hand to his head.
-      set3(p, TR, 0, 0, 0.12 * u);
-      set3(p, HR, 0, 0, clamp(u * 0.75, -0.3, 0.7));
-      set3(p, AR, 0.5, 0, Math.PI / 2 + clamp(u, -0.4, 1.2));
-      set3(p, AL, -0.35, 0, 2.2);
-      break;
-    case ACT.duck: {
-      // Down, hands over his head, as he comes over (u: how deep).
-      p[BP + 1] -= 0.2 * u;
-      set3(p, TR, 0, 0, -0.75 * u);
-      set3(p, HR, 0, 0, -0.1 * u);
-      set3(p, AL, 0.18, 0, 2.7 * u);
-      set3(p, AR, -0.18, 0, 2.7 * u);
-      p[LL] += 0.4 * u; p[LL + 2] += 0.5 * u;
-      p[LR] -= 0.4 * u; p[LR + 2] -= 0.35 * u;
-      break;
-    }
-    case ACT.shield:
-      // An arm across his face against the blast, leaning away from it.
-      set3(p, TR, 0, 0, 0.3 * u);
-      set3(p, HR, 0, 0, -0.1);
-      set3(p, AR, 0, 0.75, 1.75);
-      set3(p, AL, 0.7, 0, -0.2);
-      p[LL + 2] += 0.35 * u; p[LR + 2] -= 0.35 * u;
-      break;
-    case ACT.bow: {
-      // All hail: arms up, then right down to the grass, and again.
-      const k = 0.5 - 0.5 * Math.cos(t * 5.4 + u);
-      p[BP + 1] -= 0.04 * k;
-      set3(p, TR, 0, 0, 0.12 - 1.15 * k);
-      set3(p, HR, 0, 0, 0.1 - 0.1 * k);
-      set3(p, AL, -0.45, 0, 2.85 - 0.5 * k);
-      set3(p, AR, 0.45, 0, 2.85 - 0.5 * k);
-      p[LL + 2] += 0.12 * k; p[LR + 2] -= 0.12 * k;
-      break;
-    }
-    case ACT.scatter:
-      // Get out of the way: arms waving over his head as he goes.
-      set3(p, AL, -0.5 - 0.45 * Math.sin(t * 17), 0, 2.7);
-      set3(p, AR, 0.5 - 0.45 * Math.sin(t * 17), 0, 2.7);
-      set3(p, HR, 0, u, 0.1);
-      break;
-    default:
-      break;
-  }
 }

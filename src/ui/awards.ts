@@ -1,6 +1,7 @@
 /**
  * SEASON AWARDS on screen (the rules are meta/awards.ts). No screen of its own; ui/career.ts and friends mount:
- * - the AWARDS RACE under the hub's league TABLE: the top five scorers, assists and clean sheets, yours marked;
+ * - the AWARDS RACE, the second page of the hub's league TABLE: the top five scorers, assists and clean sheets side by
+ *   side, yours marked;
  * - the AWARDS CARD over the season's summary, once: every award and who won it, one tap (or a key) and it is gone;
  * - the AWARDS tab of the summary, to look again;
  * - PLAYER AWARDS on the CLUB tab: what your players have won, season by season;
@@ -31,18 +32,18 @@ const COLOR: Record<AwardKind, string> = { boot: '#ffd23a', assists: '#7fe0ff', 
 
 /** The three boards: what each counts (its title says it), and the award it decides. */
 const BOARD: Record<LeaderStat, { title: string; unit: string; icon: string }> = {
-  goals: { title: 'TOP SCORERS', unit: 'goals', icon: 'ball' },
-  assists: { title: 'TOP ASSISTS', unit: 'assists', icon: 'run' },
-  clean: { title: 'CLEAN SHEETS', unit: 'clean sheets', icon: 'shield' },
+  goals: { title: 'GOALS', unit: 'goals', icon: 'ball' },
+  assists: { title: 'ASSISTS', unit: 'assists', icon: 'run' },
+  clean: { title: 'CLEAN', unit: 'clean sheets', icon: 'shield' },
 };
 
 function leaderRow(r: LeaderRow, unit: string, below = false): string {
   return `<div class="aw-lr${r.mine ? ' mine' : ''}${below ? ' below' : ''}" aria-label="${r.rank}, ${esc(plainName(r.name))}, ${esc(r.short)}, ${r.n} ${unit}${r.mine ? ', your player' : ''}">
-      <b class="aw-rk">${r.rank}</b><span class="aw-nm">${esc(plainName(r.name).toUpperCase())}<small>${esc(r.short)}</small></span><b class="aw-n">${r.n}</b>
+      <b class="aw-rk">${r.rank}</b><span class="aw-nm">${esc(plainName(r.name.split(' ').pop() ?? r.name).toUpperCase())}<small>${esc(r.short)}</small></span><b class="aw-n">${r.n}</b>
     </div>`;
 }
 
-/** The three boards of the season so far (the hub's TABLE pane, under the table). */
+/** The three boards of the season so far, side by side (the hub's TABLE tab, after the table). */
 export function leadersHtml(st: CareerState): string {
   if (!st.season || !st.club) return '';
   const boards = seasonLeaders(st, LEADERS_TOP);
@@ -55,8 +56,6 @@ export function leadersHtml(st: CareerState): string {
     })
     .join('');
   return `<div class="aw-race" id="aw-race">
-      <h3 class="aw-rh">${pixelIcon('trophy', 'currentColor', 1.4, 'inl')}<span>THE AWARDS RACE</span></h3>
-      <p class="aw-note">EVERY CLUB IN THE LEAGUE${sep()}AWARDS AT THE SEASON'S END</p>
       <div class="aw-boards">${body}</div>
     </div>`;
 }
@@ -77,7 +76,7 @@ export function awardsPaneHtml(sum: SeasonSummary): string {
   const list = sum.awards ?? [];
   if (!list.length) return '';
   const won = list.filter((a) => a.mine).length;
-  return `<div class="aw-pane">
+  return `<div class="aw-pane cr-scroll">
       <p class="aw-note">${won ? `YOUR PLAYERS WON ${won} OF ${list.length}` : 'NONE FOR YOUR PLAYERS THIS TIME'}${sep()}RATING AWARDS NEED ${AWARD_MIN_RATED} GAMES</p>
       ${list.map((a, i) => awardRow(a, i)).join('')}
     </div>`;
@@ -135,15 +134,11 @@ export function playAwardsCard(root: HTMLElement, sum: SeasonSummary, onSeen: ()
 
 // ------------------------------------------------------------------ the club's honours and a player's trophy line
 
-/** PLAYER AWARDS on the CLUB tab: every award your players have won here, newest first ('' before the first). */
-export function honoursSectionHtml(st: CareerState): string {
-  const list = clubHonours(st);
-  if (!list.length) return '';
-  const rows = list
+/** PLAYER AWARDS on the CLUB tab: every award your players have won here, newest first, a row each. */
+export function honourRows(st: CareerState): string[] {
+  return clubHonours(st)
     .slice(0, 30)
-    .map((h) => `<div class="fv-row aw-hon"><span class="aw-ic sm" style="--ac:${COLOR[h.k]}">${pixelIcon(ICON[h.k], '#26262e', 1.4)}</span><span class="fv-t">${AWARD_SHORT[h.k]} S${h.season}<small>${esc(plainName(h.name).toUpperCase())}</small></span><b>${awardStat({ kind: h.k, n: h.n })}</b></div>`)
-    .join('');
-  return `<section class="fv-sec"><h3 class="fv-h"><span>PLAYER AWARDS</span></h3>${rows}</section>`;
+    .map((h) => `<div class="fv-row aw-hon"><span class="aw-ic sm" style="--ac:${COLOR[h.k]}">${pixelIcon(ICON[h.k], '#26262e', 1.4)}</span><span class="fv-t">${AWARD_SHORT[h.k]} S${h.season}<small>${esc(plainName(h.name).toUpperCase())}</small></span><b>${awardStat({ kind: h.k, n: h.n })}</b></div>`);
 }
 
 /** His awards for the STATS tab's record book: the three newest, then how many more ('' when he has none). */

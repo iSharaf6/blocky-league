@@ -298,6 +298,47 @@ const winBalloons: ShowFn = (K, s, a, b) => {
   if (hit(a, b, 0.5)) for (let i = 0; i < LINE.length; i += 2) cannon(K, s, LINE[i] / k, FAR / k, 0, -1, 8, i);
 };
 
+// ------------------------------------------------------------------ what goes off with a WALKOUT that comes over (render/walkouts.ts)
+
+/** PARACHUTE DROP: streamers and flares of club smoke from behind the boards, marking the spot. */
+const kickMarkers: ShowFn = (K, s, a, b, dt) => {
+  const k = s.k;
+  for (let i = 0; i < LINE.length; i++) if (hit(a, b, 0.05 + i * 0.05)) cannon(K, s, LINE[i] / k, FAR / k, 0, -1, 9, i);
+  if (b < 1.5) {
+    const n = K.rate(s, 0, 34, dt);
+    for (let i = 0; i < n; i++) smoke(K, s, ((i % 2 ? 1 : -1) * END) / k, (BEHIND[Math.floor(r(0, 4)) % 4] + r(-1, 1)) / k, i);
+  }
+  if (hit(a, b, 0.05)) K.cue('pop');
+};
+/** JET FLYOVER: smoke in the club's colours all along the far boards, answering the sky. */
+const kickSmoke: ShowFn = (K, s, _a, b, dt) => {
+  if (b > 1.8) return;
+  const k = s.k;
+  const n = K.rate(s, 0, 60, dt);
+  for (let i = 0; i < n; i++) {
+    const j = Math.floor(r(0, LINE.length)) % LINE.length;
+    smoke(K, s, LINE[j] / k, FAR / k, j);
+  }
+};
+/** DRAGON FLYOVER: flame along the far boards as it passes over them. */
+const kickBreath: ShowFn = (K, s, a, b) => {
+  const k = s.k;
+  for (let i = 0; i < JETS.length; i++) if (hit(a, b, 0.3 + i * 0.11)) jet(K, JETS[i] / k, FAR / k, 13, 6);
+  if (hit(a, b, 0.3)) K.cue('boom');
+};
+/** ...and behind the goal you scored in: smoke markers, club smoke, a ring of fire. */
+const goalMarkers: ShowFn = (K, s, a, b, dt) => {
+  goalConfetti(K, s, a, b, dt);
+  goalSmoke(K, s, a, b, dt);
+};
+const goalSmoke: ShowFn = (K, s, a, b, dt) => {
+  if (b > 1.5) return;
+  const k = s.k;
+  const n = K.rate(s, 2, 40, dt);
+  for (let i = 0; i < n; i++) smoke(K, s, -(END - HALF_L) / k, (BEHIND[Math.floor(r(0, 4)) % 4] + r(-1, 1)) / k, i);
+  if (hit(a, b, 0.05)) K.cue('whoosh');
+};
+
 /** Both at once (the pyro show's full time). */
 const winPyro: ShowFn = (K, s, a, b, dt) => {
   winSmoke(K, s, a, b, dt);
@@ -430,6 +471,18 @@ const stageFireworks: ShowFn = (K, s, a, b) => {
   for (let i = 0; i < 4; i++) if (hit(a, b, 0.2 + i * 0.4)) rocket(K, s, EDGE, 0, [-5, 4, -1, 6][i], -1, 0, ROCKET_DIES[i % 3], 10);
 };
 
+const stageMarkers: ShowFn = (K, s, a, b) => {
+  for (let n = 0; n < 2; n++) if (hit(a, b, 0.1 + n * 0.9)) for (const w of STAGE_W) cannon(K, s, EDGE, w + (n ? 1.4 : -1.4), -1, 0, 8, n);
+};
+const stageSmoke: ShowFn = (K, s, _a, b, dt) => {
+  if (b > 1.4) return;
+  const n = K.rate(s, 0, 30, dt);
+  for (let i = 0; i < n; i++) smoke(K, s, EDGE, STAGE_W[Math.floor(r(0, 4)) % 4] + r(-1, 1), i);
+};
+const stageBreath: ShowFn = (K, _s, a, b) => {
+  for (let i = 0; i < 8; i++) if (hit(a, b, 0.6 + (i % 4) * 0.12)) jet(K, EDGE, i < 4 ? -7.4 + i * 0.7 : 7.4 - (i - 4) * 0.7, 10, 4.4);
+};
+
 const stageBalloons: ShowFn = (K, s, a, b) => {
   for (let n = 0; n < 2; n++) {
     if (!hit(a, b, 0.05 + n * 0.6)) continue;
@@ -489,6 +542,9 @@ export const KICKOFF_SHOWS: { readonly [id: string]: StadiumShowDef } = {
   kickfire: { dur: 2.4, run: kickFireworks, k: 1.6 },
   kickpyro: { dur: 2.4, run: kickPyro, k: 1.6 },
   kickballoons: { dur: 1.2, run: kickBalloons, k: 1.6 },
+  kickparachute: { dur: 1.6, run: kickMarkers, k: 1.6 },
+  kickjets: { dur: 1.9, run: kickSmoke, k: 1.6 },
+  kickdragon: { dur: 1.9, run: kickBreath, k: 1.6 },
   ...signatureShows(),
 };
 
@@ -498,6 +554,9 @@ export const GOAL_SHOWS: { readonly [id: string]: StadiumShowDef } = {
   kickfire: { dur: 1.6, run: goalFireworks, k: 1.5 },
   kickpyro: { dur: 2.2, run: goalRing, k: 1 },
   kickballoons: { dur: 1.1, run: goalBalloons, k: 1.5 },
+  kickparachute: { dur: 1.6, run: goalMarkers, k: 1.5 },
+  kickjets: { dur: 1.6, run: goalSmoke, k: 1.5 },
+  kickdragon: { dur: 2.2, run: goalRing, k: 1 },
   ...signatureShows(false, true),
 };
 
@@ -506,6 +565,9 @@ export const WIN_SHOWS: { readonly [id: string]: StadiumShowDef } = {
   kickfire: { dur: 2, run: winFireworks, k: 1.6 },
   kickpyro: { dur: 2.6, run: winPyro, k: 1.6 },
   kickballoons: { dur: 1.4, run: winBalloons, k: 1.6 },
+  kickparachute: { dur: 1.6, run: kickMarkers, k: 1.6 },
+  kickjets: { dur: 2.4, run: winSmoke, k: 1.6 },
+  kickdragon: { dur: 2.6, run: winPyro, k: 1.6 },
   ...signatureShows(),
 };
 
@@ -515,6 +577,9 @@ export const STAGE_SHOWS: { readonly [id: string]: StadiumShowDef } = {
   kickfire: { dur: 2, run: stageFireworks, k: 0.3 },
   kickpyro: { dur: 2.2, run: stagePyro, k: 0.3 },
   kickballoons: { dur: 1.2, run: stageBalloons, k: 0.3 },
+  kickparachute: { dur: 1.2, run: stageMarkers, k: 0.3 },
+  kickjets: { dur: 1.5, run: stageSmoke, k: 0.3 },
+  kickdragon: { dur: 1.2, run: stageBreath, k: 0.3 },
   ...signatureShows(true),
 };
 

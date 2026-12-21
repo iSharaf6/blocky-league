@@ -7,7 +7,7 @@ import { CameraRig, type CamFocus } from '../src/render/cameraRig';
 import {
   HIT_STOP, PUSH_IN, PUSH_LEAN_M, SHAKE_MAX_PX, SHAKE_PX, Shake, TRAIL_FROM, TRAIL_FULL, ballFlashScale, endHeat, kickTrailStyle, trailStrength,
 } from '../src/render/juice';
-import { CutFlash, FLASH_MAX_S } from '../src/render/transition';
+import { WIPE_S, Wipe } from '../src/render/transition';
 import { GOAL_H, GOAL_W, HALF_L } from '../src/sim/constants';
 
 /**
@@ -300,17 +300,21 @@ describe('set-piece ghost arc (sim ball physics, no RNG)', () => {
 });
 
 describe('replay transitions and clips', () => {
-  it('the flash cut clears in at most 0.25 s', () => {
-    const f = new CutFlash();
-    f.play(0xffffff, 0.85, 1);
-    expect(f.alpha).toBeGreaterThan(0.8);
+  it('the wipe is across, holds and is gone in about 0.35 s, and changes the shot once, covered', () => {
+    const w = new Wipe(null, [{ color: 0x2264e8, crest: '' }, { color: 0xffffff, crest: '' }]);
+    w.start(0);
     let t = 0;
-    while (f.alpha > 0.004 && t < 1) {
-      f.update(1 / 60);
+    const swaps: number[] = [];
+    while (w.active && t < 1) {
+      if (w.update(1 / 60)) {
+        swaps.push(t);
+        expect(w.cover).toBe(1);
+      }
       t += 1 / 60;
     }
-    expect(t).toBeLessThanOrEqual(FLASH_MAX_S + 1e-6);
-    expect(f.mesh.visible).toBe(false);
+    expect(swaps).toHaveLength(1);
+    expect(t).toBeLessThanOrEqual(WIPE_S + 0.07);
+    expect(w.active).toBe(false);
   });
 
   it('a browser with no MediaRecorder simply has no clips (nothing throws)', () => {

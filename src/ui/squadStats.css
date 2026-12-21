@@ -1,286 +1,156 @@
 /*
- * The STATS tab of MY CLUB (ui/squadStats.ts): the leaders and the squad list on the left, the picked player's season
- * and career numbers on the right. Same blocks as TRAIN (squad.css): ink borders, cream cells, the pixel font on the
- * numbers. Only the list scrolls.
+ * The STATS tab of MY CLUB (ui/squadStats.ts): one row of switches, then BEST (the four names as big cards over the
+ * club's figures) or PLAYERS (the squad ranked, as tiles in pages, beside the picked player's numbers). Ink borders,
+ * cream cells, the pixel font on the numbers. Nothing scrolls.
  */
 
-.ss-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.ss-seg { margin-left: auto; min-width: 150px; }
-.ss-seg button { min-height: 28px; padding: 4px 6px 3px; font-size: 12px; }
+.shell .panel.mc > .mc-body.ss-tab { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.ss-bar { display: flex; align-items: center; gap: 12px; }
+.ss-bar .grow { flex: 1; }
+.ss-seg { flex: 0 1 230px; }
+.ss-seg button { min-height: 34px; padding: 4px 6px 3px; font-size: 13px; }
+.ss-by { flex: 1 1 auto; }
+.ss-by > button { flex: 1 1 0; min-width: 0; min-height: 34px; padding: 3px 4px 2px; }
 
-/* The leaders: four chips, a tap picks the player. */
-.ss-leaders {
-  flex: none;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
-}
+/* ----- BEST ----- */
+
+.ss-best { display: grid; grid-template-rows: minmax(0, 1.9fr) minmax(0, 1fr); gap: 10px; min-height: 0; }
+.ss-leaders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-height: 0; }
 
 .ss-lead {
   appearance: none;
   display: grid;
-  align-content: center;
-  justify-items: start;
-  gap: 1px;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
   min-width: 0;
-  min-height: 52px;
-  padding: 4px 6px 4px;
+  min-height: 0;
+  padding: 0 0 7px;
   text-align: left;
   background: #fff;
   color: var(--ink);
   border: 3px solid var(--ink);
-  box-shadow: 0 3px 0 var(--cream-2);
+  box-shadow: 0 4px 0 var(--cream-2);
+  overflow: hidden;
   cursor: pointer;
 }
-
-.ss-lead.sel { background: var(--yellow); box-shadow: 0 3px 0 var(--yellow-d); }
-
-.ss-lead small {
+.ss-lead:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--cream-2); }
+.ss-lead:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.ss-lead > small {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  font: 700 max(10px, var(--fs-floor, 0px))/1 var(--px);
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 4px 4px;
+  background: var(--ink);
+  color: var(--yellow);
+  font: 400 13px/1.1 var(--round);
   letter-spacing: 0.5px;
-  color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.ss-lead small svg { flex: none; }
-
-.ss-lead b {
-  max-width: 100%;
-  font: 400 15px/1.1 var(--round);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ss-lead .face { --fs: 54px; margin-left: 10px; }
+.ss-lead .ss-big { justify-self: center; font: 700 40px/1 var(--px); color: var(--blue-d); white-space: nowrap; }
+.ss-lead > span { grid-column: 1 / -1; padding: 0 6px; font: 400 16px/1.1 var(--round); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ss-lead > span.face { grid-column: auto; padding: 0; }
+.ss-lead.none { cursor: default; }
+.ss-lead.none .ss-big { grid-column: 1 / -1; color: #c9c5b8; }
+.ss-lead.none > span { color: var(--ink-2); font-size: 14px; }
 
-.ss-lead em {
-  font: 700 12px/1.1 var(--px);
-  font-style: normal;
-  color: var(--blue-d);
-}
+/* One figure: the number over its name. */
+.ss-figs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; min-height: 0; }
+.ss-fig { display: grid; align-content: center; justify-items: center; gap: 4px; min-width: 0; padding: 4px 2px; background: var(--cream-2); color: var(--ink); }
+.ss-fig b { display: flex; align-items: center; gap: 4px; font: 700 25px/1 var(--px); white-space: nowrap; }
+.ss-fig small { font: 400 max(11px, var(--fs-floor, 0px))/1.05 var(--round); letter-spacing: 0.4px; color: var(--ink-2); text-align: center; }
+.ss-fig.w { background: #dcf4e1; }
+.ss-fig.w b { color: var(--go-d); }
+.ss-fig.l b { color: var(--red-d); }
+.ss-fig.gold { background: var(--yellow); }
+.ss-fig.avg b { color: var(--blue-d); }
+.ss-fig .yc, .ss-fig .rc { width: 9px; height: 13px; background: var(--yellow); box-shadow: inset 0 0 0 1px var(--yellow-d); }
+.ss-fig .rc { margin-left: 5px; background: var(--red); box-shadow: inset 0 0 0 1px var(--red-d); }
 
-.ss-none {
-  flex: none;
-  margin: 0;
-  padding: 10px 8px 8px;
-  text-align: center;
-  background: var(--cream);
-  font: 700 12px/1 var(--px);
-  letter-spacing: 1px;
-  color: var(--ink-2);
-}
+/* ----- PLAYERS ----- */
 
-/* The list. */
-.ss-head, .ss-row {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 38px 38px 38px 40px;
-  align-items: center;
-  gap: 4px;
-}
-
-.ss-head {
-  flex: none;
-  padding: 0 15px 0 8px;
-  margin-bottom: -3px;
-}
-
-.ss-head b {
-  font: 700 max(10px, var(--fs-floor, 0px))/1 var(--px);
-  letter-spacing: 0.5px;
-  text-align: right;
-  color: var(--ink-2);
-}
-
-.ss-list { display: grid; align-content: start; gap: 5px; padding: 2px 4px 6px 2px; }
+.ss-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 10px; min-height: 0; }
+.ss-list { --pg-w: 180px; --pg-h: 36px; --pg-gap: 6px; padding: 0 1px 3px; }
 
 .ss-row {
   appearance: none;
-  width: 100%;
-  min-height: 38px;
-  padding: 3px 8px 3px 3px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px 0 0;
   background: #fff;
   border: 3px solid var(--ink);
-  box-shadow: 0 3px 0 var(--cream-2);
+  box-shadow: 0 2px 0 var(--cream-2);
   font: 400 15px var(--round);
   color: var(--ink);
   text-align: left;
   cursor: pointer;
 }
-
-.ss-row .sq-role {
-  display: grid;
-  place-items: center;
-  height: 26px;
-  background: var(--role);
-  color: #fff;
-  font-size: 12px;
-}
-
-.ss-row.sel { background: var(--yellow); box-shadow: 0 3px 0 var(--yellow-d); }
-
-/* (A long name takes a second line in its row rather than being cut: E. BONDARENKO at 800 wide.) */
-.ss-nm {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  line-height: 1.1;
-  overflow-wrap: anywhere;
-}
-
-.ss-hurt {
-  flex: none;
-  padding: 2px 4px 1px;
-  background: var(--red);
-  color: #fff;
-  font: 400 max(10px, var(--fs-floor, 0px))/1 var(--round);
-  font-style: normal;
-  letter-spacing: 0.5px;
-}
-
-.ss-row b {
-  font: 700 13px/1 var(--px);
-  text-align: right;
-  white-space: nowrap;
-}
-
-/* (A keeper's CS / SV under his number, not beside it: "41SV" ran out of its column at 745 wide.) */
-.ss-row b i { display: block; margin-top: 1px; font: 700 max(9px, var(--fs-floor, 0px))/1 var(--px); font-style: normal; color: var(--ink-2); }
-.ss-row b.avg { color: var(--blue-d); }
+.ss-row .sq-role { display: grid; place-items: center; align-self: stretch; background: var(--role); color: #fff; font-size: 12px; }
+.ss-row.sel { background: var(--yellow); box-shadow: 0 2px 0 var(--yellow-d); }
+.ss-row:focus-visible { outline: 3px solid var(--blue); outline-offset: -1px; }
+.ss-nm { display: flex; align-items: center; gap: 5px; min-width: 0; line-height: 1.05; overflow-wrap: anywhere; }
+.ss-hurt { flex: none; padding: 2px 4px 1px; background: var(--red); color: #fff; font: 400 max(10px, var(--fs-floor, 0px))/1 var(--round); font-style: normal; letter-spacing: 0.5px; }
+.ss-row > b { font: 700 17px/1 var(--px); text-align: right; white-space: nowrap; }
+.ss-row > b.nil { color: #b9b5aa; }
 
 /* The picked player. */
-.ss-detail {
-  gap: 7px;
-  padding: 8px 10px;
-  background: #fff;
-  border: 3px solid var(--ink);
-  box-shadow: 0 4px 0 var(--cream-2);
-  overflow: hidden;
-}
-
-.ss-id {
-  flex: none;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-}
-
+.ss-detail { gap: 7px; padding: 8px 10px; background: #fff; border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--cream-2); overflow: hidden; }
+.ss-id { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .ss-face { display: grid; }
 .ss-face .face { --fs: 42px; }
 .ss-who { display: grid; gap: 3px; min-width: 0; }
-
-.ss-who b {
-  font: 400 18px/1.1 var(--round);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+.ss-who b { font: 400 18px/1.1 var(--round); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-who > span { display: flex; align-items: center; gap: 6px; font: 400 12px var(--round); letter-spacing: 0.5px; }
 .ss-who .mc-role { font-size: 12px; padding: 3px 4px 2px; min-width: 26px; }
 .ss-who em { font-style: normal; color: var(--ink-2); white-space: nowrap; }
-
-.ss-ovr {
-  display: grid;
-  justify-items: center;
-  min-width: 50px;
-  padding: 3px 6px;
-  background: var(--ink);
-  color: var(--yellow);
-}
-
+.ss-ovr { display: grid; justify-items: center; min-width: 50px; padding: 3px 6px; background: var(--ink); color: var(--yellow); }
 .ss-ovr small { font: 400 max(10px, var(--fs-floor, 0px))/1.1 var(--round); letter-spacing: 1px; color: var(--cream); }
 .ss-ovr b { font: 700 22px/1.05 var(--px); }
 .ss-ovr i { font: 400 max(10px, var(--fs-floor, 0px))/1.2 var(--round); font-style: normal; color: var(--cream); white-space: nowrap; }
-
-/* Season and career, in two blocks (keepers get their own numbers in the second). */
-.ss-grid {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  align-content: start;
-}
-
-.ss-tbl { display: grid; align-content: start; gap: 2px; min-width: 0; }
-
-.ss-th, .ss-tr {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px 44px;
-  align-items: center;
-  gap: 4px;
-}
-
-.ss-th span {
-  font: 400 11px/1 var(--round);
-  letter-spacing: 0.5px;
-  text-align: right;
-  color: var(--ink-2);
-}
-
-.ss-tr {
-  min-height: 22px;
-  padding: 0 4px;
-  background: var(--cream);
-}
-
-.ss-tr span {
-  min-width: 0;
-  font: 400 12px/1.1 var(--round);
-  letter-spacing: 0.5px;
-  color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ss-tr b { font: 700 12px/1.2 var(--px); text-align: right; white-space: nowrap; }
-.ss-tr:nth-child(even) { background: transparent; }
-
-.ss-tr .sh { display: none; }
-.ss-tr i { font-style: normal; }
+.ss-cells { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.ss-cells.big { flex-grow: 1.35; }
+.ss-cells .ss-fig { background: var(--cream); }
+.ss-cells .ss-fig b { font-size: 17px; }
+.ss-cells.big .ss-fig b { font-size: 27px; }
+.ss-detail .ss-aw { flex: none; margin: 0; }
 
 @container app (max-width: 720px) {
-  .ss-tr .lg { display: none; }
-  .ss-tr .sh { display: inline; }
-  /* (No AVG column in the list on a small phone, so the names fit: the picked player's RATING is beside it.) */
-  .ss-head, .ss-row { grid-template-columns: 28px minmax(0, 1fr) 32px 32px 32px; gap: 3px; }
-  .ss-row .avg, .ss-head > :nth-child(6) { display: none; }
-  .ss-lead { padding: 4px 5px; }
-  .ss-lead b { font-size: 13px; }
-  .ss-lead small { font-size: max(9px, var(--fs-floor, 0px)); letter-spacing: 0; }
-  .ss-lead small svg { display: none; }
-  .ss-lead em { font-size: max(10px, var(--fs-floor, 0px)); }
-  .ss-seg { min-width: 130px; }
-  .ss-th, .ss-tr { grid-template-columns: minmax(0, 1fr) 40px 40px; }
-  .ss-th span { font-size: max(10px, var(--fs-floor, 0px)); }
-  .ss-grid { gap: 6px; }
-  .ss-tr span { font-size: 11px; }
-}
-
-@container app (max-height: 380px) {
-  .ss-detail { gap: 5px; padding: 6px 8px; }
-  .ss-tr { min-height: 20px; }
-  .ss-lead { min-height: 46px; }
+  .ss-bar { gap: 8px; }
+  .ss-seg { flex-basis: 170px; }
+  .ss-by > button { font-size: 11px; padding: 3px 2px 2px; letter-spacing: 0; }
+  .ss-seg button { font-size: 12px; padding: 4px 2px 3px; }
+  .ss-lead > small { font-size: 11px; letter-spacing: 0; }
+  .ss-lead .ss-big { font-size: 32px; }
+  .ss-lead .face { --fs: 44px; margin-left: 6px; }
+  .ss-list { --pg-w: 140px; }
+  .ss-row { font-size: 13px; gap: 5px; padding-right: 6px; }
+  .ss-fig b { font-size: 21px; }
+  .ss-cells.big .ss-fig b { font-size: 22px; }
 }
 
 @container app (min-height: 561px) {
-  .ss-tr { min-height: 26px; }
-  .ss-row { min-height: 42px; }
+  .ss-list { --pg-w: 220px; --pg-h: 46px; }
+  .ss-best { gap: 14px; }
+  .ss-lead .face { --fs: 88px; }
+  .ss-lead .ss-big { font-size: 58px; }
+  :root.ts-large .ss-lead .ss-big { font-size: 44px; }
+  .ss-lead > small { font-size: 16px; padding: 9px 4px 8px; }
+  .ss-lead > span { font-size: 19px; }
+  .ss-lead > span.face { font-size: inherit; }
+  .ss-fig b { font-size: 34px; }
+  .ss-fig small { font-size: 13px; }
+  .ss-face .face { --fs: 64px; }
+  .ss-cells { flex: 0 0 90px; }
+  .ss-cells.big { flex: 0 0 120px; }
+  .ss-cells .ss-fig b { font-size: 23px; }
+  .ss-cells.big .ss-fig b { font-size: 36px; }
 }
-
-/* LARGE text: the short labels (CLEAN, MOTM, PENS) at every size, a word that still needs it takes a second line,
-   and the picked player's numbers scroll rather than run off the bottom of the pane. */
-:root.ts-large .ss-tr .lg { display: none; }
-:root.ts-large .ss-tr .sh { display: inline; }
-:root.ts-large .ss-tr span { white-space: normal; text-overflow: clip; }
-:root.ts-large .ss-detail { overflow-y: auto; }
 
 /* SQUAD tab: a picked player's STATS button needs the room on a narrow phone, so the swap hint steps aside. */
 @container app (max-width: 720px) {

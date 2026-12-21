@@ -100,13 +100,14 @@ describe('incident replay framing', () => {
       cam.players = frame;
       cam.replayKind = 'incident';
       cam.setMode('replay');
-      const marks = { offside: vi.fn() };
+      const marks = { offside: vi.fn(), reveal: vi.fn() };
       const session = Object.assign(Object.create(MatchSession.prototype), {
         match: { players: Array.from({ length: 22 }, (_, i) => ({ side: i < 11 ? 0 : 1 })), attackDir: () => dir },
-        view: { headTop: 1.94, incidentMarks: marks }, cam, flash: { play: vi.fn() },
-      }) as { showOffsideLine(clip: IncidentReplay): void };
-      session.showOffsideLine({ frames: [frame], releaseIdx: 0,
-        offside: { lineX: defender[0], attacker: 9, defender: 13 } } as IncidentReplay);
+        view: { headTop: 1.94, incidentMarks: marks }, cam,
+      }) as { offsideLens(clip: IncidentReplay): void; showOffsideLine(clip: IncidentReplay): void };
+      const clip = { frames: [frame], releaseIdx: 0, offside: { lineX: defender[0], attacker: 9, defender: 13 } } as IncidentReplay;
+      session.offsideLens(clip);
+      session.showOffsideLine(clip);
       expect(marks.offside).toHaveBeenCalledWith(defender[0], dir, 9, 13);
       const focus: CamFocus = { bx: 12 * dir, by: 0.2, bz: 0, bvx: 0, bvz: 0,
         ax: attacker[0], az: attacker[1], attack: dir, tall: 1.94 };

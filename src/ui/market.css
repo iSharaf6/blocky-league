@@ -1,7 +1,7 @@
 /*
  * Transfer market (ui/market.ts) on the app shell (shell.css, docs/UX.md): BUY / SELL / SHORTLIST as slim tabs with
- * the news badge beside them, the list on the left scrolling inside its own pane under one row of chips, the
- * selected player on the right with his action pinned at the bottom. Nothing here scrolls the page.
+ * the news badge beside them, the players on the left as tiles in pages (ui/pager.ts) under one row of chips, the
+ * selected player on the right with his action pinned at the bottom. Nothing here scrolls.
  */
 
 .mk-screen .mk-body {
@@ -71,26 +71,21 @@
   gap: 6px;
 }
 
-.mk-update {
-  flex: none;
-  margin: 0;
-  padding: 5px 8px;
-  font: 400 11px/1.25 var(--round);
-  letter-spacing: 0.3px;
-  color: var(--ink-2);
-  background: var(--cream-2);
-  overflow-wrap: anywhere;
-}
-
+/* (The row shares itself out: seven chips across a phone's list, none of them cut.) */
+.mk-chips { overflow: hidden; }
 .mk-chips > button {
+  flex: 1 1 auto;
   font-size: 13px;
-  padding: 3px 11px 2px;
+  padding: 3px 7px 2px;
+  white-space: nowrap;
 }
+.chips > button.mk-only { flex: 1.4 1 auto; }
+.mk-only i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; background: var(--yellow); box-shadow: inset 0 0 0 2px var(--ink); }
 
 .chips > button.mk-sort {
-  margin-left: auto;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: center;
   gap: 5px;
   background: var(--yellow);
   color: var(--ink);
@@ -117,23 +112,16 @@
   text-align: center;
 }
 
-.mk-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 1px 4px 6px 1px;
-}
+.mk-list { flex: 1 1 auto; --pg-w: 200px; --pg-h: 44px; --pg-gap: 6px; padding: 1px 1px 3px; }
 
+/* A player's tile: the face, his name over his position and what matters now (+7 on yours, HOT, SENT), OVR over price. */
 .mk-row {
   appearance: none;
-  flex: none;
-  width: 100%;
   display: grid;
-  grid-template-columns: 32px auto minmax(0, 1fr) auto auto minmax(50px, auto);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 4px 8px 4px 5px;
+  gap: 7px;
+  padding: 2px 7px 2px 5px;
   text-align: left;
   color: var(--ink);
   font: inherit;
@@ -143,26 +131,18 @@
   cursor: pointer;
 }
 
-.mk-row:active {
-  transform: translateY(1px);
-}
-
-.mk-row:focus-visible {
-  outline: 3px solid var(--blue);
-  outline-offset: 1px;
-}
+.mk-row:active { transform: translateY(1px); }
+.mk-row:focus-visible { outline: 3px solid var(--blue); outline-offset: -1px; }
 
 /* The selection is unmistakable: yellow, a thicker outline and a lift. */
 .mk-row.sel {
   background: var(--yellow);
   border-width: 3px;
-  padding: 3px 7px 3px 4px;
-  box-shadow: 0 3px 0 var(--yellow-d);
+  padding: 1px 6px 1px 4px;
+  box-shadow: 0 2px 0 var(--yellow-d);
 }
 
-.mk-row .face {
-  --fs: 32px;
-}
+.mk-row .face { --fs: 34px; }
 
 .mk-row .mc-role,
 .mk-did .mc-role {
@@ -170,64 +150,23 @@
   padding: 3px 3px 2px;
   font-size: 12px;
 }
+.mk-row .mc-role { min-width: 23px; padding: 2px 2px 1px; font-size: 11px; text-align: center; }
 
-.mk-nm {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-}
+.mk-nm { display: grid; gap: 3px; min-width: 0; }
+.mk-nm b { font: 400 15px/1.1 var(--round); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-nm small { display: flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.mk-nm em { font: 400 max(10px, var(--fs-floor, 0px))/1 var(--round); font-style: normal; letter-spacing: 0.5px; color: var(--ink-2); }
+.mk-starred { margin-left: 5px; vertical-align: -1px; color: var(--yellow-d); }
+.mk-row.sel .mk-starred { color: var(--ink); }
+/* (Small numbers in the round face: a 4 is a 4 at a glance, which the pixel face only is when it is big.) */
+.mk-gain { font: 400 14px/1 var(--round); font-style: normal; color: var(--go-d); }
 
-.mk-nm b {
-  font: 400 15px/1.1 var(--round);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mk-nm small {
-  font: 400 12px/1.15 var(--round);
-  letter-spacing: 0.3px;
-  color: var(--ink-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mk-nm .mk-tag {
-  margin-left: 6px;
-}
-
-.mk-starred {
-  margin-left: 5px;
-  vertical-align: -1px;
-  color: var(--yellow-d);
-}
-
-.mk-row.sel .mk-starred {
-  color: var(--ink);
-}
-
-.mk-gain {
-  font: 700 12px var(--px);
-  font-style: normal;
-  color: var(--go-d);
-}
-
-.mk-row .mc-ovr {
-  min-width: 32px;
-  padding: 5px 4px 4px;
-  font-size: 13px;
-}
-
-.mk-price {
-  font: 700 13px var(--px);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.mk-price.poor {
-  color: var(--red-d);
-}
+.mk-nums { display: grid; justify-items: end; gap: 3px; }
+.mk-row .mc-ovr { min-width: 32px; padding: 3px 4px 2px; font: 400 16px/1 var(--round); text-align: center; }
+.mk-price { display: inline-flex; align-items: center; gap: 4px; font: 400 14px/1 var(--round); white-space: nowrap; }
+.mk-price i { width: 9px; height: 9px; background: var(--yellow); box-shadow: inset 0 0 0 2px var(--yellow-d); }
+.mk-row.sel .mk-price i { background: #fff3b0; box-shadow: inset 0 0 0 2px var(--ink); }
+.mk-price.poor { color: var(--red-d); }
 
 .mk-tag {
   display: inline-block;
@@ -243,6 +182,7 @@
 .mk-tag.hot { background: var(--red); color: #fff; }
 .mk-tag.youth { background: var(--go); color: #fff; }
 .mk-tag.bid { background: var(--blue); color: #fff; }
+.mk-row.sel .mk-tag.counter { background: var(--ink); color: var(--yellow); }
 .mk-tag.counter,
 .mk-tag.new { background: var(--yellow); color: var(--ink); }
 
@@ -320,6 +260,9 @@
 }
 
 .mk-dbody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -704,8 +647,8 @@
 }
 
 .mk-news-sheet {
-  width: min(520px, 100%);
-  height: min(540px, 100%);
+  width: min(760px, 100%);
+  height: min(500px, 100%);
   grid-template-rows: auto auto minmax(0, 1fr);
   overflow: hidden;
 }
@@ -738,23 +681,17 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  gap: 8px;
-  align-content: start;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
+  --pg-w: 300px;
+  --pg-h: 68px;
 }
 
 .mk-newsl li {
-  padding: 8px 10px 9px;
+  padding: 7px 10px;
   background: #fff;
   border: 3px solid var(--ink);
-  box-shadow: 0 3px 0 var(--cream-2);
   min-width: 0;
   color: var(--ink);
+  overflow: hidden;
 }
 
 /* The kind of news is the chip (blue: a report, green: good for you, red: bad), never a stripe down the card. */
@@ -770,11 +707,9 @@
 /* ----- tall screens (iPad, desktop): the same panes, a little roomier ----- */
 
 @container app (min-height: 561px) {
-  .mk-row { min-height: 50px; }
-  .mk-row .face { --fs: 38px; }
-  .mk-row { grid-template-columns: 38px auto minmax(0, 1fr) auto auto minmax(56px, auto); }
-  .mk-nm b { font-size: 16px; }
-  .mk-nm small { font-size: 13px; }
+  .mk-list { --pg-w: 200px; --pg-h: 50px; --pg-gap: 7px; }
+  .mk-row .face { --fs: 44px; }
+  .mk-nm b { font-size: 17px; }
   .mk-dh .face { --fs: 56px; }
   .mk-big { gap: 4px; }
   .mk-big b { font-size: 34px; }
@@ -790,14 +725,28 @@
   .mk-screen .mk-dact .btn { min-height: 52px; font-size: 15px; }
 }
 
+/* ----- the shortest frames (a 375 tall box: 745x290, 667x375): the same tiles, a little tighter ----- */
+
+@container app (max-height: 385px) {
+  .mk-row .face { --fs: 32px; }
+  .mk-nums { gap: 2px; }
+  .mk-row .mc-ovr { padding: 2px 4px 1px; font-size: 15px; }
+  .mk-price { font-size: 13px; }
+  .mk-dbody { gap: 4px; }
+  .mk-newsl li { padding: 4px 8px 3px; }
+  .mk-newsmeta { margin-bottom: 2px; }
+  .mk-newsl p { font-size: 13px; line-height: 1.15; }
+  .panel .mk-offer .btn { min-height: 32px; padding: 4px 8px 3px; }
+}
+
 /* ----- narrower phones (iPhone SE and the like): shorter header words, slimmer chips ----- */
 
 @container app (max-width: 720px) {
   .mk-screen .mc-title .mk-win i { display: none; }
   /* The subtitle under the title, not beside it: beside it, WAGES was cut at 667 wide. */
   .mk-screen.shell .mc-title { display: grid; justify-items: center; gap: 2px; }
-  .mk-chips > button { padding-left: 8px; padding-right: 8px; }
-  .mk-chips { gap: 5px; }
+  .mk-chips > button { padding-left: 4px; padding-right: 4px; font-size: 12px; }
+  .mk-chips { gap: 4px; }
 }
 
 /* ----- narrow portrait windows (web): the list on top, the player under it ----- */

@@ -23,7 +23,7 @@ import { adoptPortalStore, challengeCounts, holdPortalWrites, portalSaveSwapped,
 import { GRADE_BONUS, type BountyKind, type DailyLive } from './game/funLayer';
 import { MatchSession, type MatchResult, type SessionOptions } from './game/matchSession';
 import { PRESET_CLUBS, dedupeSurnames, makeTeam, resolveKitClash } from './meta/data';
-import { CAT_LABEL, DEFAULT_ID, earnTokens, equipItem, equippedId, grantItem, iapOf, inReach, newInShop, shopItem, shopOf, type ShopCat, type ShopItem } from './meta/shop';
+import { CAT_LABEL, DEFAULT_ID, earnTokens, equipItem, equippedId, equippedSlots, grantItem, iapOf, inReach, newInShop, shopItem, shopOf, type ShopCat, type ShopItem } from './meta/shop';
 import { decorOf, styleMatch } from './meta/style';
 import { atmosphereOf, chantRate, withCrowd, type Atmosphere } from './meta/atmosphere';
 import { GEM_PRICES, GEM_REWARDS, gems, rewardGems, spendGems } from './meta/gems';
@@ -80,6 +80,8 @@ import { comebackDev, comebackUi } from './ui/comeback';
 import { trimSpareParts } from './render/characters';
 import { wordmarkSvg } from './ui/brand';
 import './ui/phoneHud.css';
+import { notePressVisit } from './ui/pressRoom';
+import { playForfeit, sceneActive, sceneComing, skipScene } from './ui/scenes';
 import { setUnveilWorld, skipUnveil, unveilActive } from './ui/signingUnveil';
 import {
   CONTEXT_RESTORE_WAIT_MS, ErrorBudget, ErrorLog, FRAME_ERROR_WINDOW_MS, SaveWatch, installGlobalErrorHandlers, saveBeforeAds, stabilityNotice,
@@ -139,6 +141,8 @@ function rewardSaveGuard(): () => boolean {
  * drill, a returning one on the hub), no link, download or share out of the game, no BACKUP (boot, mainMenu).
  */
 const PORTAL = import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || (import.meta.env.DEV && devPortal());
+// (No press conference in a portal's first visit: ui/pressRoom.ts.)
+notePressVisit(PORTAL && save.record.played === 0);
 let session: MatchSession | null = null;
 let demo: MatchSession | null = null;
 /** The main menu (or a screen off it) is up, as opposed to the title screen or a match. */
@@ -942,6 +946,7 @@ const onlineHost: OnlineHost = {
     Trainer.taught = basicsDone(onboarding());
     const s = new MatchSession(world, input, {
       ...opt, ballSkin: equippedSkin(), celebration: equippedCelebration(), goalFx: equipped('goalfx'), trail: equipped('trail'), colorblind: !!save.settings.colorblind,
+      goalSong: equippedSlots(save, 'decor').song,
     });
     session = s;
     s.hud?.setCommentary(save.settings.commentary);
@@ -1343,6 +1348,8 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
     celebration: equippedCelebration(),
     goalFx: equipped('goalfx'),
     trail: equipped('trail'),
+    // (Home or away, unlike the rest of the stadium style: audio/goalSongs.ts. Not in the drills, a goal every few seconds.)
+    goalSong: basics ? undefined : equippedSlots(save, 'decor').song,
     clubTitle: wornTitleDetails(save) ?? undefined,
     decor,
     colorblind: !!save.settings.colorblind,
@@ -1434,10 +1441,19 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
   const forfeit = !basics && /defeat/i.test(quitNote);
   const quitMatch = (): void => {
     if (forfeit) save.progress.streak = 0;
+    const time = world.time;
     menus.close();
     endMatch();
     menuMusic();
+    if (forfeit) sceneComing();
     handBack(req.onQuit ?? mainMenu);
+    // (The defeat is settled and saved, its screen is up; over it, before a frame is drawn, what the fans made of it.)
+    if (forfeit && !session) {
+      const me = humanSide === 1 ? req.away : req.home;
+      const st = careerState(app);
+      const club = req.kind === 'career' && st.club ? st.club : { name: me.name, short: me.short, kit: me.kit, squad: me.players };
+      playForfeit(save, club, st.club ? st.ground : undefined, time, () => {}, st.club ? st : null);
+    }
   };
   s.onPause = () => {
     // (Paused before play was live, in the fly-in, a replay or a cut scene say: the start is still owed when the match
@@ -1480,12 +1496,13 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
   s.onHalftime = () => {
     // (Taken back at the whistle already, by the frame loop: this is only ever the one stop, never a second.)
     stopPlay();
-    const secondHalf = (): void => {
+    // (The same wipe the menu came in under takes it away: game/matchSession.ts sweepOver.)
+    const secondHalf = (): void => s.sweepOver(() => {
       menus.close();
       s.continueSecondHalf();
       // (The teams walk back out first: play is live again at the kick-off.)
       owePlay();
-    };
+    });
     // The same set as the pause menu: TACTICS & SUBS, CONTROLS, SETTINGS and QUIT (FORFEIT), each back to this screen.
     const ht = (): void => menus.halftime(s.match, kits, secondHalf, () => tacticsMenu(ht, secondHalf, 'SECOND HALF'), {
       howto: () => menus.howTo(ht, input.lastDevice),
@@ -1976,6 +1993,10 @@ function tickPower(quiet: boolean): void {
 function phoneBack(): void {
   if (unveilActive()) {
     skipUnveil();
+    return;
+  }
+  if (sceneActive()) {
+    skipScene();
     return;
   }
   // (The store, opened from a lost decider, is up over a match that has ended: its own BACK, not the pause menu and FORFEIT.)

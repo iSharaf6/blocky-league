@@ -20,6 +20,8 @@ import {
   fanBodyGeometry, fanCardGeometry, fanCardMaterial, fanFarGeometry, fanHeadGeometry, fanMaterial, TIFO_ZONE_GLSL, type CrowdQuality,
 } from './crowdFans';
 import type { DecorAnchors } from './stadiumStyle';
+import type { Footballer, FootballerRig } from './characters';
+import { BALL_OFS } from '../game/replay';
 
 /** A fan's flag pole stands this far (m) to his side, by his hand: clear of his head and his neighbours'. */
 const FLAG_POLE_X = 0.57;
@@ -350,11 +352,20 @@ export class Stadium {
   private lodD = new THREE.Vector3();
   private cardsUp = 0;
   private nets: GoalNet[] = [];
+  /** What the nets meet in this picture (meetNets), and the footage's clock when it was a replay's. */
+  private netView: NetView | null = null;
+  private netDt = -1;
+  private netClock = -1;
+  private netAt = new THREE.Vector3(Number.NaN, 0, 0);
+  private netCarry = false;
+  private readonly netRigs: ({ of: object; rig: FootballerRig } | null)[] = new Array(22).fill(null);
   private flags: THREE.Object3D[] = [];
   private boardTex: THREE.CanvasTexture[] = [];
   private cars: { mesh: THREE.Object3D; speed: number; lane: number }[] = [];
   private logs: { mesh: THREE.Object3D; speed: number }[] = [];
   private clouds: THREE.Object3D[] = [];
+  /** Everything beyond the ground's own walls (grass, roads, trees, traffic, clouds): a WORLD takes its place (render/worlds.ts). */
+  private outside: THREE.Object3D[] = [];
   private scoreCanvas: HTMLCanvasElement;
   private scoreTex: THREE.CanvasTexture;
   private rng: Rng;
@@ -642,15 +653,70 @@ export class Stadium {
       frame.castShadow = true;
       frame.receiveShadow = true;
       this.pitch.add(frame);
-      const net = new GoalNet(s, getNetTexture(), NET_CELL);
+      const net = new GoalNet(s, getNetTexture(), NET_CELL, undefined, this.opt.crowdQuality === 'low');
+      net.setWind(NET_WIND.clear);
       this.nets.push(net);
       this.pitch.add(net.mesh);
     }
   }
 
+  /** A shot into the net. (In a match the nets feel the drawn ball itself, meetNets: this is for a ground without one.) */
   punchNet(x: number, y: number, z: number, speed: number): void {
+    if (this.netView) return;
     const net = this.nets[x > 0 ? 1 : 0];
     net.punch(x, y, z, Math.min(speed / 20, 1.4));
+  }
+
+  /**
+   * What is drawn this picture for the nets to feel, called just before `update`: the ball on its path (a hard shot is
+   * swept from where it was) and every part of the footballers in or against a goal. `dt` is the footage's own time (0
+   * while it is held, less in slow motion); `replayT` the clock of a replay in seconds, below 0 when it is live: a replay
+   * begins, ends and jumps back with the nets hanging still, and plays the goal into them again. The ball is drawn on
+   * into the net and back out of it (MatchView.carryBall), the sim's own ball is never touched.
+   */
+  meetNets(view: NetView, dt: number, replayT = -1): void {
+    const f = view.frame;
+    const x = f[BALL_OFS], y = f[BALL_OFS + 1], z = f[BALL_OFS + 2];
+    const live = replayT < 0;
+    let step = dt;
+    let cut = live !== this.netClock < 0;
+    if (!live) {
+      step = this.netClock < 0 ? 0 : replayT - this.netClock;
+      if (step < -1e-6 || step > 0.5) cut = true;
+    }
+    this.netClock = replayT;
+    if (cut) step = 0;
+    // (A ball put somewhere else, for a kick-off or a set piece, did not fly there.)
+    const at = this.netAt;
+    const jump = !(Math.hypot(x - at.x, y - at.y, z - at.z) < 1.2 + 48 * Math.max(step, 0.016));
+    at.set(x, y, z);
+    this.netView = view;
+    this.netDt = step;
+    for (const net of this.nets) {
+      if (cut) net.reset();
+      if (Math.abs(x - net.sign * HALF_L) > 9) net.untrack();
+      else net.track(x, y, z, f[BALL_OFS + 3], f[BALL_OFS + 4], f[BALL_OFS + 5], step, cut || jump);
+    }
+    if (step <= 0) return;
+    for (let i = 0; i < view.players.length && i < 22; i++) {
+      const who = view.players[i];
+      const g = who.group.position;
+      if (Math.abs(Math.abs(g.x) - HALF_L - 1) > 3.2 || Math.abs(g.z) > GOAL_W / 2 + 2 || !who.group.visible) continue;
+      const net = this.nets[g.x > 0 ? 1 : 0];
+      const inside = net.man(i, g.x, g.z);
+      if (inside < 0) continue;
+      let r = this.netRigs[i];
+      if (!r || r.of !== who) r = this.netRigs[i] = { of: who, rig: who.rig };
+      // (His joints as last drawn, moved on by how far he has gone since.)
+      const was = who.group.matrixWorld.elements;
+      const mx = g.x - was[12], mz = g.z - was[14], my = -this.pitch.position.y;
+      if (Math.abs(mx) + Math.abs(mz) > 1) continue;
+      const k = Math.hypot(was[0], was[1], was[2]);
+      for (let q = 0; q < NET_BODY.length; q++) {
+        const e = r.rig[NET_BODY[q].part].matrixWorld.elements, up = NET_BODY[q].up;
+        net.sphere(e[12] + e[4] * up + mx, e[13] + e[5] * up + my, e[14] + e[6] * up + mz, NET_BODY[q].r * k, inside);
+      }
+    }
   }
 
   // ------------------------------------------------------------------ ad boards
@@ -1739,6 +1805,7 @@ export class Stadium {
     const ground = new THREE.Mesh(g.build(), this.groundMat);
     ground.receiveShadow = true;
     this.group.add(ground);
+    this.outside.push(ground);
 
     // Trees: trunk + stacked cubes.
     const t = new BoxBuilder();
@@ -1810,6 +1877,7 @@ export class Stadium {
     trees.castShadow = true;
     trees.receiveShadow = true;
     this.group.add(trees);
+    this.outside.push(trees);
 
     // Traffic.
     const carCols = [0xe8443a, 0x2f6fe0, 0xffd23a, 0xf6f4ec, 0x2fae5a, 0xff8a2b, 0x8a55d8];
@@ -1834,6 +1902,7 @@ export class Stadium {
         const v = 7 + rng.next() * 6;
         const laneKey = rz + dir;
         if (!laneSpeed.has(laneKey)) laneSpeed.set(laneKey, v);
+        this.outside.push(car);
         this.cars.push({ mesh: car, speed: dir * (laneSpeed.get(laneKey) ?? v), lane: rz });
       }
     });
@@ -1845,6 +1914,7 @@ export class Stadium {
       const log = new THREE.Mesh(lb.build(), this.outerMat);
       log.position.set((rng.next() - 0.5) * R * 1.6, -0.05, riverZ + (i % 2 ? 2.2 : -2.2));
       this.group.add(log);
+      this.outside.push(log);
       this.logs.push({ mesh: log, speed: (i % 2 ? 1 : -1) * (1.4 + rng.next()) });
     }
     // Chunky clouds.
@@ -1858,6 +1928,7 @@ export class Stadium {
       cloud.position.set((rng.next() - 0.5) * 400, 38 + rng.next() * 22, -120 - rng.next() * 140);
       this.group.add(cloud);
       this.clouds.push(cloud);
+      this.outside.push(cloud);
     }
   }
 
@@ -2289,6 +2360,7 @@ export class Stadium {
 
   /** Snow is settled at kick-off, then builds gently; heavy snow starts with deeper cover. */
   setWeather(kind: WeatherKind): void {
+    for (const n of this.nets) n.setWind(NET_WIND[kind]);
     this.snowing = snowyWeather(kind);
     if (this.snowing) {
       this.snowT = Math.max(this.snowT, kind === 'blizzard' ? 24 : 12);
@@ -2417,7 +2489,17 @@ export class Stadium {
       this.snowOuter.value = 0.75 * k;
     }
     this.updateFlashes(dt);
-    for (const n of this.nets) n.update(dt);
+    const view = this.netView;
+    let gx = 0, gy = 0, gz = 0;
+    for (const n of this.nets) {
+      n.update(view && this.netDt >= 0 ? this.netDt : dt);
+      gx += n.give.x; gy += n.give.y; gz += n.give.z;
+    }
+    this.netDt = -1;
+    // (The ball drawn where the net has let it get to: once more when that is over, to put it back.)
+    const carry = gx !== 0 || gy !== 0 || gz !== 0;
+    if (view && (carry || this.netCarry)) view.carryBall(gx, gy, gz);
+    this.netCarry = carry;
     for (const f of this.flags) f.rotation.y = Math.sin(time * 3 + f.id) * 0.35;
     for (const t of this.boardTex) t.offset.x = (t.offset.x + dt * 0.04) % 1;
     for (const c of this.cars) {
@@ -2616,6 +2698,15 @@ export class Stadium {
       crowd: this.crowdMeshes,
       bannerX: this.bannerX,
       tifoZone: this.crowdUniforms,
+      outside: this.outside,
+      zones: this.zones,
+      arch: this.arch,
+      stars: () => this.stars,
+      board: this.scoreTex,
+      mats: {
+        lawn: this.grassMat, line: this.lineMat, stand: this.standMat, glass: this.glassMat, outer: this.outerMat,
+        crowd: this.crowdMats, banners: this.bannerMats,
+      },
     };
   }
 }
@@ -2702,6 +2793,22 @@ function sortRange(a: Float64Array, lo: number, hi: number): void {
 }
 
 let netTexture: THREE.CanvasTexture | null = null;
+
+/** The nets' breeze (m of sway, about) in each weather. */
+const NET_WIND: { [k in WeatherKind]: number } = { clear: 0.018, overcast: 0.022, drizzle: 0.028, rain: 0.042, snow: 0.032, blizzard: 0.07 };
+
+/** What `Stadium.meetNets` reads of the match's picture (render/matchView.ts MatchView). */
+export interface NetView {
+  readonly frame: Float32Array;
+  readonly players: readonly Footballer[];
+  carryBall(x: number, y: number, z: number): void;
+}
+
+/** A footballer as the nets feel him: the part, how far up it the ball of it sits, its radius (m, before his scale). */
+const NET_BODY: readonly { part: keyof FootballerRig; up: number; r: number }[] = [
+  { part: 'head', up: 0.34, r: 0.33 }, { part: 'torso', up: 0.42, r: 0.29 }, { part: 'torso', up: 0.14, r: 0.27 },
+  { part: 'armL', up: -0.3, r: 0.12 }, { part: 'armR', up: -0.3, r: 0.12 }, { part: 'legL', up: -0.26, r: 0.15 }, { part: 'legR', up: -0.26, r: 0.15 },
+];
 
 /** Net mesh: metres between strands (a cell) and the texture tile, which holds 4 x 4 cells. */
 const NET_CELL = 0.135;

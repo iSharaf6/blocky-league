@@ -1,7 +1,8 @@
 /**
- * Transfer market (docs/UX.md): one screen on the app shell. BUY / SELL / SHORTLIST tabs; on the left the list (one
- * row of position chips and the sort chip above it, scrolling inside its own pane), on the right the selected player
- * with his action pinned at the bottom of that pane. BUY starts sorted FOR YOU (meta/forYou.ts: the biggest upgrade
+ * Transfer market (docs/UX.md): one screen on the app shell. BUY / SELL / SHORTLIST tabs; on the left the players as
+ * tiles in pages (ui/pager.ts: face, name, position, OVR, price and how much better than yours; one row of chips above
+ * them picks a position, only who you can pay for, or the order), on the right the selected player with his action
+ * pinned at the bottom of that pane. Nothing here scrolls. BUY starts sorted FOR YOU (meta/forYou.ts: the biggest upgrade
  * you can afford, the weakest position first) with the top player selected, so a signing is two taps: pick, then
  * OFFER (a confirm sheet only when it would spend more than half your coins). The window, squad and wage bill ride in
  * the header; the news is a badge that opens a sheet. Rules live in meta/market.ts; this file only renders them.
@@ -20,12 +21,13 @@ import {
 import { buzz } from '../platform/haptics';
 import { overall, type Kit, type PlayerDef, type Role } from '../sim/types';
 import { careerState, closeMeta, esc, failText, fmt, mountMeta, onMetaClose, openClub, ovrBadge, roleBadge, topBar, type Handlers, type InputHandlers } from './club';
-import { PaneScroll, revealInPane } from './panes';
+import { forgetPage, showInPages } from './pager';
 import { seasonStripHtml } from './playerCard';
 import { pixelIcon } from './pixelIcons';
 import { faceHtml, hydrateFaces } from './preview';
 import { sep } from './text';
 import { transfersTiming } from './hubInfo';
+import { playSold } from './scenes';
 import { unveilSignings, unveilWhere } from './signingUnveil';
 import './market.css';
 
@@ -45,12 +47,13 @@ const SORTS: [SortKey, string][] = [['foryou', 'FOR YOU'], ['price', 'PRICE'], [
 /** An offer above this share of your coins asks once more before it goes (docs/UX.md: confirm only when it's expensive). */
 const CONFIRM_SHARE = 0.5;
 
-/** The session's market memory (docs/UX.md section 8): the tab, each tab's filter and selection, the sort, list scroll. */
-const scrolls = new PaneScroll();
+/** The session's market memory (docs/UX.md section 8): the tab, each tab's filter and selection, the sort. */
 const memo = {
   tab: 'buy' as MarketTab,
   pos: { buy: 'ALL', sell: 'ALL', shortlist: 'ALL' } as Record<MarketTab, Pos>,
   sort: 'foryou' as SortKey,
+  /** BUY: only the players you can pay for now. SELL: only the players you have put up for sale. */
+  only: { buy: false, sell: false, shortlist: false } as Record<MarketTab, boolean>,
   sel: { buy: '', sell: '', shortlist: '' } as Record<MarketTab, string>,
   idx: { buy: 0, sell: 0, shortlist: 0 } as Record<MarketTab, number>,
 };
@@ -148,24 +151,33 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
   /** The player whose SELL NOW is armed (a second tap sells). */
   let armed = '';
   let newsBadge = fresh.size;
-  /** Scroll the selected row into view after the next draw (a new tab, filter or sort, or an automatic pick). */
+  /** Turn to the selected player's page after the next draw (a new tab, filter or sort, or an automatic pick). */
   let showSel = true;
-  /** A new filter or sort: the list starts from its top (then the selection is brought into view). */
-  let resetList = false;
 
   const rivalKit = (l: Listing): Kit => st.season?.rivals.find((r) => r.id === l.club)?.kit ?? club.kit;
   const say = (r: { ok: false; reason: MarketFail }) => scr.toast(failText(r.reason), 'bad');
   const coins = () => app.save.coins;
   const offerOf = (l: Listing) => Math.round((l.asking * (pct.get(l.id) ?? 100)) / 100 / 10) * 10;
-  const listKey = () => `mk-list-${memo.tab}`;
+  /** Each filter keeps its own page. */
+  const listKey = () => `mk-${memo.tab}-${memo.pos[memo.tab]}-${memo.sort}-${memo.only[memo.tab]}`;
 
   // ---- lists
 
   const buyList = (budget: TransferBudget): Listing[] => {
-    const list = filterListings(st.tm.listings, memo.pos.buy);
+    const all = filterListings(st.tm.listings, memo.pos.buy);
+    const list = memo.only.buy ? all.filter((l) => canAfford(l, budget)) : all;
     return memo.sort === 'foryou' ? forYouSort(list, club, budget) : sortListings(list, memo.sort);
   };
-  const sellList = (): PlayerDef[] => (memo.pos.sell === 'ALL' ? club.squad : club.squad.filter((p) => p.role === memo.pos.sell));
+  /** The ones with something to decide first: an offer waiting, up for sale, then the bench (who you can spare), then the eleven. */
+  const sellList = (): PlayerDef[] => {
+    const rank = (p: PlayerDef): number => {
+      const sale = saleFor(st, p.id);
+      return sale?.offers.length ? 0 : sale ? 1 : club.squad.indexOf(p) >= 11 ? 2 : 3;
+    };
+    return club.squad
+      .filter((p) => (memo.pos.sell === 'ALL' || p.role === memo.pos.sell) && (!memo.only.sell || !!saleFor(st, p.id)))
+      .sort((a, b) => rank(a) - rank(b) || (rank(a) === 3 ? 0 : playerValue(b) - playerValue(a)));
+  };
 
   /** Keep the tab's selection while it is in the list; otherwise the row now at its place (the next one after a signing). */
   const pick = (ids: string[]): string => {
@@ -192,43 +204,36 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
     }">SQUAD ${s.squad}/${SQUAD_MAX}${s.pending ? ` +${s.pending}` : ''}</span>${dot}<span class="mk-wage${s.drain > 0 ? ' over' : ''}">WAGES ${fmt(s.wages)}/${fmt(s.budget)}</span>`;
   };
 
-  // ---- rows
+  // ---- tiles
+
+  /** One player: his face, name, position, what matters about him now (`mark`), OVR and his price. */
+  const tile = (o: { id: string; p: PlayerDef; kit: Kit; on: boolean; mark: string; star?: boolean; price: number; poor?: boolean; aria: string }) =>
+    `<button class="mk-row r-${o.p.role}${o.on ? ' sel' : ''}" data-a="sel" data-id="${esc(o.id)}" aria-pressed="${o.on}" aria-label="${o.aria}">
+      ${faceHtml(o.p, o.kit, 'sm')}
+      <span class="mk-nm"><b>${esc(plainName(o.p.name))}${o.star ? pixelIcon('star', 'currentColor', 1.3, 'mk-starred') : ''}</b><small>${roleBadge(o.p.role)}${o.mark}</small></span>
+      <span class="mk-nums">${ovrBadge(overall(o.p))}<b class="mk-price${o.poor ? ' poor' : ''}"><i></i>${fmt(o.price)}</b></span>
+    </button>`;
 
   const listingRow = (l: Listing, on: boolean, budget: TransferBudget) => {
     const p = l.player;
     const bid = bidFor(st, l.id);
     const gain = upgradeOf(club, p).gain;
-    const from = l.club ? townOf(l.clubName).toUpperCase() : 'FREE';
-    const t = bid
-      ? tag(bid.status === 'countered' ? 'counter' : 'bid', bid.status === 'countered' ? 'COUNTER' : 'OFFER SENT')
-      : l.youth
-        ? tag('youth', 'YOUTH')
-        : l.hot
-          ? tag('hot', 'HOT')
-          : '';
-    const star = st.tm.shortlist.includes(l.id) ? pixelIcon('star', 'currentColor', 1.3, 'mk-starred') : '';
-    return `<button class="mk-row${on ? ' sel' : ''}" data-a="sel" data-id="${esc(l.id)}" aria-pressed="${on}" aria-label="${esc(p.name)}, ${p.role}, overall ${overall(p)}, asking ${fmt(l.asking)}">
-      ${faceHtml(p, rivalKit(l), 'sm')}
-      ${roleBadge(p.role)}
-      <span class="mk-nm"><b>${esc(plainName(p.name))}${star}</b><small>${esc(from)}${dot}${l.age}Y${t}</small></span>
-      ${gain > 0 ? `<i class="mk-gain">+${gain}</i>` : '<i></i>'}
-      ${ovrBadge(overall(p))}
-      <b class="mk-price${canAfford(l, budget) ? '' : ' poor'}">${fmt(l.asking)}</b>
-    </button>`;
+    const better = gain > 0 ? `<i class="mk-gain">+${gain}</i>` : '';
+    const mark = bid
+      ? tag(bid.status === 'countered' ? 'counter' : 'bid', bid.status === 'countered' ? 'COUNTER' : 'SENT')
+      : `${better}${l.youth ? tag('youth', 'YOUTH') : l.hot ? tag('hot', 'HOT') : ''}`;
+    return tile({
+      id: l.id, p, kit: rivalKit(l), on, mark, star: st.tm.shortlist.includes(l.id), price: l.asking, poor: !canAfford(l, budget),
+      aria: `${esc(plainName(p.name))}, ${p.role}, overall ${overall(p)}${gain > 0 ? `, ${gain} better than yours` : ''}, asking ${fmt(l.asking)}`,
+    });
   };
 
   const playerRow = (p: PlayerDef, on: boolean) => {
-    const i = club.squad.indexOf(p);
     const sale = saleFor(st, p.id);
-    const t = sale ? tag('bid', sale.offers.length ? `${sale.offers.length} OFFER${sale.offers.length > 1 ? 'S' : ''}` : 'LISTED') : '';
-    return `<button class="mk-row${on ? ' sel' : ''}" data-a="sel" data-id="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(p.name)}, ${p.role}, overall ${overall(p)}, value ${fmt(playerValue(p))}">
-      ${faceHtml(p, club.kit, 'sm')}
-      ${roleBadge(p.role)}
-      <span class="mk-nm"><b>${esc(plainName(p.name))}</b><small>${i < 11 ? 'STARTER' : 'BENCH'}${dot}${playerAge(p)}Y${t}</small></span>
-      <i></i>
-      ${ovrBadge(overall(p))}
-      <b class="mk-price">${fmt(playerValue(p))}</b>
-    </button>`;
+    const mark = sale
+      ? tag(sale.offers.length ? 'counter' : 'bid', sale.offers.length ? `${sale.offers.length} OFFER${sale.offers.length > 1 ? 'S' : ''}` : 'FOR SALE')
+      : club.squad.indexOf(p) < 11 ? '<em>STARTER</em>' : '<em>BENCH</em>';
+    return tile({ id: p.id, p, kit: club.kit, on, mark, price: playerValue(p), aria: `${esc(plainName(p.name))}, ${p.role}, overall ${overall(p)}, value ${fmt(playerValue(p))}` });
   };
 
   // ---- the selected player (right pane)
@@ -276,7 +281,7 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
     return `<div class="mk-dh">${faceHtml(p, rivalKit(l), 'md')}<div class="mk-did"><b>${esc(plainName(p.name))}</b><span>${roleBadge(p.role)}<em>${from}</em>${
       l.youth ? tag('youth', 'YOUTH') : l.hot ? tag('hot', 'HOT') : ''
     }</span></div>${bigOvr(overall(p))}</div>
-      <div class="mk-dbody pane-scroll" data-scroll-key="mk-d-${id}">
+      <div class="mk-dbody">
         ${cmp}
         ${keyStats(p)}
         <div class="mk-facts">${fact('AGE', l.age)}${fact('YEARS', l.contract)}${fact('WAGE', fmt(l.wage))}${pot}</div>
@@ -298,6 +303,8 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
     const m = p as MetaPlayer;
     const w = marketSummary(st).window;
     const starter = club.squad.indexOf(p) < 11;
+    // (An offer waiting is what the card is for then: it takes the place of his numbers, so nothing runs off the card.)
+    const waiting = sale?.offers.length ?? 0;
     const offers = sale?.offers.length
       ? `<div class="mk-offers">${sale.offers
           .map(
@@ -325,12 +332,11 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
               : 'NOT BOUGHT FOR A FEE: CLUBS PAY HIS BASE VALUE'
             : `A LISTED PLAYER PLAYS ${MORALE_DIP} DOWN`;
     return `<div class="mk-dh">${faceHtml(p, club.kit, 'md')}<div class="mk-did"><b>${esc(plainName(p.name))}</b><span>${roleBadge(p.role)}<em>${starter ? 'STARTER' : 'BENCH'}${dot}${contractOf(p)} YR LEFT</em>${sale ? tag('bid', 'LISTED') : ''}</span></div>${bigOvr(overall(p))}</div>
-      <div class="mk-dbody pane-scroll" data-scroll-key="mk-d-${id}">
-        ${keyStats(p)}
-        <div class="mk-facts">${fact('AGE', age)}${fact('WAGE', fmt(wageOf(p)))}${fact('VALUE', fmt(playerValue(p)))}${fact('POT', age > YOUNG_AGE ? 'PEAKED' : stars(playerPotential(p)), age > YOUNG_AGE)}</div>
-        ${seasonStripHtml(st, p)}
-        ${offers}
-        <p class="mk-hint">${hint}</p>
+      <div class="mk-dbody">
+        ${waiting ? '' : keyStats(p)}
+        ${waiting > 2 ? '' : `<div class="mk-facts">${fact('AGE', age)}${fact('WAGE', fmt(wageOf(p)))}${fact('VALUE', fmt(playerValue(p)))}${fact('POT', age > YOUNG_AGE ? 'PEAKED' : stars(playerPotential(p)), age > YOUNG_AGE)}</div>`}
+        ${waiting ? offers : seasonStripHtml(st, p)}
+        ${waiting > 2 ? '' : `<p class="mk-hint">${hint}</p>`}
       </div>
       <div class="mk-dact">
         <button class="btn ${sale ? 'btn-white' : 'btn-blue'}" data-a="${sale ? 'unlist' : 'list'}" data-id="${id}">${sale ? 'UNLIST' : 'LIST'}</button>
@@ -406,7 +412,7 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
     openSheet(
       `<header class="mk-newsh"><b>TRANSFER NEWS</b><button class="btn btn-white" data-a="close">DONE</button></header>
       <div class="mk-newscalendar"><b>${esc(timing.window)}</b><span>${esc(timing.next)}</span><small>${esc(timing.note)}</small></div>
-      <ul class="mk-newsl">${marketNewsHtml(items, fresh)}</ul>`,
+      <ul class="mk-newsl pgr" data-key="mk-news">${marketNewsHtml(items, fresh)}</ul>`,
       { close: closeSheet },
       'mk-news-sheet',
     );
@@ -418,6 +424,8 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
     for (const n of st.tm.news) if (n.own && !n.seen) fresh.add(n);
     newsBadge = marketUnread(st);
     app.persist();
+    // (Up for sale, he moves to the front of the list: the page goes with him.)
+    showSel = true;
     draw();
     scr.toast(msg, kind);
   };
@@ -447,16 +455,22 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
     pos: (el) => {
       memo.pos[memo.tab] = el.dataset.v as Pos;
       memo.idx[memo.tab] = 0;
-      scrolls.forget(listKey());
-      resetList = true;
+      showSel = true;
+      draw();
+    },
+    only: () => {
+      memo.only[memo.tab] = !memo.only[memo.tab];
+      memo.idx[memo.tab] = 0;
       showSel = true;
       draw();
     },
     sort: () => {
       const i = SORTS.findIndex(([k]) => k === memo.sort);
       memo.sort = SORTS[(i + 1) % SORTS.length][0];
-      scrolls.forget(listKey());
-      resetList = true;
+      // (A new order is read from its top: the first in it is the one picked.)
+      memo.sel.buy = '';
+      memo.idx.buy = 0;
+      forgetPage(listKey());
       showSel = true;
       draw();
     },
@@ -533,6 +547,7 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
       done('TAKEN OFF THE MARKET', 'info');
     },
     take: (el) => {
+      const before = [...club.squad];
       const r = acceptOffer(st, app.save, el.dataset.id ?? '', el.dataset.o ?? '');
       if (!r.ok) {
         say(r);
@@ -540,6 +555,7 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
       }
       sfx.coin();
       done(`SOLD ${plainName(r.player.name).toUpperCase()} +${fmt(r.delta)}`);
+      playSold(app.save, st, r.player, before, r.delta);
     },
     refuse: (el) => {
       const r = rejectOffer(st, el.dataset.id ?? '', el.dataset.o ?? '');
@@ -558,6 +574,7 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
       }
       armed = '';
       const p = club.squad.find((x) => x.id === id);
+      const before = [...club.squad];
       const r = sellPlayer(st, app.save, id);
       if (!r.ok) {
         scr.toast(failText(r.reason), 'bad');
@@ -566,6 +583,7 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
       }
       sfx.coin();
       done(`SOLD ${p ? plainName(p.name).toUpperCase() : 'PLAYER'} +${fmt(r.delta)}`);
+      if (p) playSold(app.save, st, p, before, r.delta);
     },
     findplayers: () => {
       memo.tab = 'buy';
@@ -604,9 +622,15 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
       memo.tab === 'buy'
         ? `<button class="mk-sort" data-a="sort" aria-label="Sorted by ${sortLabel}: tap for the next sort">${pixelIcon('swap', 'currentColor', 1.2, 'mk-sorticon')}${sortLabel}</button>`
         : '';
+    // One more question a list answers: who can I pay for (BUY), who is up for sale (SELL, once somebody is).
+    const only = memo.only[memo.tab];
+    const sales = club.squad.filter((p) => saleFor(st, p.id)).length;
+    const onlyChip = memo.tab === 'buy'
+      ? `<button class="mk-only${only ? ' on' : ''}" data-a="only" aria-pressed="${only}" aria-label="Only players you can pay for"><i></i>CAN BUY</button>`
+      : sales || only ? `<button class="mk-only${only ? ' on' : ''}" data-a="only" aria-pressed="${only}">FOR SALE ${sales}</button>` : '';
     return `<div class="chips mk-chips">${roles
       .map((v) => `<button class="${v === pos ? 'on' : ''}" data-a="pos" data-v="${v}" aria-pressed="${v === pos}">${v}</button>`)
-      .join('')}${sortChip}</div>`;
+      .join('')}${onlyChip}${sortChip}</div>`;
   };
 
   const draw = () => {
@@ -628,23 +652,20 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
       rows = list.map((l) => listingRow(l, l.id === id, budget)).join('');
       const l = list.find((x) => x.id === id);
       detail = l ? listingDetail(l) : emptyPane('NOBODY HERE', 'NEW NAMES AFTER LEAGUE MATCHDAYS');
-      if (!list.length) empty = emptyPane('NOBODY HERE', 'NEW NAMES AFTER LEAGUE MATCHDAYS');
+      if (!list.length) empty = memo.only.buy && tab === 'buy' ? emptyPane('NOBODY YOU CAN PAY FOR', 'SELL A PLAYER OR WIN MORE COINS') : emptyPane('NOBODY HERE', 'NEW NAMES AFTER LEAGUE MATCHDAYS');
     }
     const s = marketSummary(st);
     const warn = s.drain > 0 ? `<p class="mk-warn" role="status">OVER THE WAGE BUDGET${dot}&minus;${fmt(s.drain)} A MATCH</p>` : '';
     const head = tab === 'shortlist' ? `<div class="pane-h">WATCHING ${st.tm.shortlist.length}/${SHORTLIST_MAX}</div>` : chipsHtml();
     const n = st.tm.shortlist.length;
     const tabs: [MarketTab, string][] = [['buy', 'BUY'], ['sell', 'SELL'], ['shortlist', `SHORTLIST${n ? ` ${n}` : ''}`]];
-    const timing = transfersTiming(st)!;
     const body =
       tab === 'shortlist' && !n
         ? `<div class="mc-body mk-off">${emptyPane('NOBODY ON YOUR SHORTLIST', 'TAP THE STAR ON A PLAYER TO WATCH HIM')}<button class="btn btn-go" data-a="findplayers">FIND PLAYERS</button></div>`
         : `<div class="mc-body mk-body">
-          <section class="pane mk-listpane">${warn}${head}<div class="pane-scroll mk-list" data-scroll-key="${listKey()}">${empty || rows}</div><p class="mk-update" title="${esc(timing.note)}">${esc(timing.next)}</p></section>
+          <section class="pane mk-listpane">${warn}${head}${empty || `<div class="pgr mk-list" data-key="${listKey()}">${rows}</div>`}</section>
           <section class="pane mk-detail">${detail}</section>
         </div>`;
-    // Lists keep their place through every re-render (and per tab for the session).
-    scrolls.save(scr.panel);
     scr.render(
       `${topBar(backLabel, 'TRANSFERS', subHtml(), coins())}
       <nav class="mc-tabs mk-tabs"><div class="seg">${tabs
@@ -654,20 +675,14 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
       handlers,
       inputs,
     );
-    scrolls.restore(scr.panel);
-    if (resetList) {
-      resetList = false;
-      const list = scr.panel.querySelector<HTMLElement>('.mk-list');
-      if (list) list.scrollTop = 0;
-    }
     hydrateFaces(scr.panel);
     if (showSel) {
       showSel = false;
-      revealInPane(scr.panel.querySelector('.mk-row.sel'));
+      showInPages(scr.panel.querySelector('.mk-row.sel'), false);
     }
   };
 
-  // Up / down walk the list from a focused row (the selection follows, the focus stays on the list).
+  // Up / down walk the players from a focused row (the selection follows, the focus stays on the list).
   scr.panel.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const row = (e.target as Element).closest?.<HTMLElement>('.mk-row');
@@ -680,8 +695,8 @@ function marketScreen(app: AppContext, st: CareerState, club: ClubState, back: (
     armed = '';
     draw();
     const now = scr.panel.querySelector<HTMLElement>('.mk-row.sel');
+    showInPages(now);
     now?.focus({ preventScroll: true });
-    revealInPane(now);
   });
 
   draw();

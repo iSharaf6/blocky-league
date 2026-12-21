@@ -1,0 +1,181 @@
+/*
+ * THE SHORT SCENES (ui/scenes.ts): the picture is the game's own canvas under the menus; over it one solid plate that
+ * says what happened, the chips of what it was worth, and the skip hint. The team talk also asks its question: a strip
+ * along the top and three big buttons along the bottom. Every block is solid; every word in the game's own two faces.
+ * Fits 745 x 290 up to 1920 x 945.
+ */
+
+.screen.sc-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  /* (Never clipped: on a frame wider than the fit box the wipe still reaches both edges.) */
+  overflow: visible;
+  background: transparent;
+  /* (No fade in like a menu's: the wipe opens it.) */
+  animation: none;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* (The fit box's own tint, ui/shell.css, would lie over the picture.) */
+#ui.fit:has(> .screen.sc-layer) { background: transparent; }
+/* (Drawn on the canvas under everything: the screens over it step aside while a scene is up.) */
+#ui:has(> .sc-layer) > :not(.sc-layer) { visibility: hidden; }
+
+.sc-layer .sc-plate {
+  position: absolute;
+  left: max(calc(2.4 * var(--vw)), calc(var(--sa-left) + 10px));
+  bottom: max(calc(4 * var(--vh)), calc(var(--sa-bottom) + 10px));
+  max-width: calc(62 * var(--vw));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(4px, calc(1.5 * var(--vh)), 10px);
+  padding: clamp(8px, calc(2.4 * var(--vh)), 18px) clamp(12px, calc(1.8 * var(--vw)), 24px);
+  background: var(--cream);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 6px 0 var(--ink);
+  transform: translateY(calc(100% + 60px)) rotate(-2deg);
+  opacity: 0;
+}
+.sc-layer.plate-in .sc-plate { animation: sc-slam 0.36s cubic-bezier(0.2, 0.9, 0.25, 1.2) both; }
+@keyframes sc-slam {
+  0% { opacity: 1; transform: translateY(calc(100% + 60px)) rotate(-4deg); }
+  70% { opacity: 1; transform: translateY(-6px) rotate(0.6deg); }
+  100% { opacity: 1; transform: none; }
+}
+.sc-layer .sc-tag {
+  font: 700 clamp(10px, calc(3.1 * var(--vh)), 17px) / 1 var(--px);
+  letter-spacing: 0.06em;
+  padding: 0.4em 0.6em 0.32em;
+  color: var(--yellow);
+  background: var(--ink);
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.sc-layer .sc-title {
+  max-width: 100%;
+  font: 400 clamp(26px, min(calc(11 * var(--vh)), calc(5.6 * var(--vw))), 74px) / 0.95 var(--round);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.sc-layer .sc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sc-layer .sc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  font: 700 clamp(11px, calc(3.5 * var(--vh)), 19px) / 1 var(--px);
+  letter-spacing: 0.03em;
+  padding: 0.42em 0.6em 0.34em;
+  border-radius: 6px;
+  color: var(--cream);
+  background: var(--ink);
+  white-space: nowrap;
+}
+.sc-layer .sc-chip.good { background: var(--go-d); }
+.sc-layer .sc-chip.gold { color: var(--ink); background: var(--yellow); }
+.sc-layer .sc-chip.bad { background: var(--red, #e8443a); }
+
+.sc-layer .sc-skip {
+  position: absolute;
+  right: max(calc(2.4 * var(--vw)), calc(var(--sa-right) + 10px));
+  bottom: max(calc(4 * var(--vh)), calc(var(--sa-bottom) + 10px));
+  font: 700 clamp(10px, calc(3 * var(--vh)), 14px) / 1 var(--px);
+  letter-spacing: 0.06em;
+  padding: 0.5em 0.7em 0.44em;
+  border-radius: 6px;
+  color: var(--cream);
+  background: var(--ink);
+}
+
+/* ---- the team talk's question */
+.sc-layer .sc-ask {
+  position: absolute;
+  left: max(calc(2.4 * var(--vw)), calc(var(--sa-left) + 10px));
+  top: max(calc(4 * var(--vh)), calc(var(--sa-top) + 10px));
+  display: grid;
+  gap: 0.24em;
+  justify-items: start;
+  padding: 0.4em 0.7em 0.34em;
+  font: 400 clamp(17px, min(calc(6.4 * var(--vh)), calc(2.7 * var(--vw))), 40px) / 0.98 var(--round);
+  color: var(--ink);
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 5px 0 var(--ink);
+  white-space: nowrap;
+}
+.sc-layer .sc-ask small {
+  font: 700 clamp(10px, calc(2.9 * var(--vh)), 16px) / 1 var(--px);
+  padding: 0.4em 0.6em 0.32em;
+  color: var(--yellow);
+  background: var(--ink);
+  border-radius: 6px;
+}
+.sc-layer .sc-says {
+  position: absolute;
+  left: max(calc(3 * var(--vw)), calc(var(--sa-left) + 10px));
+  right: max(calc(3 * var(--vw)), calc(var(--sa-right) + 10px));
+  bottom: max(calc(4 * var(--vh)), calc(var(--sa-bottom) + 12px));
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, calc(1.4 * var(--vw)), 20px);
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.sc-layer .sc-say {
+  min-width: 0;
+  min-height: clamp(48px, calc(15 * var(--vh)), 96px);
+  padding: 8px 10px 6px;
+  font: 400 clamp(17px, min(calc(6 * var(--vh)), calc(2.6 * var(--vw))), 36px) / 1 var(--round);
+  letter-spacing: 0.01em;
+  color: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 6px 0 var(--ink);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sc-layer .sc-say.fire { background: #e8483a; }
+.sc-layer .sc-say.calm { background: #2f7be8; }
+.sc-layer .sc-say.laugh { background: #f0a81c; }
+.sc-layer .sc-say:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
+.sc-layer .sc-say:focus-visible { outline: 4px solid #ffd23f; outline-offset: 2px; }
+.sc-layer.said .sc-ask, .sc-layer.said .sc-says { display: none; }
+.sc-layer.asking .sc-skip { display: none; }
+.sc-layer.asking { cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-layer.plate-in .sc-plate { animation: none; opacity: 1; transform: none; }
+}
+
+/* ---- the wipe across the cuts: a chunky ink panel with a yellow edge, off as the scene opens, on as it ends */
+.sc-wipe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -12%;
+  width: 124%;
+  z-index: 70;
+  pointer-events: none;
+  background: var(--ink);
+  border-left: calc(2.4 * var(--vw)) solid var(--yellow);
+  border-right: calc(2.4 * var(--vw)) solid var(--yellow);
+  box-sizing: border-box;
+  transform: translateX(-112%) skewX(-10deg);
+  animation: sc-off 0.26s cubic-bezier(0.5, 0, 0.9, 0.6) both;
+}
+.sc-layer.closing .sc-wipe { animation: sc-on 0.2s cubic-bezier(0.2, 0.7, 0.4, 1) both; }
+.sc-wipe.off { animation-duration: 0.3s; }
+@keyframes sc-off { from { transform: translateX(0) skewX(-10deg); } to { transform: translateX(-112%) skewX(-10deg); } }
+@keyframes sc-on { from { transform: translateX(112%) skewX(-10deg); } to { transform: translateX(0) skewX(-10deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sc-wipe, .sc-layer.closing .sc-wipe { display: none; }
+}

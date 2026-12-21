@@ -5,7 +5,7 @@ import type { MatchEvent, Side } from '../sim/types';
  * From the contact: the fall, the whistle and the banner naming the decision read in the wide shot for this long
  * before any card close-up takes the picture.
  */
-export const FOUL_BEAT_S = 1.0;
+export const FOUL_BEAT_S = 0.6;
 /**
  * The same beat where nothing holds the match for the decision (online, a Football Moment, the menu's demo, or a
  * foul still being played on for advantage): no longer than the sim's own dead-ball beat, so the card is up before

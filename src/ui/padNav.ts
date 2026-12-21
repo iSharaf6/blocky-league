@@ -1,4 +1,5 @@
 import { gamepads, padAxis, padDown, type Input } from '../core/input';
+import { flipPage, stepInPages } from './pager';
 
 /**
  * Menus by gamepad (a player on CrazyGames: "I can't use my controller"). In a match the pad has always played (core/
@@ -6,6 +7,7 @@ import { gamepads, padAxis, padDown, type Input } from '../core/input';
  * to a match, past half time or out of the pause menu. Here, polled every frame (main.ts frame), on the screen on top:
  *  - the D-pad or the left stick moves the focus to the nearest button that way (held: it repeats);
  *  - A presses the focused button (on its release, so the press never carries on into the match or the next screen);
+ *  - the shoulder buttons (LB, RB) turn the pages of the list on screen (ui/pager.ts);
  *  - B goes back (the screen's BACK, the quit question's KEEP PLAYING, else ESC, which every screen's BACK answers).
  * A screen that comes up while the pad is in hand has its main button focused, so A alone goes on. Nothing happens
  * with no menu screen up (the match has the pad then), while an ad holds the game, or while Settings listens for a
@@ -18,6 +20,9 @@ export type NavDir = 'up' | 'down' | 'left' | 'right';
 /** Standard mapping: A, B, the D-pad. */
 const A = 0;
 const B = 1;
+/** The shoulders turn a list's pages (ui/pager.ts): LB back, RB on. */
+const LB = 4;
+const RB = 5;
 const DPAD: [number, NavDir][] = [[12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 /** The left stick past this counts as a D-pad press. */
 const STICK = 0.55;
@@ -70,7 +75,15 @@ export function readMenuPad(): { a: boolean; b: boolean; dir: NavDir | null } {
   return { a, b, dir };
 }
 
+/** The shoulder button held this frame: RB 1, LB -1, neither (or both) 0. */
+function readShoulders(): number {
+  let n = 0;
+  for (const gp of gamepads()) if (gp) n += (padDown(gp, RB) ? 1 : 0) - (padDown(gp, LB) ? 1 : 0);
+  return Math.sign(n);
+}
+
 export class PadNav {
+  private flip = 0;
   private aDown = false;
   private bDown = false;
   /** The screen A / B went down on: released over another one (it changed meanwhile), they do nothing. */
@@ -124,7 +137,8 @@ export class PadNav {
     const H = typeof window !== 'undefined' ? window.innerHeight : 1e4;
     const W = typeof window !== 'undefined' ? window.innerWidth : 1e4;
     return [...screen.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
-      if (el.closest('[hidden], [inert]')) return false;
+      // (`.pg-off`: on another page of its list, ui/pager.ts. It has a place on the frame but nobody can see it.)
+      if (el.closest('[hidden], [inert], .pg-off, .pgr-dot')) return false;
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < W && r.top < H;
     });
@@ -221,6 +235,16 @@ export class PadNav {
       if (pad.b && !bWas) this.bOn = screen;
       return;
     }
+    const flipWas = this.flip;
+    this.flip = readShoulders();
+    if (this.flip && !flipWas && flipPage(this.flip as 1 | -1, focused)) {
+      this.setPadMode(true);
+      this.input.lastDevice = 'gamepad';
+      // (The tile it was on has gone with its page: the first one of the new page takes over.)
+      const tile = focused?.closest('.pg-off') ? focused.closest('.pgr')?.querySelector<HTMLElement>('.pgr-track > :not(.pg-off)') : null;
+      if (tile) this.focus(tile.matches('button') ? tile : tile.querySelector<HTMLElement>('button'));
+      return;
+    }
     if (pad.a && !aWas) this.aOn = screen;
     if (pad.b && !bWas) this.bOn = screen;
     // A: on its release, on the screen it went down on.
@@ -257,6 +281,12 @@ export class PadNav {
     const cur = list.find((el) => el === document.activeElement) ?? null;
     if (!cur) {
       this.focus(this.primary(list));
+      return;
+    }
+    // (On a page of a list: its own tiles first, and off its left or right edge the page turns.)
+    const next = stepInPages(cur, pad.dir);
+    if (next) {
+      this.focus(next);
       return;
     }
     const at = cur.getBoundingClientRect();

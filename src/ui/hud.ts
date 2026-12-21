@@ -1743,7 +1743,14 @@ export class Hud {
   setSkippable(on: boolean): void {
     // (Low and centred then: the top setReplay gave it must not hold it up there.)
     if (on) this.replay.style.top = '';
-    if (this.replay.classList.contains('skip-only') !== on) this.replay.classList.toggle('skip-only', on);
+    if (this.replay.classList.contains('skip-only') === on) return;
+    this.replay.classList.toggle('skip-only', on);
+    if (!on) {
+      // Off at once: fading out it would show for a moment as the replay's badge, up where that sits.
+      this.replay.style.transition = 'none';
+      void this.replay.offsetWidth;
+      this.replay.style.transition = '';
+    }
   }
 
   /** `caption`: an incident clip's one line under the badge ("FOUL BY 5 CINDER"); none on a goal replay. */

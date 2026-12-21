@@ -280,6 +280,8 @@ export class MatchView {
   private passing = false;
   /** How far (m) the drawn ball still trails the sim's after a touch that snapped it somewhere (MatchSession.glideBall). */
   readonly ballGlide = { x: 0, y: 0, z: 0 };
+  /** How far a goal's net was carrying the drawn ball on last (carryBall). */
+  private readonly carried = { x: 0, z: 0 };
   /** Time of the last apply() (the pass ring pulses on it). */
   private clock = 0;
   private towers: readonly { x: number; z: number; h: number }[] = FLOODLIGHT_TOWERS;
@@ -1071,6 +1073,20 @@ export class MatchView {
     this.ballHidden = hidden;
     this.ball.visible = !hidden;
     if (hidden) this.ballShadow.visible = false;
+  }
+
+  /** The net has let the drawn ball on this far past where the sim holds it (Stadium.meetNets): the picture only. */
+  carryBall(x: number, y: number, z: number): void {
+    const was = this.carried, dx = x - was.x, dz = z - was.z, d = Math.hypot(dx, dz);
+    // (It rolls as far as it is carried, on top of the roll `apply` gave it: never slides.)
+    if (d > 1e-5 && d < 0.5) {
+      this.ballQuat.premultiply(this.tmpQ.setFromAxisAngle(this.axis.set(dz / d, 0, -dx / d), d / (BALL_R * 1.25)));
+      this.ball.quaternion.copy(this.ballQuat);
+    }
+    was.x = x;
+    was.z = z;
+    this.ball.position.set(this.frame[BALL_OFS] + x, this.frame[BALL_OFS + 1] + y, this.frame[BALL_OFS + 2] + z);
+    this.ballShadow.position.set(this.ball.position.x, 0.02, this.ball.position.z);
   }
 
   /** Where the referee stands and whom he faces (card close-ups). */
