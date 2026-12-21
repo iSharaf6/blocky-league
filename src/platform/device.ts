@@ -130,13 +130,15 @@ export class PaceWatch {
 
 /** Two frames of a 60 Hz screen, less a little for jitter (ms). */
 const HALF_RATE_MS = 27;
+/** A paused match is a still picture: drawn again a few times a second, for a screen turned or a setting changed (ms). */
+const STILL_MS = 180;
 
 /**
- * The menus and the pause screen draw their live pitch every other frame: nobody is steering anything, and it halves
+ * The menus draw their live pitch every other frame, and a paused match (`still`) hardly at all: nobody is steering anything, and it halves
  * the heat and battery of the screens players leave open. (The buttons are the page's own and stay at full speed.)
  */
-export function skipFrame(sinceLastMs: number, live: boolean): boolean {
-  return !live && sinceLastMs >= 0 && sinceLastMs < HALF_RATE_MS;
+export function skipFrame(sinceLastMs: number, live: boolean, still = false): boolean {
+  return !live && sinceLastMs >= 0 && sinceLastMs < (still ? STILL_MS : HALF_RATE_MS);
 }
 
 // ------------------------------------------------------------------ the shell

@@ -122,12 +122,12 @@ describe('leaving the app and coming back', () => {
 
 describe('the menus draw every other frame', () => {
   it('halves a 60 Hz and quarters a 120 Hz screen, and never touches live play or a 30 Hz one', () => {
-    const drawn = (hz: number, live: boolean) => {
+    const drawn = (hz: number, live: boolean, still = false) => {
       let n = 0;
       let last = 0;
       for (let i = 1; i <= hz; i++) {
         const now = (i * 1000) / hz;
-        if (skipFrame(now - last, live)) continue;
+        if (skipFrame(now - last, live, still)) continue;
         last = now;
         n++;
       }
@@ -137,5 +137,8 @@ describe('the menus draw every other frame', () => {
     expect(drawn(60, false)).toBe(30);
     expect(drawn(120, false)).toBe(30);
     expect(drawn(30, false)).toBe(30);
+    // A paused match: a still picture, a few draws a second, and full speed the moment it is live.
+    expect(drawn(60, false, true)).toBeLessThanOrEqual(6);
+    expect(drawn(60, true, true)).toBe(60);
   });
 });

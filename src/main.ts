@@ -2155,7 +2155,7 @@ function appSkips(now: number): boolean {
   if (gap > 0 && gap < 250) rafMs += (gap - rafMs) * 0.1;
   const live = liveNow();
   if (paceWatch.frame(gap / 1000, 1000 / rafMs, !live)) kickWebView();
-  return skipFrame(now - last, live);
+  return skipFrame(now - last, live, !!session);
 }
 function frame(now: number): void {
   try {
