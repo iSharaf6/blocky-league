@@ -8,12 +8,18 @@ import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.PowerManager;
+import android.util.AtomicFile;
+import android.webkit.JavascriptInterface;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Battery saver, heat and memory for src/platform/device.ts, the same calls as the iPhone's (GameCenterPlugin.swift
@@ -43,12 +49,51 @@ public class DeviceStatePlugin extends Plugin {
         }
     };
 
+    /**
+     * window.BlockyDisk for src/platform/disk.ts: one text file of the app's own, whole or not at all (AtomicFile), and
+     * on the disk before write() answers. The web view's localStorage can be a minute behind when Android takes the app.
+     */
+    private static final class Disk {
+
+        private final AtomicFile file;
+
+        Disk(Context context) {
+            file = new AtomicFile(new File(context.getFilesDir(), "save.json"));
+        }
+
+        @JavascriptInterface
+        public synchronized String read() {
+            try {
+                return new String(file.readFully(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized boolean write(String text) {
+            if (text == null || text.isEmpty()) return false;
+            FileOutputStream out = null;
+            try {
+                out = file.startWrite();
+                out.write(text.getBytes(StandardCharsets.UTF_8));
+                file.finishWrite(out);
+                return true;
+            } catch (IOException e) {
+                if (out != null) file.failWrite(out);
+                return false;
+            }
+        }
+    }
+
     private PowerManager power() {
         return (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
     }
 
     @Override
     public void load() {
+        // (Plugins load before the page does, so the game finds its file as it starts.)
+        getBridge().getWebView().addJavascriptInterface(new Disk(getContext()), "BlockyDisk");
         saver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {

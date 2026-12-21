@@ -1,3 +1,5 @@
+// (First: the Android app's save file goes back into localStorage before anything reads it.)
+import { keepSafe } from './platform/disk';
 import '@fontsource/lilita-one/400.css';
 import '@fontsource/silkscreen/700.css';
 import './style.css';
@@ -164,6 +166,13 @@ function checkpointMatch(force = false): void {
   } catch { /* Recovery storage is optional; a quota or unavailable store must never freeze a match. */ }
 }
 
+/** The Android app: a burst of saves (full time banks several) goes into its file once. */
+let keepTimer: ReturnType<typeof setTimeout> | undefined;
+function keepSoon(): void {
+  clearTimeout(keepTimer);
+  keepTimer = setTimeout(keepSafe, 400);
+}
+
 /** The save as persist last wrote it: a moment of risk (saveBeforeRisk) writes it again only if it changed since. */
 const saveWatch = new SaveWatch(() => JSON.stringify(save));
 
@@ -173,6 +182,7 @@ function persist(): boolean {
   if (ongoing && (save.record.played !== ongoing.recordPlayed || save.progress.xp !== ongoing.progressXp)) clearMatchRecovery();
   // (Game Center, in the app: anything a save moved goes up once the burst settles. A no-op elsewhere.)
   queueGameCenterSync(save);
+  if (APP) keepSoon();
   return stored;
 }
 
@@ -192,6 +202,8 @@ function saveBeforeRisk(): void {
   } catch (e) {
     errorLog.report('save before risk', e);
   }
+  // (The Android app: and into the app's own file, on the disk before this returns.)
+  if (APP) keepSafe();
 }
 
 // Every ad, an interstitial or a rewarded one, from any screen: the save and the match are on disk before it asks.
