@@ -3,7 +3,7 @@ import { IAP_APPLIED_MAX, defaultSave, importSave, loadSave, normalizeIap, type 
 import { localDay } from '../src/core/day';
 import { selectJourney } from '../src/meta/season';
 import { buyPassWithGems, passActive } from '../src/meta/pass';
-import { WELCOME_GEMS, gems } from '../src/meta/gems';
+import { COINS_PER_GEM, WELCOME_GEMS, gems } from '../src/meta/gems';
 import { bundleOf, bundlePrice, grantItem, owns, shopItem, FREE_AD_COINS, FREE_AD_DAILY_CAP, claimFreeAd, freeAdsLeft } from '../src/meta/shop';
 import { gemPackBadge } from '../src/ui/storeOffers';
 import type { PurchaseRejection } from '../src/platform/purchaseEvents';
@@ -54,14 +54,15 @@ afterEach(() => {
 // ------------------------------------------------------------------ the catalogue and the economy
 
 describe('catalogue and economy', () => {
-  it('sells the seventeen products under their stable ids, bonuses included (economy v3: money buys gems, never coins)', () => {
+  it('sells the twenty one products under their stable ids, bonuses included (economy v3: money buys gems, never coins)', () => {
     expect(CATALOGUE.map((e) => e.id)).toEqual([
       'bl.gems.100', 'bl.gems.300', 'bl.gems.500', 'bl.gems.1000', 'bl.gems.2000', 'bl.starter', 'bl.noads', 'bl.pass', 'bl.doubler', 'bl.pro',
-      'bl.set.champion', 'bl.set.galaxy', 'bl.set.neon', 'bl.set.dino', 'bl.set.deepsea', 'bl.set.candy', 'bl.set.showstopper',
+      'bl.set.champion', 'bl.set.galaxy', 'bl.set.neon', 'bl.set.dino', 'bl.set.deepsea', 'bl.set.candy',
+      'bl.set.castle', 'bl.set.pirate', 'bl.set.alien', 'bl.set.rock', 'bl.set.showstopper',
     ]);
     expect(CATALOGUE.map((e) => e.kind)).toEqual([
       'consumable', 'consumable', 'consumable', 'consumable', 'consumable', 'non-consumable', 'non-consumable', 'consumable', 'non-consumable', 'non-consumable',
-      'non-consumable', 'non-consumable', 'non-consumable', 'non-consumable', 'non-consumable', 'non-consumable', 'non-consumable',
+      ...Array.from({ length: 11 }, () => 'non-consumable'),
     ]);
     expect(CATALOGUE.filter(isGemPack).map(gemsOf)).toEqual([100, 330, 600, 1300, 3000]);
     // No pack sells coins: coins come from playing, or from swapping gems at a shown rate (meta/gems.ts COIN_OFFERS).
@@ -718,16 +719,19 @@ describe('the shelf in the app', () => {
     expect(save.coins).toBe(defaultSave().coins);
   });
 
-  it('a themed set: a squad skin, six looks and gems for one price, on sale while most of it is new, back on a restore', () => {
+  it('a themed set: a whole team, looks and gems for one price, on sale while most of it is new, back on a restore', () => {
     for (const e of CATALOGUE.filter((x) => x.set)) {
       const show = e.id === 'bl.set.showstopper';
-      const n = show ? 4 : 7;
-      expect(e.items, e.id).toHaveLength(n);
+      const n = e.items.length;
+      expect(n, e.id).toBeGreaterThanOrEqual(3);
+      // (A set with a world in it is the $9.99 kind, and only those are.)
+      expect(e.items.some((it) => shopItem(it.cat, it.id)!.slot === 'world'), e.id).toBe(e.usd === 9.99);
       // (What the money is for: the whole team, in every one of them.)
       expect(e.items.filter((it) => shopItem(it.cat, it.id)!.slot === 'squad'), e.id).toHaveLength(show ? 0 : 1);
-      // Never a worse buy than the gem pack at that price or the next one under it, swapped for coins.
-      const worth = bundlePrice(defaultSave(), bundleOf(e.set!)!);
-      expect(worth, e.id).toBeGreaterThan(10_600);
+      // Never a worse buy than its price in gems, swapped for coins (the gem packs' own rate at that price).
+      const worth = bundlePrice(defaultSave(), bundleOf(e.set!)!) + e.gems * COINS_PER_GEM;
+      const rate = Math.max(...CATALOGUE.filter((x) => isGemPack(x) && x.usd <= e.usd).map((x) => gemsOf(x) / x.usd));
+      expect(worth, e.id).toBeGreaterThan(rate * e.usd * COINS_PER_GEM);
       const save = defaultSave();
       expect(setOffered(save, e)).toBe(true);
       const g = applyPurchase(save, e, 'tx1')!;
@@ -737,17 +741,18 @@ describe('the shelf in the app', () => {
       expect(applyPurchase(save, e, 'tx2')).toBeNull();
       // Up to two parts his already: still offered, and their full shop price comes back in coins (nobody pays twice).
       const some = defaultSave();
-      for (const k of [1, 2]) {
+      const own = Math.min(2, n - 2);
+      for (let k = 1; k <= own; k++) {
         grantItem(some, e.items[k].cat, e.items[k].id);
         expect(setOffered(some, e)).toBe(true);
         expect(setCredit(some, e)).toEqual({ have: k, coins: e.items.slice(1, k + 1).reduce((t, x) => t + shopItem(x.cat, x.id)!.price, 0) });
       }
       const wallet = some.coins;
       const credit = setCredit(some, e).coins;
-      expect(applyPurchase(some, e, 'tx3')!.items).toHaveLength(n - 2);
+      expect(applyPurchase(some, e, 'tx3')!.items).toHaveLength(n - own);
       expect(some.coins).toBe(wallet + credit);
       const most = defaultSave();
-      for (const k of [1, 2, 3]) grantItem(most, e.items[k].cat, e.items[k].id);
+      for (let k = 0; k <= own; k++) grantItem(most, e.items[k].cat, e.items[k].id);
       expect(setOffered(most, e)).toBe(false);
       // A new phone: the looks come back.
       expect(applyPurchase(defaultSave(), e, 'owned:x', true)!.items).toHaveLength(n);

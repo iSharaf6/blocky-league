@@ -21,7 +21,7 @@ import {
   accrueIncome, collectIncome, fullInText, incomeCap, incomeRate, incomeSource, incomeView, type IncomeView,
 } from '../meta/clubIncome';
 import {
-  MOTD_REWARD, claimMotd, dayAfter, giftView, keepPrice, markWelcomed, motdOf, nextStreakItem, noteFirstDay, startStreakDay, streakPrize,
+  MOTD_REWARD, claimMotd, dayAfter, giftView, homeOnly, keepPrice, markWelcomed, motdOf, nextStreakItem, noteFirstDay, startStreakDay, streakPrize,
   streakToday, streakWords, syncWelcomeWeek, tomorrowOf, tryToday, useTry, welcomeDue, welcomePrize,
   type ItemPrize, type StreakPaid, type TomorrowView, type WelcomePaid,
 } from '../meta/comeback';
@@ -320,7 +320,7 @@ export function comebackUi(app: AppContext, host: ComebackHost): ComebackUi {
     if (t.used && owns(save, t.item.cat, t.item.id)) return '';
     return t.used
       ? card('cb-try', 'cb-try', itemArt(t.item), `YOU TRIED IT, KEEP ${n(keepPrice(save, t.item, day))}`, `<span>${name}</span>`, `You tried ${itemName(t.item)}. Keep it for ${keepPrice(save, t.item, day)} coins`)
-      : card('cb-try', 'cb-try', itemArt(t.item), 'TRY TODAY<span class="cb-more">, FREE NEXT MATCH</span>', `<span>${name}</span>`, `Try today: ${itemName(t.item)}, free in your next match`);
+      : card('cb-try', 'cb-try', itemArt(t.item), `TRY TODAY<span class="cb-more">, FREE NEXT ${homeOnly(t.item) ? 'HOME ' : ''}MATCH</span>`, `<span>${name}</span>`, `Try today: ${itemName(t.item)}, free in your next ${homeOnly(t.item) ? 'home ' : ''}match`);
   }
 
   function motdCard(day: string): string {

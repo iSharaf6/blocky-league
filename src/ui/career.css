@@ -602,3 +602,10 @@ button.fx-tile:active { transform: translateY(1px); }
     grid-template-rows: auto minmax(0, 1fr);
   }
 }
+
+/* A phone with a notice up (a forfeit, a cup lost): THIS SEASON's strip and the pay line make room until OK is tapped, or
+   PLAY MATCHDAY ran over the row under it (31 to 50 px, on every phone). */
+@container app (max-height: 400px) {
+  .cr-main:has(.cr-notice) > .fv-strip,
+  .cr-main:has(.cr-notice) .cr-next .mc-pay { display: none; }
+}

@@ -3,7 +3,7 @@ import type { AppContext } from '../src/app';
 import { comebackOf } from '../src/core/comebackState';
 import { localDay } from '../src/core/day';
 import { defaultSave, type SaveData } from '../src/core/save';
-import { MOTD_REWARD, tryToday } from '../src/meta/comeback';
+import { MOTD_REWARD, homeOnly, tryToday } from '../src/meta/comeback';
 import { calendarToday, claimCalendar } from '../src/meta/loops';
 import { MOMENTS } from '../src/meta/moments';
 import { grantItem, owns } from '../src/meta/shop';
@@ -147,7 +147,8 @@ describe('the hub strip', () => {
     const html = r.ui.hubHtml();
     const text = words(html);
     expect(text).toContain('PLAY STREAK DAY 1 +20');
-    expect(text).toContain(`TRY TODAY, FREE NEXT MATCH ${itemName(tryToday(r.save, localDay()).item!)}`);
+    const today = tryToday(r.save, localDay()).item!;
+    expect(text).toContain(`TRY TODAY, FREE NEXT ${homeOnly(today) ? 'HOME ' : ''}MATCH ${itemName(today)}`);
     expect(text).toContain('CLUB INCOME 16 AN HOUR FULL IN 8H 00M');
     expect(html).toContain('class="cb-fill"');
     expect(text).toContain(`MATCH OF THE DAY ${MOMENTS[0].title} +${MOTD_REWARD.coins} ${MOTD_REWARD.gems}`);
@@ -315,7 +316,10 @@ describe('full time', () => {
     expect(main).toContain('comeback.matchDone(tried);');
     expect(main).toContain('comeback.momentDone(req.scenario.id, o.won);');
     // TRY TODAY never goes on in a drill, a moment, the very first match or a match brought back after a reload.
-    expect(main).toContain('const tried = !recovered && !basics && !req.scenario && !req.firstMatch && played() > 0 ? comeback.tryFor() : null;');
+    expect(main).toContain('const offer = !recovered && !basics && !req.scenario && !req.firstMatch && played() > 0 ? comeback.tryFor() : null;');
+    // A look for your own ground waits for a home match, and a lent look dresses the match, never the save.
+    expect(main).toContain('const tried = offer && homeOnly(offer) && humanSide !== 0 ? null : offer;');
+    expect(main).toContain('const worn = tried ? lent(save, tried) : save;');
   });
 });
 

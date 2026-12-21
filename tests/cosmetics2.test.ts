@@ -310,20 +310,26 @@ describe('stadium style', () => {
 });
 
 describe('themed sets (bundles)', () => {
-  it('six parts each, every part on sale alone, a kit, a ball, a trail and a goal explosion in every one', () => {
-    // (The Showstoppers are four celebrations; the six sets sold for money carry a squad skin besides their six looks.)
+  it('every part on sale alone; the classic sets are six looks with their team and world, the big ones only big pieces', () => {
+    // (The Showstoppers are four celebrations; the sets sold for money carry a squad skin, and five of them a world.)
+    const BIG = ['castle', 'pirate', 'alien', 'rock'];
     expect(BUNDLES.find((b) => b.id === 'showstopper')!.parts.every((p) => p.cat === 'celebration')).toBe(true);
     for (const b of BUNDLES.filter((x) => x.id !== 'showstopper')) {
       const squad = b.parts.filter((p) => shopItem(p.cat, p.id)?.slot === 'squad').length;
-      expect(b.parts).toHaveLength(6 + squad);
-      expect(squad).toBeLessThanOrEqual(1);
+      const world = b.parts.filter((p) => shopItem(p.cat, p.id)?.slot === 'world').length;
+      const big = BIG.includes(b.id);
+      expect(squad).toBe(big ? 1 : Math.min(1, squad));
+      expect(world).toBeLessThanOrEqual(1);
+      // (Nothing small in a big set: a team, a world, a walkout, a showpiece or a goal song.)
+      if (big) for (const p of b.parts) expect(p.cat === 'celebration' || ['squad', 'world', 'kickoff', 'song'].includes(shopItem(p.cat, p.id)!.slot ?? ''), `${b.id} ${p.id}`).toBe(true);
+      else expect(b.parts).toHaveLength(6 + squad + world);
       for (const p of b.parts) {
         const it = shopItem(p.cat, p.id);
         expect(it, `${b.id} ${p.cat}:${p.id}`).toBeDefined();
         expect(it!.pass).toBeUndefined();
         expect(it!.price).toBeGreaterThan(0);
       }
-      for (const cat of ['kit', 'ball', 'trail', 'goalfx'] as const) expect(b.parts.some((p) => p.cat === cat), `${b.id} ${cat}`).toBe(true);
+      if (!big) for (const cat of ['kit', 'ball', 'trail', 'goalfx'] as const) expect(b.parts.some((p) => p.cat === cat), `${b.id} ${cat}`).toBe(true);
     }
     expect(BUNDLES.map((b) => b.id)).toEqual(expect.arrayContaining(['inferno', 'iceking', 'galaxy', 'retro']));
   });

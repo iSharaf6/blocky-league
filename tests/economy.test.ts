@@ -42,10 +42,10 @@ describe('rarity and the Legendary looks', () => {
     const v1 = all.filter((i) => i.cat !== 'kit' && i.cat !== 'look' && i.cat !== 'decor').reduce((n, i) => n + i.price, 0);
     expect(v1).toBeLessThanOrEqual(100_000);
     expect(total).toBeLessThanOrEqual(200_000);
-    // (The phone apps' own on top, squad skins and showpieces among them: about a month of a regular player's coins, and
-    // no look dearer than the rest.)
-    expect(phone.reduce((n, i) => n + i.price, 0)).toBeLessThanOrEqual(120_000);
-    expect(Math.max(...phone.map((i) => i.price))).toBeLessThanOrEqual(7500);
+    // (The phone apps' own on top: twelve teams, six worlds, nine showpieces, six songs and three walkouts among them.
+    // About three months of a regular player's coins for ALL of it; any one of them, a world too, is a few days' play.)
+    expect(phone.reduce((n, i) => n + i.price, 0)).toBeLessThanOrEqual(280_000);
+    expect(Math.max(...phone.map((i) => i.price))).toBeLessThanOrEqual(9500);
     for (const i of phone.filter((x) => itemTier(x) === 'legendary')) expect(i.price).toBeGreaterThanOrEqual(4500);
     // Every new category has looks for a first session, and something to aim at for weeks.
     for (const cat of ['kit', 'look', 'decor'] as const) {

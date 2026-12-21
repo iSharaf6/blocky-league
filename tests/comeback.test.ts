@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { VETERAN_DAY, comebackOf, defaultComeback, normalizeComeback } from '../src/core/comebackState';
 import { defaultSave, exportSave, importSave, xpAt, type SaveData } from '../src/core/save';
 import {
-  FREE_DAY_EVERY, MOTD_REWARD, STREAK_ITEMS, STREAK_ITEM_DAYS, TRY_CATS, WELCOME_WEEK, claimMotd, dayAfter, epochDay, giftView, keepPrice, markWelcomed,
+  FREE_DAY_EVERY, MOTD_REWARD, STREAK_ITEMS, STREAK_ITEM_DAYS, TRY_CATS, WELCOME_WEEK, claimMotd, dayAfter, epochDay, giftView, homeOnly, keepPrice, markWelcomed,
   motdOf, motdPick, nextStreakItem, noteFirstDay, startStreakDay, streakCoins, streakGems, streakPrize, streakToday, streakWords, syncWelcomeWeek,
   tomorrowOf, tryPool, tryToday, useTry, weeklyComebackGems, welcomeDue, welcomePrize, welcomeWeekWorth,
 } from '../src/meta/comeback';
 import { gems } from '../src/meta/gems';
 import { CALENDAR, calendarToday, claimCalendar, weeklyLoopGems } from '../src/meta/loops';
 import { MOMENTS } from '../src/meta/moments';
-import { buyItem, equippedId, equippedIn, grantItem, itemTier, owns, scoutTokens, shopItem, shopItems } from '../src/meta/shop';
+import { buyItem, equippedId, equippedIn, equippedSlots, grantItem, itemTier, lent, owns, scoutTokens, shopItem, shopItems } from '../src/meta/shop';
 
 const D1 = '2026-10-12';
 const day = (n: number): string => dayAfter(D1, n);
@@ -293,16 +293,21 @@ describe('the PLAY STREAK', () => {
 });
 
 describe('TRY TODAY', () => {
-  it('is one look the player does not own, cheaper to dearer, picked from the date and held all day', () => {
+  it('is one look the player does not own, a big one every other day, picked from the date and held all day', () => {
     const save = defaultSave();
     const pool = tryPool(save);
     expect(pool.length).toBeGreaterThan(20);
     for (const it of pool) {
-      expect(TRY_CATS).toContain(it.cat);
+      expect(TRY_CATS.includes(it.cat) || ['squad', 'world', 'kickoff', 'song'].includes(it.slot ?? ''), it.id).toBe(true);
       expect(it.pass).toBeUndefined();
       expect(owns(save, it.cat, it.id)).toBe(false);
     }
-    expect(pool.map((it) => it.price)).toEqual([...pool.map((it) => it.price)].sort((a, b) => a - b));
+    expect(new Set(pool.map((it) => `${it.cat}:${it.id}`)).size).toBe(pool.length);
+    // The first ten days: five big ones (a team, a world, a walkout, a song, a showpiece), a small one between each.
+    const kind = (it: (typeof pool)[number]) => it.slot ?? it.cat;
+    expect(pool.slice(0, 10).filter((_, i) => i % 2 === 0).map(kind)).toEqual(['squad', 'world', 'kickoff', 'song', 'celebration']);
+    const small = pool.filter((_, i) => i < 10 && i % 2 === 1);
+    expect(small.map((it) => it.price)).toEqual([...small.map((it) => it.price)].sort((a, b) => a - b));
     const a = tryToday(save, D1);
     expect(a).toEqual(tryToday(save, D1));
     expect(a.item).toBe(pool[epochDay(D1) % pool.length]);
@@ -325,6 +330,22 @@ describe('TRY TODAY', () => {
     expect(tryToday(save, day(-1)).used).toBe(true);
     expect(useTry(save, day(-1), it)).toBeNull();
     expect(tryToday(save, day(1)).used).toBe(false);
+  });
+
+  it('lends a look in a slot for the match without touching the save', () => {
+    const save = defaultSave();
+    shopItem('ball', 'gold');
+    lent(save, { cat: 'ball', id: 'gold' });
+    const before = JSON.stringify(save);
+    for (const [cat, id] of [['look', 'squadshark'], ['decor', 'worldmoon'], ['decor', 'songrock'], ['ball', 'gold']] as const) {
+      const l = lent(save, { cat, id });
+      expect(owns(l, cat, id)).toBe(true);
+      if (cat === 'look') expect(equippedSlots(l, 'look').squad).toBe(id);
+      if (cat === 'decor') expect(Object.values(equippedSlots(l, 'decor'))).toContain(id);
+    }
+    expect(JSON.stringify(save)).toBe(before);
+    expect(homeOnly({ cat: 'decor', slot: 'world' })).toBe(true);
+    expect(homeOnly({ cat: 'decor', slot: 'song' })).toBe(false);
   });
 
   it('skips what is owned, and stops when everything is', () => {

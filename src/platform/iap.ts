@@ -95,12 +95,17 @@ export const CATALOGUE: readonly IapEntry[] = [
   { id: PRODUCT_DOUBLER, kind: 'non-consumable', title: 'Coin Doubler', coins: 0, gems: 0, bonusPct: 0, items: [], doubler: true, usd: 4.99 },
   { id: PRODUCT_PRO, kind: 'non-consumable', title: 'Pro Bundle', coins: 0, gems: 600, bonusPct: 0, items: [], noAds: true, doubler: true, usd: 9.99 },
   themedSet('champion', 'Champion Set'),
-  themedSet('galaxy', 'Galaxy Set'),
-  themedSet('neon', 'Neon Nights Set'),
+  // (A set with a whole world in it: eight looks, a deal at $9.99 against the 1,300 gems that buys.)
+  themedSet('galaxy', 'Galaxy Set', 9.99),
+  themedSet('neon', 'Neon Nights Set', 9.99),
   // (The phone apps' own: meta/shop.ts PHONE_SETS.)
-  themedSet('dino', 'Dino Set'),
-  themedSet('deepsea', 'Deep Sea Set'),
-  themedSet('candy', 'Candy Set'),
+  themedSet('dino', 'Dino Set', 9.99),
+  themedSet('deepsea', 'Deep Sea Set', 9.99),
+  themedSet('candy', 'Candy Set', 9.99),
+  themedSet('castle', 'Kingdom Set', 9.99),
+  themedSet('pirate', 'Pirate Set'),
+  themedSet('alien', 'Alien Set'),
+  themedSet('rock', 'Skeleton Rock Set'),
   // (Four celebrations, no gems.)
   themedSet('showstopper', 'Showstoppers', 4.99, 0),
 ];
@@ -231,7 +236,7 @@ export function proOffered(save: Pick<SaveData, 'iap'>): boolean {
   return !owned.includes(PRODUCT_PRO) && !owned.includes(PRODUCT_NOADS) && !owned.includes(PRODUCT_DOUBLER);
 }
 
-/** A themed set is on sale until the player has more of its parts than this. */
+/** A themed set is on sale until the player has more of its parts than this (and never with only one left to get). */
 export const SET_MAX_OWNED = 2;
 
 /**
@@ -240,7 +245,7 @@ export const SET_MAX_OWNED = 2;
  * its full shop price (setCredit), so nobody pays twice for a look: the card says so.
  */
 export function setOffered(save: SaveData, e: Pick<IapEntry, 'items'>): boolean {
-  return e.items.length > 0 && e.items.filter((it) => owns(save, it.cat, it.id)).length <= SET_MAX_OWNED;
+  return e.items.length > 0 && e.items.filter((it) => owns(save, it.cat, it.id)).length <= Math.min(SET_MAX_OWNED, e.items.length - 2);
 }
 
 /** The parts of a set the player has already, and the coins he gets for them. */

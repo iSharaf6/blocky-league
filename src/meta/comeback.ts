@@ -27,10 +27,7 @@ import type { SaveData } from '../core/save';
 import { addGems } from './gems';
 import { CALENDAR, calendarNext, calendarToday } from './loops';
 import { MOMENTS, momentById, momentUnlocked, type Moment } from './moments';
-import {
-  DEFAULT_ID, creditCoins, earnTokens, equipItem, equippedId, equippedIn, grantItem, isSlotCat, itemKey, owns, priceOn, shopItem, shopItems,
-  type ShopCat, type ShopItem,
-} from './shop';
+import { DEFAULT_ID, creditCoins, earnTokens, equipItem, equippedId, equippedIn, grantItem, isSlotCat, itemKey, owns, priceOn, shopItem, shopItems, type ShopCat, type ShopItem, PHONE_PARTS } from './shop';
 
 type CbSave = Pick<SaveData, 'comeback' | 'gift' | 'coins' | 'gems' | 'shop' | 'progress' | 'settings' | 'record' | 'moments'>;
 
@@ -307,11 +304,30 @@ export function streakWords(now: Pick<StreakNow, 'days' | 'saved' | 'halved' | '
 /** The kinds of look a free try can be: the ones a match wears one of (main.ts equipped()). */
 export const TRY_CATS: readonly ShopCat[] = ['ball', 'trail', 'goalfx', 'celebration'];
 
-/** The looks not owned yet that a try can be, cheaper to dearer. */
+/** The big ones a try can also be, in the phone apps: a whole team, a world, a walkout or a goal song (main.ts lends its slot). */
+const TRY_SLOTS: readonly string[] = ['squad', 'world', 'kickoff', 'song'];
+const isBig = (it: ShopItem): boolean => PHONE_PARTS.includes(itemKey(it.cat, it.id)) && (TRY_SLOTS.includes(it.slot ?? '') || it.cat === 'celebration');
+/** A look that only shows at your own ground: lent for a home match (a goal song plays anywhere). */
+export const homeOnly = (it: Pick<ShopItem, 'cat' | 'slot'>): boolean => it.cat === 'decor' && it.slot !== 'song';
+
+/**
+ * The looks not owned yet that a try can be. The small ones go cheaper to dearer; in the apps every other day is a big
+ * one, a different kind each time, so a free player has played a match on the Moon and led out a team of sharks.
+ */
 export function tryPool(save: CbSave): ShopItem[] {
-  return shopItems()
-    .filter((it) => TRY_CATS.includes(it.cat) && it.price > 0 && !it.pass && !owns(save, it.cat, it.id))
+  const free = shopItems().filter((it) => it.price > 0 && !it.pass && !owns(save, it.cat, it.id));
+  const small = free.filter((it) => TRY_CATS.includes(it.cat) && !isBig(it))
     .sort((a, b) => a.price - b.price || TRY_CATS.indexOf(a.cat) - TRY_CATS.indexOf(b.cat) || a.id.localeCompare(b.id));
+  const kinds = [...TRY_SLOTS, 'celebration'].map((k) => free.filter((it) => isBig(it) && (it.slot ?? it.cat) === k).sort((a, b) => b.price - a.price || a.id.localeCompare(b.id)));
+  const big: ShopItem[] = [];
+  for (let i = 0; kinds.some((k) => i < k.length); i++) for (const k of kinds) if (k[i]) big.push(k[i]);
+  if (!big.length) return small;
+  const out: ShopItem[] = [];
+  for (let i = 0; i < Math.max(big.length, small.length); i++) {
+    if (big[i]) out.push(big[i]);
+    if (small[i]) out.push(small[i]);
+  }
+  return out;
 }
 
 function itemOfKey(key: string): ShopItem | undefined {

@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { SQUAD_SKIN_IDS, defaultSave } from '../src/core/save';
+import { DECOR_IDS, DECOR_SLOT_OF, SHOP_CELEBRATION_IDS, SQUAD_SKIN_IDS, defaultSave } from '../src/core/save';
 import { BUNDLES, PHONE_PARTS, PHONE_SETS, buyItem, forThisBuild, shopItem, shopItems, soldHere } from '../src/meta/shop';
 import { CATALOGUE } from '../src/platform/iap';
 import { REMIND_HOUR, offerReminders, remindersFor } from '../src/meta/reminders';
 import { comebackOf } from '../src/core/comebackState';
 
 describe("the phone apps' own sets", () => {
-  it('list exactly the parts their sets are made of', () => {
+  it('sell nothing on a portal that is not theirs, and every part of a phone set is a phone look', () => {
     const parts = BUNDLES.filter((b) => PHONE_SETS.includes(b.id)).flatMap((b) => b.parts.map((p) => `${p.cat}:${p.id}`));
-    // (And the squad skins of the three sets a portal sells without them.)
-    const squads = SQUAD_SKIN_IDS.map((id) => `look:${id}`);
-    expect([...new Set([...parts, ...squads])].sort()).toEqual([...PHONE_PARTS].sort());
-    expect(PHONE_PARTS).toHaveLength(28);
+    for (const key of parts) expect(PHONE_PARTS, key).toContain(key);
+    // Every squad skin, showpiece, world and goal song is the apps' own, in a set or not, and none is listed twice.
+    const big = [...SQUAD_SKIN_IDS.map((id) => `look:${id}`), ...SHOP_CELEBRATION_IDS.map((id) => `celebration:${id}`),
+      ...DECOR_IDS.filter((id) => DECOR_SLOT_OF[id] === 'world' || DECOR_SLOT_OF[id] === 'song').map((id) => `decor:${id}`)];
+    for (const key of big) expect(PHONE_PARTS, key).toContain(key);
+    expect(new Set(PHONE_PARTS).size).toBe(PHONE_PARTS.length);
+    // Each world is in exactly one set: two sets never sell the same ground.
+    for (const id of DECOR_IDS.filter((d) => DECOR_SLOT_OF[d] === 'world')) expect(BUNDLES.filter((b) => b.parts.some((p) => p.id === id)), id).toHaveLength(1);
     for (const id of PHONE_SETS) expect(CATALOGUE.some((e) => e.set === id), id).toBe(true);
   });
 

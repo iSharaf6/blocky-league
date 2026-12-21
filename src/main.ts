@@ -23,7 +23,7 @@ import { adoptPortalStore, challengeCounts, holdPortalWrites, portalSaveSwapped,
 import { GRADE_BONUS, type BountyKind, type DailyLive } from './game/funLayer';
 import { MatchSession, type MatchResult, type SessionOptions } from './game/matchSession';
 import { PRESET_CLUBS, dedupeSurnames, makeTeam, resolveKitClash } from './meta/data';
-import { CAT_LABEL, DEFAULT_ID, earnTokens, equipItem, equippedId, equippedSlots, grantItem, iapOf, inReach, newInShop, shopItem, shopOf, type ShopCat, type ShopItem } from './meta/shop';
+import { CAT_LABEL, DEFAULT_ID, earnTokens, equipItem, equippedId, equippedSlots, grantItem, iapOf, inReach, lent, newInShop, shopItem, shopOf, type ShopCat, type ShopItem } from './meta/shop';
 import { decorOf, styleMatch } from './meta/style';
 import { atmosphereOf, chantRate, withCrowd, type Atmosphere } from './meta/atmosphere';
 import { GEM_PRICES, GEM_REWARDS, gems, rewardGems, spendGems } from './meta/gems';
@@ -76,6 +76,7 @@ import { MatchRecoveryStore, RECOVERY_INTERVAL_S, RECOVERY_KEY, RECOVERY_SURVIVE
 import { rebuildRecoveryRequest, recoveryContext } from './game/matchRecoveryRequest';
 import { standardCoinReward, skillGoalCoins, MAX_REWARDED_SKILL_GOALS, matchCoinPayout } from './meta/matchEconomy';
 import { maybeAskForReview } from './platform/review';
+import { homeOnly } from './meta/comeback';
 import { comebackDev, comebackUi } from './ui/comeback';
 import { trimSpareParts } from './render/characters';
 import { wordmarkSvg } from './ui/brand';
@@ -1294,8 +1295,16 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
   const { humanSide } = req;
   // COSMETICS 2.0 (meta/style.ts): your side in its premium kit and player looks (any clash is fixed on the other
   // side), and at home your ground in its stadium style. Looks only: nothing here changes play.
-  const kits = recovered?.options.kits ?? styleMatch(save, req.kits, [req.home, req.away], humanSide);
-  const decor = humanSide === 0 ? decorOf(save, req.kits[0], req.home.short, req.home.name) : null;
+  // TRY TODAY (meta/comeback.ts): today's free look goes on for the first real match of the day. Never the drills, a
+  // moment or the very first match; a match brought back after a reload keeps the looks it was saved with.
+  const offer = !recovered && !basics && !req.scenario && !req.firstMatch && played() > 0 ? comeback.tryFor() : null;
+  // (A look for your own ground waits for a home match.)
+  const tried = offer && homeOnly(offer) && humanSide !== 0 ? null : offer;
+  trial = tried;
+  // (A whole team, a world, a walkout or a song sits in a slot: the match is dressed from the save as if it were owned.)
+  const worn = tried ? lent(save, tried) : save;
+  const kits = recovered?.options.kits ?? styleMatch(worn, req.kits, [req.home, req.away], humanSide);
+  const decor = humanSide === 0 ? decorOf(worn, req.kits[0], req.home.short, req.home.name) : null;
   // CLUB ATMOSPHERE (meta/atmosphere.ts): at a home match, what the stadium style worn and the ground as built are
   // worth: a fuller ground, more chants, matchday income and the mascot's half time show. The meta only: nothing
   // here touches the match itself. (A career match is at home when it brings its ground; the others when you host.)
@@ -1307,10 +1316,6 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
   } catch {
     atmo = null;
   }
-  // TRY TODAY (meta/comeback.ts): today's free look goes on for the first real match of the day. Never the drills, a
-  // moment or the very first match; a match brought back after a reload keeps the looks it was saved with.
-  const tried = !recovered && !basics && !req.scenario && !req.firstMatch && played() > 0 ? comeback.tryFor() : null;
-  trial = tried;
   // A new player's first three matches are played in daylight and clear weather (no snow on a first kick-off).
   const early = played() < 3;
   // The hidden ease (core/dda.ts): the request's own, else the save's streaks decide. Shown nowhere.
@@ -1349,7 +1354,7 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
     goalFx: equipped('goalfx'),
     trail: equipped('trail'),
     // (Home or away, unlike the rest of the stadium style: audio/goalSongs.ts. Not in the drills, a goal every few seconds.)
-    goalSong: basics ? undefined : equippedSlots(save, 'decor').song,
+    goalSong: basics ? undefined : equippedSlots(worn, 'decor').song,
     clubTitle: wornTitleDetails(save) ?? undefined,
     decor,
     colorblind: !!save.settings.colorblind,

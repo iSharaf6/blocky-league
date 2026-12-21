@@ -1051,7 +1051,7 @@ export const CELEBRATION_IDS = ['classic', 'knee', 'shush', 'plane', 'robot', 'b
 export type CelebrationId = (typeof CELEBRATION_IDS)[number];
 export const CELEBRATION_LEVEL: { readonly [k in CelebrationId]: number } = { classic: 1, knee: 3, shush: 5, plane: 7, robot: 9, backflip: 11, pile: 14 };
 export const CELEBRATION_NAMES: { readonly [k in CelebrationId]: string } = {
-  classic: 'Classic', knee: 'Knee slide', shush: 'Shush', plane: 'Aeroplane', robot: 'Robot', backflip: 'Backflip', pile: 'Pile-on',
+  classic: 'Classic', knee: 'Knee slide', shush: 'Shush', plane: 'Aeroplane', robot: 'Robot', backflip: 'Backflip', pile: 'Pile on',
 };
 /**
  * CLUB PASS AWARD celebrations (meta/passAwards.ts): earned only on the 30-day Club Pass, never on the level ladder.
