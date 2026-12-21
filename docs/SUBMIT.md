@@ -4,18 +4,24 @@ _Release instructions refreshed 2 October 2026. Historical research and browser 
 
 Everything you upload is already made and checked. Your part: create the accounts, accept the terms, click upload and paste. Nobody else can do those for you.
 
-## 000. v1.2.1: a fix-up of 1.2.0 (21 December 2026, optional)
+## 000. v1.3.0: scenes, a press room, living nets, no long scrolling (22 December 2026)
 
-Zip: `release/blocky-league-crazygames-v1.2.1.zip`. Covers and listing stay as they are. Nothing about the phone apps is
-in it: no store link, no price, none of the app-only looks (CrazyGames does not allow links to the stores in the game).
+Zip: `release/blocky-league-crazygames-v1.3.0.zip`. It replaces 1.2.1, which holds only the fixes at the end of these notes.
+Covers and listing stay as they are. Nothing about the phone apps is in it: no store link, no price, none of the app-only
+looks (CrazyGames does not allow links to the stores in the game).
 
 **Update Notes:**
 
-> Version 1.2.1. Fixed: a match could stop for good at a free kick or corner when the taker was substituted (saved
-> matches stuck this way are rescued), two players could stand on one spot at kick-off, the back button could leave a
-> screen that was covered, and memory built up in the shop. Smoother: a match draws the same picture with about a third
-> of the work, and nothing is left to build once it has begun. Nobody blocks the camera in a goal celebration any more.
-> XP past the last tier of a Club Pass season now fills a Journey instead of being lost.
+> Version 1.3.0. New: a press conference before some career matches, where the captain's mood tells you whether to answer
+> fierce, cool or balanced, and a good answer lifts the team. New: about twenty short scenes through a career, from the
+> first day and the cup draw to the team talk, a sold player's goodbye, a promotion parade and a derby face off; all can be
+> skipped, shortened or switched off. Goal nets are now real cloth: they catch the ball, swing back and move with the wind.
+> Offsides, fouls, half time and full time flow like a broadcast, with one plate that says why and a much quicker restart.
+> The shop, transfers, squad, stats, training and settings are pages you flick through instead of long lists. The end of a
+> season is one story instead of a row of cards. Fixed: a match could stop for good at a free kick or corner when the taker
+> was substituted (saved matches stuck this way are rescued), two players could stand on one spot at kick-off, the back
+> button could leave a covered screen, and memory built up in the shop. Smoother: a match draws the same picture with about
+> a third of the work.
 
 ## 00. v1.2.0: the FC Barcelona stripes request (12 December 2026)
 
