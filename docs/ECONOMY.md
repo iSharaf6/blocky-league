@@ -442,6 +442,19 @@ and looks of 250 to 7,500.
 - Rewarded ads are opt-in: one ad a reward, in the shop only for FREE GEMS, at most 2 a day on a portal.
 - Every date is a high-water mark and the one clock only moves forward: a device date or time set back pays nothing.
 
+## 22 December 2026: bigger looks, and a free go of them (phone apps)
+
+Nothing that wins a match is sold, no paid random items, nothing above $19.99, and every look can still be earned with
+coins. The full product list with ids and prices is `docs/PHONES.md` section 2 (21 products).
+
+- **What is new to want:** six stadium worlds, six whole-team squads, five big celebrations, six goal songs and two
+  walkouts. A paid look has to be visible in every second of play, or be a show of its own: small ones are for coins.
+- **Sets:** $9.99 with a stadium world in it (Dino, Deep Sea, Candy, Galaxy, Neon, Kingdom), $6.99 without (Champion,
+  Pirate, Alien, Skeleton), $4.99 for the four Showstoppers. A set is not offered to someone who owns most of it already.
+- **TRY TODAY lends a big look.** From the sixth match on, every other day's free go is a big one, a different kind each
+  time, so a free player has played on the Moon and led out a team of sharks (`src/meta/comeback.ts tryPool`). In the apps only.
+- **The press conference is small change:** well under 40 coins a match whoever answers, and never worse than skipping it.
+
 ## Decision
 
 Keep the accessible ordinary prices and earned-gem route. Fix inflation and repeated claims first. Newly scouted

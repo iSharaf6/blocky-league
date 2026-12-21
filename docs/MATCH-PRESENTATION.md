@@ -6,6 +6,20 @@ Every goal in an ordinary local match automatically gets the TV replay, includin
 
 Offsides, fouls, yellow and red cards, penalty awards and settled penalty results also receive recorded recaps in ordinary local matches. A foul, its card and penalty award share one clip. A compact corner badge names the replay and one caption line under it says who did it ("FOUL BY 5 CINDER", "OFFSIDE 9 VOSS", "SAVED BY 1 PINTO"), without covering the players. An in-match penalty goal uses the normal goal replay; a parry or post remains live until the ball is controlled or the referee stops play. Live advantage is uninterrupted, with any recap waiting for the next stoppage.
 
+### Every stoppage flows (22 December 2026, `src/game/stoppage.ts`)
+
+The sim still decides when the ball is dead, who takes it and where. This is only what is drawn in between, so that nobody
+and no ball is seen jumping to a set piece:
+
+- **A routine restart** (throw in, goal kick, a foul in midfield): the taker gets up and runs to his mark, and the ball is
+  thrown or rolled back to him.
+- **A restart that sets everyone** (corner, free kick in range, penalty, kick off): it happens under the wipe, as does a
+  taker who would have too far to run.
+- **Half time and full time:** everyone slows and walks for the tunnel while the camera lifts off the ground, the menu
+  sweeps in 3.1 s after the whistle (the first story of full time at 2.4 s), and the same way back.
+
+The nets are cloth (`src/render/goalNet.ts`): they catch the ball, swing home and settle. Drawing only: the sim's goal is unchanged.
+
 ### A foul, in order
 
 A whistled foul reads live before anything is replayed, and every step is presentation only:
