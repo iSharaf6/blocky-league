@@ -138,3 +138,16 @@
 /* (The corner pictures, the commentary box and the rest: a phone has no corner to spare. They still have their full-screen moments.) */
 .hud.phone > .side-cam:not(.full) { visibility: hidden; }
 .hud.phone > .side-cam:not(.full) .sc-tag i { animation: none; }
+
+/* A shootout: the tally takes the top row beside pause (nothing else is there then), so REPLAY, SCORED! and the rest hang
+   under the score as ever and never on it. */
+.hud.phone .so-track.so-track.so-track {
+  top: max(6px, var(--sa-top));
+  left: auto;
+  right: calc(max(12px, var(--sa-right)) + 44px);
+}
+.hud.phone .so-track { padding: 4px 8px 5px; gap: 3px; font-size: 12px; box-shadow: none; }
+.hud.phone .so-track .so-head { display: none; }
+/* (SCORED! in the middle says it; the flag under the score said it again.) */
+.hud.phone:has(.so-track) .hud-toast { display: none; }
+.hud.phone:has(.so-track) .hud-banner:not(.plate) .bn-title { font-size: 40px; }

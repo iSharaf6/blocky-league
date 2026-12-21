@@ -84,18 +84,15 @@ const CPU_BOUND = 0.6;
 export const MIN_RATIO = 1;
 
 /** Bound the actual framebuffer, rather than assuming the same DPR costs the same on a phone and a 4K screen. */
-export function resolutionLimits(q: Quality, dpr: number, width: number, height: number, maxDimension = 4096, saver = false): { max: number; floor: number } {
+export function resolutionLimits(q: Quality, dpr: number, width: number, height: number, maxDimension = 4096): { max: number; floor: number } {
   const w = Number.isFinite(width) ? Math.max(1, width) : 1;
   const h = Number.isFinite(height) ? Math.max(1, height) : 1;
   const density = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   const dimension = Number.isFinite(maxDimension) && maxDimension > 0 ? maxDimension : 4096;
   const pixels = q === 'high' ? 4_194_304 : q === 'medium' ? 3_145_728 : 2_097_152;
-  // (`saver`: the apps in Low Power Mode or running hot, World.setSaver. Just as sharp, but the governor may go lower
-  // if it must. Measured on an iPhone 15 in Low Power Mode, hot: a frame took the same 12 to 15 ms at 1x, 1.5x and 2x,
-  // so drawing it softer up front only blurred the names and the boards.)
   const desired = Math.min(density, q === 'high' ? 2 : q === 'medium' ? 1.5 : 1);
   const max = Math.min(desired, Math.sqrt(pixels / (w * h)), dimension / Math.max(w, h));
-  return { max, floor: Math.min(max, q === 'high' && density >= 2 ? (saver ? 1.25 : 1.5) : MIN_RATIO) };
+  return { max, floor: Math.min(max, q === 'high' && density >= 2 ? 1.5 : MIN_RATIO) };
 }
 
 export class ResolutionGovernor {
@@ -376,10 +373,10 @@ export class World {
   private saver = false;
 
   /**
-   * The phone is saving power, or hot (platform/device.ts): the governor may take the picture a little lower than usual,
-   * so a slowed-down GPU still makes every frame. Off again: straight back to full, the governor's history forgotten with it (it would
-   * otherwise climb back a step every RAISE_CALM s, or sit under a ceiling it learned while the phone was slow). A
-   * canvas reallocation, so main.ts calls it at a quiet moment.
+   * The phone is saving power, or hot (platform/device.ts): the resolution stays where it is. Measured on an iPhone 15
+   * in Low Power Mode and hot, a frame takes the same time at 1x, 1.5x and 2x: what slows it down is the processor, so
+   * dropping pixels only blurred the names and boards and added a hitch for each new canvas. Off again: full, with the
+   * governor's history forgotten (the slow spell said nothing about the GPU).
    */
   setSaver(on: boolean): void {
     if (on === this.saver) return;
@@ -441,7 +438,7 @@ export class World {
     const key = `${this.quality} ${dpr} ${w} ${h} ${maxDimension}`;
     if (key !== this.resolutionKey) {
       this.resolutionKey = key;
-      const limits = resolutionLimits(this.quality, dpr, w, h, maxDimension, this.saver);
+      const limits = resolutionLimits(this.quality, dpr, w, h, maxDimension);
       this.ratio = limits.max;
       this.governor.reset(limits.max, limits.floor);
     }
@@ -507,6 +504,7 @@ export class World {
    * `quiet`: no live play on screen, so the resize hitch goes unseen (changes wait for one).
    */
   adapt(dt: number, work = 0, quiet = true): void {
+    if (this.saver) return;
     const next = this.governor.frame(dt, work, quiet);
     if (next !== null && Math.abs(next - this.ratio) > 0.005) {
       this.ratio = next;

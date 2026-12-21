@@ -75,6 +75,7 @@ import { standardCoinReward, skillGoalCoins, MAX_REWARDED_SKILL_GOALS, matchCoin
 import { maybeAskForReview } from './platform/review';
 import { comebackDev, comebackUi } from './ui/comeback';
 import { trimSpareParts } from './render/characters';
+import { Hud } from './ui/hud';
 import { wordmarkSvg } from './ui/brand';
 import './ui/phoneHud.css';
 import { setUnveilWorld } from './ui/signingUnveil';
@@ -1908,6 +1909,7 @@ function tickPower(quiet: boolean): void {
   if (saverWant !== saverOn && quiet) {
     saverOn = saverWant;
     world.setSaver(saverOn);
+    Hud.radarEvery = saverOn ? 1 / 8 : 1 / 20;
     if (!saverOn) paceWatch.arm();
   }
   if (powerNote === 'due' && atMenu && !session) {

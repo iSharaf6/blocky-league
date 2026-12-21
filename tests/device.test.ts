@@ -29,27 +29,19 @@ describe('the power state the shell sends', () => {
 });
 
 describe('Low Power Mode on, then off', () => {
-  const iphone = (saver: boolean) => resolutionLimits('high', 3, 852, 393, 4096, saver);
-
-  it('is as sharp in it, with a little further to fall, never under a crisp floor', () => {
-    expect(iphone(false)).toEqual({ max: 2, floor: 1.5 });
-    expect(iphone(true).max).toBe(2);
-    expect(iphone(true).floor).toBeGreaterThanOrEqual(1.25);
-    // LOW and MEDIUM are already at or under it.
-    expect(resolutionLimits('low', 3, 852, 393, 4096, true).max).toBe(1);
-  });
+  const iphone = () => resolutionLimits('high', 3, 852, 393, 4096);
 
   it('a steady 30 is its pace, not a slow phone: no pixels go', () => {
-    const l = iphone(true);
+    const l = iphone();
     const g = new ResolutionGovernor(l.max, l.floor);
     expect(run(g, 60, (i) => (i % 9 === 0 ? 0.035 : 0.0333))).toEqual([]);
   });
 
   it('off again: full sharpness at once, not one step every ten seconds', () => {
-    const l = iphone(true);
+    const l = iphone();
     const g = new ResolutionGovernor(l.max, l.floor);
     run(g, 20, (i) => (i % 2 ? 0.0667 : 0.0333));
-    const full = iphone(false);
+    const full = iphone();
     g.reset(full.max, full.floor);
     expect(g.ratio).toBe(2);
     expect(run(g, 20, () => 1 / 60)).toEqual([]);
