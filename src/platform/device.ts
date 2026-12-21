@@ -126,50 +126,10 @@ export class PaceWatch {
   }
 }
 
-// ------------------------------------------------------------------ frames actually dropping
-
-/** Under this many frames a second of live play (averaged over STRAIN_TAU s) the phone is not keeping up. */
-export const STRAIN_FPS = 26;
-const STRAIN_TAU = 1.5;
-/** For this long (s) before the lighter picture goes on, and this long of keeping up before it may come off. */
-const STRAIN_S = 1.5;
-const EASE_S = 45;
-
-/**
- * Low Power Mode is not the only thing that slows a phone down: heat, iOS's own Adaptive Power, a busy app behind the
- * game, an old battery. None of them has to say so. So the frames themselves are watched, and the lighter picture
- * (World.lite) goes on when they drop, whatever the reason. It stays for a good while: on and off again would be worse.
- */
-export class StrainWatch {
-  on = false;
-  private ms = 1000 / 60;
-  private bad = 0;
-  private good = 0;
-
-  /** One frame of live play took `dt` s. */
-  frame(dt: number): boolean {
-    // (One long hitch is not a pace: it counts as one slow frame, no more.)
-    const d = Math.min(0.12, Math.max(0, dt));
-    this.ms += (d * 1000 - this.ms) * (1 - Math.exp(-d / STRAIN_TAU));
-    if (1000 / this.ms < STRAIN_FPS) {
-      this.bad += d;
-      this.good = 0;
-      if (this.bad >= STRAIN_S) this.on = true;
-    } else {
-      this.bad = 0;
-      this.good += d;
-      if (this.good >= EASE_S) this.on = false;
-    }
-    return this.on;
-  }
-}
-
 // ------------------------------------------------------------------ the frame rate off the pitch
 
 /** Two frames of a 60 Hz screen, less a little for jitter (ms). */
 const HALF_RATE_MS = 27;
-/** The menus in the lighter mode: about twenty a second (ms). */
-const MENU_LITE_MS = 45;
 /** A paused match is a still picture: drawn again a few times a second, for a screen turned or a setting changed (ms). */
 const STILL_MS = 180;
 
@@ -177,8 +137,8 @@ const STILL_MS = 180;
  * The menus draw their live pitch every other frame, and a paused match (`still`) hardly at all: nobody is steering anything, and it halves
  * the heat and battery of the screens players leave open. (The buttons are the page's own and stay at full speed.)
  */
-export function skipFrame(sinceLastMs: number, live: boolean, still = false, lite = false): boolean {
-  return !live && sinceLastMs >= 0 && sinceLastMs < (still ? STILL_MS : lite ? MENU_LITE_MS : HALF_RATE_MS);
+export function skipFrame(sinceLastMs: number, live: boolean, still = false): boolean {
+  return !live && sinceLastMs >= 0 && sinceLastMs < (still ? STILL_MS : HALF_RATE_MS);
 }
 
 // ------------------------------------------------------------------ the shell

@@ -175,6 +175,14 @@ export class FxKit {
   private camP = new THREE.Vector3(0, 10, 30);
   private zAxis = new THREE.Vector3(0, 0, 1);
 
+  /** All three materials made now, on hidden stand-ins, for the match to draw once before it begins (render/warm.ts). */
+  prepare(): void {
+    for (const kind of ['solid', 'glass', 'light'] as const) {
+      const id = Array.from({ length: SHAPE_COUNT }, (_, i) => i as ShapeId).find((i) => shapeMat(i) === kind);
+      if (id !== undefined) this.pool(id);
+    }
+  }
+
   private material(kind: ShapeMat): THREE.Material {
     let m = this.mats[kind];
     if (!m) {

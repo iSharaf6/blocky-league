@@ -81,8 +81,6 @@ export class Hud {
   private scoreBug: HTMLElement | null;
   private radar: HTMLCanvasElement;
   private radarT = 0;
-  /** Seconds between two drawings of the minimap (the apps: fewer in Low Power Mode, main.ts tickPower). */
-  static radarEvery = 1 / 20;
   private radarHidden = false;
   /** Canvas backing size is re-derived from its CSS box (x devicePixelRatio) whenever that changes. */
   private radarDirty = true;
@@ -1911,7 +1909,7 @@ export class Hud {
       // (The minimap redraws 20 times a second; what fades over the play looks every frame, so a fast run up the far
       // touchline is never under the score bug for a frame or two before it gives way.)
       if (this.radarT <= 0) {
-        this.radarT = Hud.radarEvery;
+        this.radarT = 1 / 20;
         if (!hidden) this.drawRadar(frame);
       }
       this.fadeRadar(frame);

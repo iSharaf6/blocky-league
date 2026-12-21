@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawOnce } from './warm';
 import {
   BOX_CHAIR, BOX_DESK_Y, BOX_DESK_Z, BOX_HEADSET, BOX_PAPERS, BOX_SEAT_X, DUG_BENCH_Y, DUG_BENCH_Z, FAN_BACK_Y, FAN_BACK_Z, FAN_BUCKET, FAN_CORN,
   BALL_M, FAN_HIP_Y, FAN_ROW_Z, PEN_BALL_X, PEN_BALL_Z, PEN_GOAL_Z, PROP_F, PROP_MAX, PUPPET_MAX, newPose, sidePose, type PuppetPose, type SideCue, type SideKind,
@@ -188,6 +189,11 @@ export class SideStage implements SidePicture {
     }
     for (const g of Object.values(this.sets)) g.visible = false;
     this.hideAll();
+  }
+
+  /** Everything of it drawn once, unseen, before the match begins (World.warmShaders, render/warm.ts). */
+  warm(r: THREE.WebGLRenderer): void {
+    drawOnce(r, this.scene, this.cam);
   }
 
   // ---------------------------------------------------------------- building

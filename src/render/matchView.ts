@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BodyBones } from './bodyBones';
 import { plainName } from '../core/displayName';
 import { lerp, wrapAngle } from '../core/math';
 import { BALL_OFS, FRAME_LEN, PF, SENT_OFF_CODE } from '../game/replay';
@@ -7,7 +8,7 @@ import { BALL_R } from '../sim/constants';
 import type { Kit, PlayerDef, TeamDef } from '../sim/types';
 import { CelebrationRig } from './celebration';
 import {
-  CHAR_H, Footballer, PSTATE, VU, ballSkinOf, buildBallGeometry, charMaterial, charMaterialFor, kitFxMaterial, screenCharK, setCharacterFill, setCharacterHemiFill, setKitGlow,
+  CHAR_H, Footballer, PSTATE, VU, ballSkinOf, buildBallGeometry, charMaterial, charMaterialFor, isSharedCharMaterial, seeThroughMaterial, screenCharK, setCharacterFill, setCharacterHemiFill, setKitGlow,
   type PoseInput,
 } from './characters';
 import type { StyledKit } from './kitDesigns';
@@ -142,6 +143,35 @@ const CB_NOTCHES = 4;
  * out than the one replacing him (no flicker at the edge of the budget).
  */
 const BUDGET_STICKY = 3;
+const TAKEN = -1000;
+
+/** Team-mates nearer than this (m) at a kick-off are on the same mark; the deeper man is drawn back, the other up. */
+const SAME_MARK = 0.7;
+const MARK_BACK = 1.5;
+const MARK_UP = 1;
+
+/**
+ * Two men on one mark. A 4-3-3 without the ball lines up with its holding midfielder and its striker on the very same
+ * spot (formations.ts kickoffSlot brings both to the edge of the circle), so two bodies and two shadows flickered
+ * through each other until the whistle. Drawn a step apart instead: `out` gets how far along the pitch each man moves.
+ * The picture only: the sim, its results and online play know nothing of it.
+ */
+export function apartOnTheMark(f: Float32Array, out: Float32Array): void {
+  out.fill(0);
+  for (const from of [0, 11]) {
+    for (let i = from; i < from + 11; i++) {
+      for (let j = i + 1; j < from + 11; j++) {
+        const a = i * PF, b = j * PF;
+        if (f[a + 4] === SENT_OFF_CODE || f[b + 4] === SENT_OFF_CODE) continue;
+        if (Math.hypot(f[a] - f[b], f[a + 1] - f[b + 1]) >= SAME_MARK) continue;
+        // (Slots run from the keeper to the forwards, and everyone is in his own half: its goal is the way x points.)
+        const home = Math.sign(f[a]) || 1;
+        out[i] = home * MARK_BACK;
+        out[j] = -home * MARK_UP;
+      }
+    }
+  }
+}
 const BLOB_R = 0.42;
 const BLOB_ALPHA = 0.26;
 
@@ -301,6 +331,11 @@ export class MatchView {
   /** The human side's headgear look on the man he controls, and who wears it now (-1: nobody). */
   private roamHead: THREE.Mesh | null = null;
   private roamFor = -1;
+  /** The sides are lined up for a kick-off (the session says so), and how far each man is drawn off a shared mark. */
+  linedUp = false;
+  private readonly apart = new Float32Array(22);
+  /** Everyone's joints: each man on the pitch is drawn as one piece (render/bodyBones.ts). */
+  private readonly bones = new BodyBones(23);
 
   constructor(teams: [TeamDef, TeamDef], kits: [Kit, Kit], humanSide: number, colorblind = false) {
     this.colorblind = colorblind;
@@ -329,6 +364,7 @@ export class MatchView {
     };
     this.referee = new Footballer(refDef, refKit, false);
     this.group.add(this.referee.group);
+    [...this.players, this.referee].forEach((f, i) => f.fuse(this.bones, i));
     const card = (color: number) => {
       const b = new BoxBuilder();
       // A chunky card held up past the fingertips (the arms are short), face on to the offender (model +x),
@@ -355,6 +391,11 @@ export class MatchView {
     const flashWarm = new THREE.Mesh(this.ball.geometry, this.flashMatBall());
     flashWarm.visible = false;
     this.group.add(flashWarm);
+    // (And the see-through look, and the marks of an incident's replay, for the same reason: render/warm.ts.)
+    const ghostWarm = new THREE.Mesh(this.ball.geometry, seeThroughMaterial);
+    ghostWarm.visible = false;
+    this.group.add(ghostWarm);
+    this.marks = new IncidentMarks(this.group);
     // A soft blob keeps the ball readable when high in the air.
     const blob = new THREE.Mesh(
       new THREE.CircleGeometry(0.3, 16).rotateX(-Math.PI / 2),
@@ -612,6 +653,10 @@ export class MatchView {
       f[BALL_OFS + 1] = Math.max(BALL_R, f[BALL_OFS + 1] + g.y);
       f[BALL_OFS + 2] += g.z;
     }
+    // (Apart while they are lined up; then each eases into his own run.)
+    if (this.linedUp) apartOnTheMark(f, this.apart);
+    else for (let i = 0; i < 22; i++) this.apart[i] = Math.abs(this.apart[i]) < 0.01 ? 0 : this.apart[i] * Math.exp(-dt * 2.5);
+    for (let i = 0; i < 22; i++) f[i * PF] += this.apart[i];
     for (const pin of this.pinned) {
       // Stood still on his mark, facing the referee (the sim is already walking him to the free kick).
       const o = pin.i * PF;
@@ -850,24 +895,25 @@ export class MatchView {
         ? Infinity
         : Math.hypot(f[o] - bx, f[o + 1] - bz) - (fb.castsShadow ? BUDGET_STICKY : 0);
     }
-    // The n nearest (selection: n passes over 22; marked by setting their distance to -1).
+    // The n nearest (selection: n passes over 22; marked by setting their distance to TAKEN. Not to -1: a man already
+    // casting and right by the ball is at less than nothing, was passed over for it, and his shadow flickered on and off.)
     for (let k = 0; k < n; k++) {
       let best = -1;
       let bd = Infinity;
       for (let i = 0; i < 22; i++) {
-        if (d[i] >= 0 && d[i] < bd) {
+        if (d[i] !== TAKEN && d[i] < bd) {
           bd = d[i];
           best = i;
         }
       }
       if (best < 0) break;
-      d[best] = -1;
+      d[best] = TAKEN;
     }
     const k = this.charK;
     this.q.identity();
     for (let i = 0; i < 22; i++) {
       const fb = this.players[i];
-      const cast = d[i] === -1;
+      const cast = d[i] === TAKEN;
       fb.setCastShadow(cast);
       const o = i * PF;
       const s = cast || fb.opacity < 0.5 || !fb.group.visible ? 0 : k * Math.max(0.45, 1 - f[o + 2] * 0.35);
@@ -1144,6 +1190,7 @@ export class MatchView {
     old.dispose();
     this.players[i] = f;
     this.group.add(f.group);
+    f.fuse(this.bones, i);
     this.names[i] = plainName(def.name.split('. ').pop()!).toUpperCase();
     if (this.nameFor === i) this.nameFor = -1;
   }
@@ -1693,7 +1740,7 @@ export class MatchView {
   dispose(): void {
     this.marks?.dispose();
     this.marks = null;
-    const shared = (m: THREE.Material) => m === charMaterial || m === kitFxMaterial;
+    const shared = isSharedCharMaterial;
     const keep = new Set<object>();
     for (const f of [...this.players, this.referee]) f.group.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g) keep.add(g); });
     this.group.traverse((o) => {
@@ -1712,6 +1759,7 @@ export class MatchView {
     });
     // (Their own see-through and tint copies of the character material.)
     for (const f of [...this.players, this.referee]) f.dispose();
+    this.bones.dispose();
     this.group.removeFromParent();
   }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawOnce } from './warm';
 import type { WeatherKind } from '../sim/weather';
 import { SKY_BOTTOM, SKY_TOP, cssHex } from './palette';
 
@@ -258,6 +259,8 @@ export class World {
     World.current = this;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // (Reading each shader's log back holds the whole game until the chip answers. For whoever is writing shaders.)
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -378,15 +381,6 @@ export class World {
    * dropping pixels only blurred the names and boards and added a hitch for each new canvas. Off again: full, with the
    * governor's history forgotten (the slow spell said nothing about the GPU).
    */
-  /**
-   * LITE: the work a slowed-down phone is spared, all of it things nobody misses in play and none of it a hitch to switch
-   * (no canvas, texture or shader is made again): real shadows for the few players round the ball and soft blobs for
-   * the rest (half the draw calls), a third of the snow or rain, the overlay's followers placed every other frame.
-   */
-  get lite(): boolean {
-    return this.saver;
-  }
-
   setSaver(on: boolean): void {
     if (on === this.saver) return;
     this.saver = on;
@@ -474,7 +468,10 @@ export class World {
    */
   warmShaders(): void {
     try {
+      // (All of them started first, so they are built side by side; then each used once, which waits for them here.)
       this.renderer.compile(this.scene, this.camera);
+      drawOnce(this.renderer, this.scene, this.camera);
+      this.overlay?.warm?.(this.renderer);
     } catch {
       // (A lost context: the next render reports it.)
     }
@@ -484,7 +481,7 @@ export class World {
    * A second picture drawn over the frame (render/sideStage.ts: the commentary cam in its corner). `full`: it covers
    * the whole frame, so the match is not drawn under it (unless a poster frame is wanted this frame: afterRender).
    */
-  overlay: { readonly full: boolean; draw(r: THREE.WebGLRenderer): void } | null = null;
+  overlay: { readonly full: boolean; draw(r: THREE.WebGLRenderer): void; warm?(r: THREE.WebGLRenderer): void } | null = null;
 
   render(): void {
     const o = this.overlay;

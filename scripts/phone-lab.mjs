@@ -96,7 +96,7 @@ function run(file, query = 'quick=1', secs = '90') {
     rest = lines.pop();
     for (const l of lines) {
       if (/LAB |\[perf\]|\[lab\]|JS Eval error|Uncaught|ERROR:/.test(l)) console.log(l.slice(0, 1500));
-      if (l.includes('LAB DONE') || l.includes('never came up')) {
+      if (l.includes('LAB DONE') || l.includes('never came up') || l.includes('failed to launch')) {
         clearTimeout(timer);
         stop(0);
       }

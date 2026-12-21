@@ -184,6 +184,7 @@ export class BlitzFx {
   private sideGlow: [THREE.InstancedMesh, THREE.InstancedMesh];
   private sideKind: [PowerUpKind | null, PowerUpKind | null] = [null, null];
   private sideGlowMat: THREE.MeshBasicMaterial;
+  private readonly standIns: THREE.Mesh[] = [];
   private m4 = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private v3 = new THREE.Vector3();
@@ -211,6 +212,18 @@ export class BlitzFx {
       return im;
     };
     this.sideGlow = [glow(), glow()];
+    // One of each look, never shown, for the match to draw once before it begins (render/warm.ts). They also keep the
+    // shaders alive: a pickup taken threw its own away, and the next one had them built again in the middle of play.
+    const beam = { alphaMap: beamGradient(), side: THREE.DoubleSide };
+    for (const [geo, mat] of [
+      [this.ringGeo, this.overlay(0xffffff, 0.6)], [this.beamGeo, this.overlay(0xffffff, 0.55, beam)],
+      [this.shadowGeo, this.shadowMat], [this.bubbleGeo, this.bubbleMat], [this.bubbleGeo, this.bubbleRim],
+    ] as const) {
+      const m = new THREE.Mesh(geo, mat);
+      m.visible = false;
+      this.standIns.push(m);
+      this.group.add(m);
+    }
   }
 
   /** A flat additive overlay material (rings, beams): drawn over the lawn with no z-fighting. */
@@ -491,5 +504,6 @@ export class BlitzFx {
     this.bubbleMat.dispose();
     this.bubbleRim.dispose();
     this.sideGlowMat.dispose();
+    for (const m of this.standIns) (m.material as THREE.Material).dispose();
   }
 }

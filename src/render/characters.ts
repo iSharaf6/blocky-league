@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { JOINTS, fuseParts, jointDepthMaterial, jointShader, type BodyBones } from './bodyBones';
 import { clamp, lerp, smoothstep, wrapAngle } from '../core/math';
 import { stripeSafeKit } from '../core/noStripeClash';
 import { SCENE_STYLE } from '../game/scenePoses';
@@ -117,6 +118,8 @@ const KFX_GLSL = `
 function makeCharMaterial(kfx = false): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
+    // (Drawn as one piece, render/bodyBones.ts: nothing changes for a part drawn by itself.)
+    sh.vertexShader = jointShader(sh.vertexShader);
     sh.uniforms.uCharFill = charFill;
     sh.uniforms.uCharHemi = charHemi;
     sh.uniforms.uCharWB = charWB;
@@ -158,6 +161,22 @@ export const charMaterial = makeCharMaterial();
  * render/voxel.ts): one shader, one draw state, however many players wear premium kits.
  */
 export const kitFxMaterial = makeCharMaterial(true);
+
+/** The same two for the men drawn as one piece (render/bodyBones.ts), kept apart so neither is looked up again each frame. */
+const fusedMaterial = makeCharMaterial();
+const fusedFxMaterial = makeCharMaterial(true);
+
+/**
+ * The see-through look (Footballer.setOpacity gives each man his own copy): this one is worn by nobody, only drawn once
+ * before a match (render/warm.ts), so the first man by a replay's lens does not stop the game while it is built.
+ */
+export const seeThroughMaterial = makeCharMaterial();
+seeThroughMaterial.transparent = true;
+
+/** A material every footballer shares, never to be thrown away with one match. */
+export function isSharedCharMaterial(m: THREE.Material): boolean {
+  return m === charMaterial || m === kitFxMaterial || m === fusedMaterial || m === fusedFxMaterial || m === seeThroughMaterial;
+}
 
 /** The right shared material for a character geometry: the kit material when it carries per-voxel fx. */
 export function charMaterialFor(geo: THREE.BufferGeometry): THREE.MeshLambertMaterial {
@@ -767,6 +786,8 @@ export class Footballer {
   private flashing = false;
   /** Casts a dynamic shadow (see setCastShadow: the shadow budget on the lower settings). */
   private casting = true;
+  /** Him as one piece (fuse): a mesh for his plain parts and, in a premium kit, one for the parts that wear it. */
+  private fused: { mesh: THREE.SkinnedMesh; base: THREE.MeshLambertMaterial }[] = [];
   /** Extra draw scale on top of CHAR_SCALE (phones: see screenCharK). */
   scaleK = 1;
   /** The cached part geometries he wears (counted in geoWorn until he is disposed). */
@@ -863,6 +884,33 @@ export class Footballer {
     this.legR.position.set(0, 0, 2 * VU);
   }
 
+  /**
+   * Draw him as one piece, not part by part: man `slot` of `bones` (render/bodyBones.ts). The picture is the same. His
+   * celebration shades stay a mesh of their own (they come and go), and while he is see-through he is drawn part by part
+   * again, so the parts still sort against each other as they always have.
+   */
+  fuse(bones: BodyBones, slot: number): void {
+    const joints = this.parts.filter((m) => m !== this.shades);
+    if (this.fused.length || joints.length > JOINTS) return;
+    bones.seat(slot, joints);
+    for (const fx of [false, true]) {
+      const mine = joints.map((m, k) => ({ geo: m.geometry, joint: slot * JOINTS + k })).filter((p) => !!p.geo.getAttribute('aFx') === fx);
+      if (!mine.length) continue;
+      const base = fx ? fusedFxMaterial : fusedMaterial;
+      const mesh = new THREE.SkinnedMesh(fuseParts(mine), base);
+      mesh.name = 'footballer';
+      mesh.bind(bones.skeleton, new THREE.Matrix4());
+      // (Set by hand: a dive, a slide and a somersault all stay inside it, and three.js would measure every vertex.)
+      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, HIP_Y, 0), 3);
+      mesh.customDepthMaterial = jointDepthMaterial();
+      mesh.castShadow = this.casting;
+      mesh.receiveShadow = false;
+      this.group.add(mesh);
+      this.fused.push({ mesh, base });
+    }
+    this.applyMaterial();
+  }
+
   get opacity(): number {
     return this.alpha;
   }
@@ -909,6 +957,7 @@ export class Footballer {
     if (on === this.casting) return;
     this.casting = on;
     for (const m of this.parts) m.castShadow = on && m !== this.shades;
+    for (const f of this.fused) f.mesh.castShadow = on;
   }
 
   get castsShadow(): boolean {
@@ -930,6 +979,13 @@ export class Footballer {
     // (Nothing over him: each part goes back to its own shared material, the kit material where it has one.)
     const parts = this.parts;
     for (let i = 0; i < parts.length; i++) parts[i].material = mat ?? this.baseMats[i];
+    if (!this.fused.length) return;
+    for (const f of this.fused) {
+      f.mesh.visible = !faded;
+      f.mesh.material = mat ?? f.base;
+    }
+    // (Off every layer, not invisible: what hangs on a part, a card or a hat, is still drawn.)
+    for (const m of parts) if (m !== this.shades) m.layers.mask = faded ? 1 : 0;
   }
 
   /** Hang a prop (the referee's card) in a hand: `obj` is placed in that arm's space at the hand. */
@@ -1808,6 +1864,8 @@ export class Footballer {
     this.group.removeFromParent();
     this.fadeMat?.dispose();
     this.tintMat?.dispose();
+    for (const f of this.fused) f.mesh.geometry.dispose();
+    this.fused = [];
     // (Once only: his parts are no longer worn by him, and the cache may free the oldest nobody wears.)
     if (this.worn) {
       for (const g of this.worn) geoWorn.set(g, Math.max(0, (geoWorn.get(g) ?? 1) - 1));
