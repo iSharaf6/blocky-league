@@ -38,6 +38,8 @@
   transform-origin: left center;
   transform: scaleX(0);
   transition: transform 0.25s ease-out;
+  /* (A layer of its own: it moves a few times a second, and nothing round it is drawn again for it.) */
+  will-change: transform, opacity;
 }
 
 .hy.a > i { transform-origin: right center; }
@@ -57,21 +59,20 @@
 .hy.h .hy-bolt { left: calc(100% - 9px); }
 .hy.a .hy-bolt { left: 9px; }
 
-/* Full: the next shot is a SUPER SHOT. The bar burns gold and shines, the bolt shows. */
+/* Full: the next shot is a SUPER SHOT. The bar burns gold and breathes, the bolt shows. (Opacity only: a moving
+   gradient repainted the whole score bug, its shadows and crests with it, every frame while a bar was full.) */
 .hy.full {
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3), 0 0 10px 2px rgba(255, 210, 58, 0.9);
 }
 .hy.full > i {
   background: linear-gradient(90deg, var(--yellow) 0%, #fff6c4 45%, var(--yellow) 60%, #ff9a3a 100%);
-  background-size: 220% 100%;
-  animation: hy-shine 0.9s linear infinite;
+  animation: hy-shine 0.7s ease-in-out infinite alternate;
 }
 .hy.full .hy-bolt { fill: var(--ink); transform: translate(-50%, -50%) scale(1.25); }
 .hy.pop { animation: hy-pop 0.55s cubic-bezier(0.2, 1.8, 0.4, 1); }
 
 @keyframes hy-shine {
-  from { background-position: 100% 0; }
-  to { background-position: -120% 0; }
+  to { opacity: 0.55; }
 }
 
 @keyframes hy-pop {

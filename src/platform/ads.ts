@@ -303,6 +303,9 @@ export class Ads {
    * opt-in rewards, not interruptions, so they stay available. main.ts points it at the live save.
    */
   adFree: () => boolean = () => false;
+  /** The apps: the card before an interstitial, and its end (ui/adHold.ts sponsorUp). */
+  beforeBreak: () => Promise<void> = async () => {};
+  afterBreak: () => void = () => {};
 
   // ---- the app's AdMob state ('app' only)
   // (Named for what they hold, not for the SDK: a portal build then carries no trace of the app's ad provider.)
@@ -702,7 +705,13 @@ export class Ads {
     let active = true;
     try {
       if ((!import.meta.env.VITE_PORTAL || import.meta.env.VITE_PORTAL === 'none') && this.portal === 'app') {
-        await this.showApp('interstitial');
+        // (Said first, then the ad: never one dropped on a player mid-breath. Whatever happens to it, the card goes.)
+        try {
+          await this.beforeBreak();
+          await this.showApp('interstitial');
+        } finally {
+          safe(this.afterBreak);
+        }
       } else if ((!import.meta.env.VITE_PORTAL || import.meta.env.VITE_PORTAL === 'poki') && this.portal === 'poki') {
         let played = false;
         await withTimeout(window.PokiSDK!.commercialBreak(() => {

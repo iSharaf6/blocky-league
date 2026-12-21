@@ -1,0 +1,139 @@
+/* THE MATCH SCREEN ON A PHONE (Hud.phone: a touch screen on its side, no taller than 480 px). The owner, on his iPhone:
+   "the screen feels too cluttered ... just make it look better and more organised". Measured there with everything up,
+   the HUD covered 31% of the picture and 14% of its middle.
+
+   One idea: the top edge is a single slim row (the score on the left, what he can tap on the right) and the pitch is his.
+   - The score: one strip, 24 px tall, crests, score and clock together, each side's HYPE a line along its foot.
+   - A quick sub: one line in that row, not a panel.
+   - The camera button is in Settings; the style grade and the coins banked wait for the result screen.
+   - Commentary only for what the picture doesn't say, at a dead ball (Hud.phoneLine).
+   - Set-piece guides three times each, then the buttons' own labels do (Hud.phoneHint).
+   - A goal: GOAL!, who, and one callout.
+
+   Imported last (main.ts). Nothing here moves on its own but transform and opacity: a glow or a filter repaints the
+   whole strip every frame, which a phone in Low Power Mode can't afford. */
+
+.hud.phone .scorebug {
+  top: max(6px, var(--sa-top));
+  font-size: 14px;
+  filter: none;
+}
+.hud.phone .sb-team,
+.hud.phone .sb-score,
+.hud.phone .sb-clock {
+  height: 24px;
+  box-sizing: border-box;
+  padding: 2px 7px 0;
+  align-items: center;
+}
+.hud.phone .sb-team { gap: 5px; }
+.hud.phone .sb-team .crest-svg { width: 16px; height: 18px; filter: none; }
+.hud.phone .sb-score { gap: 3px; }
+.hud.phone .sb-clock { margin-left: 0; min-width: 58px; line-height: 23px; }
+.hud.phone .sb-board { height: 24px; box-sizing: border-box; margin-left: 4px; padding: 4px 6px 0; border-width: 2px; font-size: 13px; }
+
+/* HYPE: a 4 px line under each side's name. Full, it turns gold and breathes (opacity only). */
+.hud.phone .sb-hype { padding-top: 0; gap: 0; }
+.hud.phone .hy { height: 4px; box-shadow: none; }
+.hud.phone .hy > i { inset: 0; box-shadow: none; }
+.hud.phone .hy-bolt { display: none; }
+
+.hud.phone .sb-grade { display: none; }
+/* Bookings: the cards alone (who it was is said as it happens). */
+.hud.phone .sb-cards { padding-top: 4px; }
+.hud.phone .sb-card { padding: 1px 2px; background: none; }
+.hud.phone .sb-card em { display: none; }
+.hud.phone .sb-chip { width: 9px; height: 12px; }
+
+/* The live goal: a small tab that folds to its icon. */
+.hud.phone .sb-fun { padding-top: 5px; }
+.hud.phone .bty { gap: 5px; padding: 2px 5px 4px 2px; font-size: 11px; box-shadow: none; }
+.hud.phone .bty-ico { width: 18px; height: 18px; }
+.hud.phone .bty-ico .picon { width: 13px; height: 13px; }
+.hud.phone .bty-rw { padding: 3px 5px 2px 3px; }
+.hud.phone .fun-pill { font-size: 12px; box-shadow: none; }
+
+/* CORNER, GOAL KICK, FOUL: a tag, not a sign. */
+.hud.phone .hud-toast { padding: 5px 8px 3px; font-size: 12px; box-shadow: none; }
+
+.hud.phone .hud-cam { display: none; }
+.hud.phone .hud-pause {
+  top: max(6px, var(--sa-top));
+  width: 34px;
+  height: 30px;
+  font-size: 13px;
+  background: rgba(38, 38, 46, 0.78);
+  box-shadow: none;
+}
+/* (Small to look at, a full thumb to hit.) */
+.hud.phone .hud-pause::after { content: ''; position: absolute; inset: -6px -14px -14px -14px; }
+
+/* The quick sub: off, on, SUB. Leave it and it goes by itself. */
+.hud.phone .hud-qsub,
+.hud.phone .hud-qsub.top { width: auto; }
+.hud.phone .hud-qsub .qs-card,
+.hud.phone .hud-qsub.top .qs-card {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding-left: 8px;
+  gap: 10px;
+  overflow: visible;
+  box-shadow: none;
+  background: rgba(38, 38, 46, 0.92);
+}
+.hud.phone .hud-qsub .qs-head { display: none; }
+.hud.phone .hud-qsub .qs-row,
+.hud.phone .hud-qsub.top .qs-row,
+.hud.phone .hud-qsub.top .qs-row.qs-on {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.hud.phone .hud-qsub .qs-num { display: none; }
+.hud.phone .hud-qsub .qs-on .qs-meta { display: none; }
+.hud.phone .hud-qsub .qs-stam { width: 18px; }
+.hud.phone .hud-qsub .qs-go,
+.hud.phone .hud-qsub.top .qs-go {
+  position: relative;
+  width: auto;
+  min-width: 52px;
+  min-height: 0;
+  height: 30px;
+  margin: 0;
+  padding: 2px 10px 0;
+  font-size: 12px;
+  text-shadow: none;
+  box-shadow: none;
+}
+.hud.phone .hud-qsub .qs-go::after { content: ''; position: absolute; inset: -8px -6px -16px -10px; }
+.hud.phone .hud-qsub .qs-key { display: none; }
+.hud.phone .hud-qsub .qs-timer { height: 2px; }
+
+/* The substitution board and the guides, a size down. */
+.hud.phone .qs-board { box-shadow: none; }
+.hud.phone .hud-hint.coach { padding: 5px 9px 4px; font-size: 13px; box-shadow: none; }
+
+.hud.phone .hud-cm { box-shadow: none; font-size: 13px; }
+
+.hud.phone .hud-radar { width: 88px; opacity: 0.6; box-shadow: none; }
+
+/* A goal. */
+.hud.phone .hud-banner.goal.score-flash:not(.small) .bn-title { font-size: 28px; }
+.hud.phone .hud-banner.goal .bn-sub { padding: 4px 8px 3px; font-size: 14px; box-shadow: none; }
+.hud.phone .bn-tags { justify-content: flex-start; }
+.hud.phone .bn-tags .gt:not(:first-child) { display: none; }
+.hud.phone .bn-tags .gt,
+.hud.phone .bn-tags .gt.big { padding: 5px 8px 3px; font-size: 13px; box-shadow: none; }
+.hud.phone .hud-replay.skip-only {
+  left: auto;
+  right: max(12px, var(--sa-right));
+  transform: none;
+}
+.hud.phone .hud-replay span { font-size: 12px; padding: 5px 8px 4px; box-shadow: none; }
+.hud.phone .hud-replay b { font-size: 13px; padding: 5px 8px 3px; box-shadow: none; }
+/* (The corner pictures, the commentary box and the rest: a phone has no corner to spare. They still have their full-screen moments.) */
+.hud.phone > .side-cam:not(.full) { visibility: hidden; }

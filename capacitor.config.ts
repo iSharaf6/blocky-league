@@ -10,7 +10,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   appId: 'com.calynx.blockyleague',
   appName: 'Blocky League',
-  webDir: 'dist-ios',
+  // (BL_WEBDIR: scripts/phone-lab.mjs puts its own build into a copy of the app.)
+  webDir: (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.BL_WEBDIR || 'dist-ios',
   // The splash's grey, so nothing flashes white between the launch screen and the game's own loading screen.
   backgroundColor: '#35373b',
   // The game is full screen and handles the notch itself on Android too.

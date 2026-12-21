@@ -90,8 +90,10 @@ export function resolutionLimits(q: Quality, dpr: number, width: number, height:
   const density = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   const dimension = Number.isFinite(maxDimension) && maxDimension > 0 ? maxDimension : 4096;
   const pixels = q === 'high' ? 4_194_304 : q === 'medium' ? 3_145_728 : 2_097_152;
-  // (`saver`: the apps in Low Power Mode or running hot, World.setSaver. HIGH draws as sharp as MEDIUM meanwhile.)
-  const desired = Math.min(density, q === 'high' ? (saver ? 1.5 : 2) : q === 'medium' ? 1.5 : 1);
+  // (`saver`: the apps in Low Power Mode or running hot, World.setSaver. Just as sharp, but the governor may go lower
+  // if it must. Measured on an iPhone 15 in Low Power Mode, hot: a frame took the same 12 to 15 ms at 1x, 1.5x and 2x,
+  // so drawing it softer up front only blurred the names and the boards.)
+  const desired = Math.min(density, q === 'high' ? 2 : q === 'medium' ? 1.5 : 1);
   const max = Math.min(desired, Math.sqrt(pixels / (w * h)), dimension / Math.max(w, h));
   return { max, floor: Math.min(max, q === 'high' && density >= 2 ? (saver ? 1.25 : 1.5) : MIN_RATIO) };
 }
@@ -364,7 +366,7 @@ export class World {
   private fitShadowMap(): void {
     const q = this.quality;
     const coarse = matchMedia('(pointer: coarse)').matches;
-    const size = Math.min(this.renderer.capabilities.maxTextureSize, q === 'low' || this.saver ? 1024 : q === 'high' && !coarse ? 4096 : 2048);
+    const size = Math.min(this.renderer.capabilities.maxTextureSize, q === 'low' ? 1024 : q === 'high' && !coarse ? 4096 : 2048);
     if (this.sun.shadow.mapSize.x === size) return;
     this.sun.shadow.mapSize.set(size, size);
     this.sun.shadow.map?.dispose();
@@ -374,15 +376,14 @@ export class World {
   private saver = false;
 
   /**
-   * The phone is saving power, or hot (platform/device.ts): fewer pixels and a smaller shadow map, so the slowed-down
-   * GPU still makes every frame. Off again: straight back to full, the governor's history forgotten with it (it would
+   * The phone is saving power, or hot (platform/device.ts): the governor may take the picture a little lower than usual,
+   * so a slowed-down GPU still makes every frame. Off again: straight back to full, the governor's history forgotten with it (it would
    * otherwise climb back a step every RAISE_CALM s, or sit under a ceiling it learned while the phone was slow). A
    * canvas reallocation, so main.ts calls it at a quiet moment.
    */
   setSaver(on: boolean): void {
     if (on === this.saver) return;
     this.saver = on;
-    this.fitShadowMap();
     this.resolutionKey = '';
     this.resize();
   }

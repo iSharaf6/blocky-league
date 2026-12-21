@@ -31,9 +31,9 @@ describe('the power state the shell sends', () => {
 describe('Low Power Mode on, then off', () => {
   const iphone = (saver: boolean) => resolutionLimits('high', 3, 852, 393, 4096, saver);
 
-  it('draws a lighter picture in it, never under a crisp floor', () => {
-    expect(iphone(false).max).toBe(2);
-    expect(iphone(true).max).toBe(1.5);
+  it('is as sharp in it, with a little further to fall, never under a crisp floor', () => {
+    expect(iphone(false)).toEqual({ max: 2, floor: 1.5 });
+    expect(iphone(true).max).toBe(2);
     expect(iphone(true).floor).toBeGreaterThanOrEqual(1.25);
     // LOW and MEDIUM are already at or under it.
     expect(resolutionLimits('low', 3, 852, 393, 4096, true).max).toBe(1);

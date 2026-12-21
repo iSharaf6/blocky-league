@@ -10,7 +10,7 @@ import { sfx } from './audio/sfx';
 import { localDay } from './core/day';
 import { ddaAssist, ddaRecord, suggestEasy, type Outcome } from './core/dda';
 import { Input, currentDevice, holdsPage, isKey, reclaimKeyboard, setBindings, setDeviceSource } from './core/input';
-import { adHold, adWait } from './ui/adHold';
+import { adHold, adWait, sponsorDown, sponsorUp } from './ui/adHold';
 import { PadNav } from './ui/padNav';
 import {
   BASICS_STEPS, LOCKED_FEATURES, basicsDone, completeBasics, featureOpen, heroOf, noteGoals, straightToBasics, type LockedFeature,
@@ -75,6 +75,8 @@ import { standardCoinReward, skillGoalCoins, MAX_REWARDED_SKILL_GOALS, matchCoin
 import { maybeAskForReview } from './platform/review';
 import { comebackDev, comebackUi } from './ui/comeback';
 import { trimSpareParts } from './render/characters';
+import { wordmarkSvg } from './ui/brand';
+import './ui/phoneHud.css';
 import { setUnveilWorld } from './ui/signingUnveil';
 import {
   CONTEXT_RESTORE_WAIT_MS, ErrorBudget, ErrorLog, FRAME_ERROR_WINDOW_MS, SaveWatch, installGlobalErrorHandlers, saveBeforeAds, stabilityNotice,
@@ -1941,6 +1943,8 @@ if (APP) {
     backButton: phoneBack,
   });
   setInterval(markSeen, 60_000);
+  ads.beforeBreak = () => sponsorUp(wordmarkSvg(3, '#fbfbf4'));
+  ads.afterBreak = sponsorDown;
 }
 window.addEventListener('resize', () => {
   world.resize();

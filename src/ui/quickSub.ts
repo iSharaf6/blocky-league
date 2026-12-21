@@ -259,7 +259,7 @@ export class QuickSubCard {
     const o = q.offer;
     if (o) {
       this.title.textContent = queued ? 'AT NEXT STOPPAGE' : 'QUICK SUB';
-      this.goText.textContent = queued ? 'UNDO' : 'MAKE SUB';
+      this.goText.textContent = queued ? 'UNDO' : this.root.parentElement?.classList.contains('phone') ? 'SUB' : 'MAKE SUB';
       this.go.setAttribute('aria-label', queued ? `Undo: keep ${shortName(o.off)} on` : `Sub ${shortName(o.off)} off for ${shortName(o.on)} at the next stoppage`);
       this.row(this.offRow, o.off);
       this.row(this.onRow, o.on);

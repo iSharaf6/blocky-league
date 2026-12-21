@@ -4,6 +4,7 @@ import CoreHaptics
 import GameKit
 import StoreKit
 import UIKit
+import WebKit
 
 /// The game's screen: Capacitor's own bridge, plus this app's own plugins. They live in the app target rather than in
 /// a package, so they are registered here (SceneDelegate makes this the root view controller).
@@ -16,10 +17,63 @@ class GameViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(NativeAuthPlugin())
         bridge?.registerPluginInstance(DeviceStatePlugin())
         pageWatch.start(self)
+        #if DEBUG
+        lab.start(self)
+        #endif
     }
 
     private let pageWatch = PageWatch()
+    #if DEBUG
+    private let lab = Lab()
+    #endif
 }
+
+#if DEBUG
+/// Measuring the game on a real phone from the Mac (scripts/phone-lab.mjs; never in a release build). The environment
+/// says what to do: BLOCKY_LAB_QUERY opens the page with that query, BLOCKY_LAB is the body of an async JavaScript
+/// function run once the game is up. Its answer, and every console line, go to stdout (devicectl ... launch --console).
+final class Lab {
+    func start(_ screen: CAPBridgeViewController) {
+        let env = ProcessInfo.processInfo.environment
+        guard let script = env["BLOCKY_LAB"], !script.isEmpty else { return }
+        UIApplication.shared.isIdleTimerDisabled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak screen] in
+            guard let screen = screen, let web = screen.webView else { return }
+            if let query = env["BLOCKY_LAB_QUERY"], !query.isEmpty, let start = screen.bridge?.config.appStartServerURL,
+               var parts = URLComponents(url: start, resolvingAgainstBaseURL: false) {
+                parts.query = query
+                if let url = parts.url { web.load(URLRequest(url: url)) }
+            }
+            self.wait(web, script, tries: 60)
+        }
+    }
+
+    private func say(_ text: String) {
+        print("LAB \(text)")
+        fflush(stdout)
+    }
+
+    private func wait(_ web: WKWebView, _ script: String, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            web.evaluateJavaScript("!!(window.__bl && (window.__bl.session || window.__blAlive)) && !document.hidden") { value, _ in
+                if (value as? Bool) == true { return self.run(web, script) }
+                if tries <= 0 { return self.say("the game never came up") }
+                self.wait(web, script, tries: tries - 1)
+            }
+        }
+    }
+
+    private func run(_ web: WKWebView, _ script: String) {
+        web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+            switch result {
+            case .success(let value): self.say("\(value)")
+            case .failure(let error): self.say("ERROR \((error as NSError).userInfo)")
+            }
+            self.say("DONE")
+        }
+    }
+}
+#endif
 
 /// The game is a web page in its own process, and iOS takes that process back when the app has been away and memory is
 /// short. Capacitor loads the page again when it hears of it, but a reload asked for while the app is still in the

@@ -89,3 +89,42 @@ export function adWait(on: boolean): void {
 export function adHoldState(): { up: boolean; line: boolean; pending: boolean } {
   return { up: !!layer, line: !!line, pending: timer !== undefined };
 }
+
+// ------------------------------------------------------------------ the apps' ad breaks
+
+/** How long the card is up before the ad (ms): long enough to read, short enough not to be a second wait. */
+export const SPONSOR_MS = 1000;
+const SPONSOR_CSS = 'position:fixed;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;'
+  + 'background:#2230d6;color:#fbfbf4;opacity:0;transition:opacity 0.22s ease-out;touch-action:none;';
+let sponsor: HTMLElement | null = null;
+
+/**
+ * An ad break in the iPhone / iPad and Android apps, said as television says it (the owner: "just say an ad or word from
+ * our sponsors then transition into ad directly, make it like a second"): the card fades in over the match, is read,
+ * and the ad opens over it. It stays up behind the ad, so nothing of the game flashes between the two.
+ */
+export function sponsorUp(art = ''): Promise<void> {
+  sponsorDown();
+  const el = document.createElement('div');
+  el.className = 'ad-sponsor';
+  el.setAttribute('role', 'status');
+  el.style.cssText = SPONSOR_CSS;
+  el.innerHTML = `${art}<b style="font:700 22px/1.2 var(--px);letter-spacing:1px;text-align:center">A WORD FROM OUR SPONSORS</b>`
+    + '<span style="font:400 16px/1 var(--round);opacity:.85">Back to the football in a moment</span>';
+  for (const t of HELD) el.addEventListener(t, hold, { passive: false });
+  document.body.appendChild(el);
+  sponsor = el;
+  void el.offsetWidth;
+  el.style.opacity = '1';
+  return new Promise((r) => setTimeout(r, SPONSOR_MS));
+}
+
+/** The break is over (or no ad came): the card fades away over the game. */
+export function sponsorDown(): void {
+  const el = sponsor;
+  sponsor = null;
+  if (!el) return;
+  el.style.opacity = '0';
+  el.style.pointerEvents = 'none';
+  setTimeout(() => el.remove(), 260);
+}

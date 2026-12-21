@@ -1070,8 +1070,10 @@ kbd {
   align-items: stretch;
   font: 700 clamp(16px, calc(1.8 * var(--vw)), 22px) var(--px);
   color: var(--cream);
-  filter: drop-shadow(0 5px 0 rgba(0, 0, 0, 0.3));
 }
+
+/* (Its shadow is each cell's own: a filter on the whole bug was worked out again for every change inside it.) */
+.sb-team, .sb-score, .sb-clock { box-shadow: 0 5px 0 rgba(0, 0, 0, 0.3); }
 
 .sb-team {
   display: flex;

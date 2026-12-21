@@ -58,6 +58,10 @@ export interface HudTeam {
   kit?: Kit;
 }
 
+/** How often each set-piece guide shows on a phone (Hud.phoneHint), counted here. */
+const PHONE_HINTS = 3;
+const PHONE_HINT_KEY = 'blocky-league-phone-hints';
+
 /** In-match overlay: score bug, radar, banners, player chip, hints. */
 export class Hud {
   readonly root: HTMLDivElement;
@@ -203,9 +207,46 @@ export class Hud {
   /** Colour-blind aid on the minimap: the other side's dots are round, yours square (shape, not only colour). */
   private colorblind = false;
 
+  /**
+   * A phone on its side, played by touch: the slim layout (ui/phoneHud.css) and fewer words. Followed live (a phone
+   * turned, a browser's window resized).
+   */
+  private readonly phoneQuery = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 480px)') : null;
+  private readonly phoneChanged = (): void => void this.root.classList.toggle('phone', this.phone);
+  get phone(): boolean {
+    return this.phoneQuery?.matches === true;
+  }
+
+  /** On a phone the ticker speaks up only for something the picture doesn't say, and never over live play or a goal. */
+  private phoneLine(line: CommentaryLine, m: Match): boolean {
+    return line.priority >= 4 && line.tone !== 'goal' && m.phase !== 'play' && m.phase !== 'goal';
+  }
+
+  /** The guide asked for now and whether it shows (decided once as it is asked for: setHint comes every frame). */
+  private phoneCue: { title: string; ok: boolean } | null = null;
+
+  /** On a phone each set-piece guide shows PHONE_HINTS times, ever: after that the touch buttons' own labels say it. */
+  private phoneHint(title: string): boolean {
+    if (/PENALTY|SHOOTOUT/.test(title)) return true;
+    if (this.phoneCue?.title === title) return this.phoneCue.ok;
+    let ok = true;
+    try {
+      const all = JSON.parse(localStorage.getItem(PHONE_HINT_KEY) ?? '{}') as Record<string, number>;
+      const n = Number(all[title]) || 0;
+      ok = n < PHONE_HINTS;
+      if (ok) localStorage.setItem(PHONE_HINT_KEY, JSON.stringify({ ...all, [title]: n + 1 }));
+    } catch {
+      /* no storage: the guide shows */
+    }
+    this.phoneCue = { title, ok };
+    return ok;
+  }
+
   constructor(teams: [HudTeam, HudTeam], humanSide: number) {
     this.root = document.createElement('div');
     this.root.className = 'hud';
+    this.phoneChanged();
+    this.phoneQuery?.addEventListener?.('change', this.phoneChanged);
     const [h, a] = teams;
     this.root.innerHTML = `
       <div class="scorebug">
@@ -860,6 +901,8 @@ export class Hud {
     if (!text) this.hintDone = '';
     if (text && text === this.hintDone) text = '';
     if (this.hintHold > 0) text = '';
+    if (!this.hintWant) this.phoneCue = null;
+    else if (text && cue && this.phone && !this.phoneHint(cue.title)) text = '';
     const on = text.length > 0;
     // Off: keep the old words while it fades out (an empty box shrinking looks broken).
     if (on && cue && this.hintText !== text) {
@@ -1084,7 +1127,7 @@ export class Hud {
       if (!this.cmTextOn) return;
       if (this.root.classList.contains('replaying')) return;
       const line = this.commentator.line(e, m);
-      if (!line) return;
+      if (!line || (this.phone && !this.phoneLine(line, m))) return;
       // Colour lines only when the ticker has been quiet a while, and not every time.
       if (line.priority === 1 && (this.clockS - this.cmLastShown < 6 || this.cmLine || Math.random() < 0.45)) return;
       if (!this.cmLine || line.priority > this.cmLine.priority || this.cmAge >= LINE_MIN_S) this.showLine(line);
@@ -2017,6 +2060,7 @@ export class Hud {
   }
 
   dispose(): void {
+    this.phoneQuery?.removeEventListener?.('change', this.phoneChanged);
     this.radarObs?.disconnect();
     this.bugObs?.disconnect();
     this.sideObs?.disconnect();
