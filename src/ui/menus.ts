@@ -38,6 +38,7 @@ import { bindDragSwap } from './dragSwap';
 import { installFitBox, placeToast } from './fitBox';
 import { installCqFallback } from './cqFallback';
 import { installDragScroll } from './dragScroll';
+import { installPagers } from './pager';
 import { developerAboutHtml } from './developerAbout';
 // (Type only: ui/comeback.ts draws the come-back cards and main.ts hands it over, so nothing of it loads with this file.)
 import type { ComebackUi } from './comeback';
@@ -491,6 +492,7 @@ export class Menus {
     installCqFallback(this.root);
     // Every strip or list that holds more than fits moves under a finger and a mouse drag.
     installDragScroll(this.root);
+    installPagers(this.root);
   }
 
   private mount(html: string, cls = ''): HTMLDivElement {

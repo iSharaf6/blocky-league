@@ -13,7 +13,7 @@ import {
   signInWith, signInWithEmail, signOutCloud, syncNow, upgradeGuest, upgradeGuestEmail, type CloudContext, type CloudToastKind, type SaveSummary,
 } from '../platform/cloud';
 import { inNativeApp } from '../platform/native';
-import { PLAY_URL, shareInvite } from '../platform/invite';
+import { shareInvite } from '../platform/invite';
 import { FRIEND_LIMIT, FRIEND_REWARD_LABEL, FRIEND_WINDOW_DAYS } from '../meta/referrals';
 import { claimFriendCode, collectFriendCoins, connect, deleteAccount, friendCodeSeen, friendRewardStatus, type ClaimResult, type FriendStatus } from '../platform/signin';
 
@@ -165,7 +165,7 @@ function friendHtml(f: FriendView, working: string): string {
     <h2>INVITE FRIENDS</h2>
     <div class="ac-referral-reward"><b>${FRIEND_REWARD_LABEL}</b><span>FOR YOU AND YOUR FRIEND</span></div>
     <div class="ac-referral-steps"><b>BRING YOUR FRIENDS TO THE CLUB</b><ol><li>Share the game and your friend code.</li><li>Your friend signs in, wins a match, then enters your code here.</li><li>You both collect the reward. No purchase needed.</li></ol><p>One welcome code per account, within its first ${FRIEND_WINDOW_DAYS} days. Earn rewards for up to ${FRIEND_LIMIT} friends.</p></div>
-    ${signedIn ? code : `<p class="fine ac-note ac-play-link">${esc(PLAY_URL)}</p>`}
+    ${signedIn ? code : ''}
     <button class="btn btn-go" data-a="share" ${dis}>${f.code ? 'SHARE GAME + MY CODE' : 'SHARE THE GAME'}</button>
     ${signedIn ? `<div class="ac-referral-progress" role="status"><b>${status?.ok ? `${status.friends} / ${FRIEND_LIMIT} FRIENDS JOINED` : 'FRIEND REWARDS'}</b><span>${pending ? `${rewardText(status!.coins, status!.gems)} ready` : status?.ok ? 'All earned rewards collected. Invite another friend!' : f.loading ? 'Checking your rewards...' : 'Connect to check your rewards.'}</span><button class="btn btn-yellow" data-a="collect" ${dis}>${pending ? 'COLLECT REWARDS' : 'CHECK REWARDS'}</button></div>` : ''}
     ${signedIn && !status?.claimed ? `<div class="ac-field">

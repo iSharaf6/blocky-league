@@ -1,0 +1,30 @@
+/* Pages instead of long scrolling (ui/pager.ts). */
+.pgr { position: relative; min-width: 0; min-height: 0; overflow: hidden; touch-action: pan-y; }
+.pgr-track { display: grid; width: max-content; will-change: transform; }
+.pgr-track.glide { transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.pgr-track > * { min-width: 0; min-height: 0; }
+.pgr-track > .pg-off { visibility: hidden; }
+.pgr-track.glide > .pg-off { transition: visibility 0s 0.2s; }
+.pgr-bar { display: none; }
+.pgr.many > .pgr-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 30px; padding-top: 6px; box-sizing: border-box; }
+.pgr-arrow {
+  appearance: none; flex: none; position: relative; width: 46px; height: 24px; padding: 0; cursor: pointer;
+  background: var(--ink); border: 0; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
+}
+.pgr-arrow::before {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -2px;
+  border: solid var(--cream); border-width: 0 0 3px 3px; transform: rotate(45deg);
+}
+.pgr-arrow.next::before { margin-left: -7px; transform: rotate(225deg); }
+/* (A thumb's worth to hit, whatever is drawn.) */
+.pgr-arrow::after { content: ''; position: absolute; inset: -10px -8px; }
+.pgr-arrow:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.28); }
+.pgr-arrow:disabled { opacity: 0.22; cursor: default; }
+.pgr-arrow:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.pgr-mid { display: flex; align-items: center; gap: 3px; }
+.pgr-dot { appearance: none; width: 18px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer; position: relative; }
+.pgr-dot::before { content: ''; position: absolute; left: 5px; top: 6px; width: 8px; height: 8px; background: rgba(38, 38, 46, 0.26); }
+.pgr-dot.on::before { left: 2px; width: 14px; background: var(--blue); }
+.pgr-num { font: 700 11px / 1 var(--px); letter-spacing: 1px; color: var(--ink); }
+.pgr-sec { flex: 0 1 auto; min-width: 0; font: 700 11px / 1 var(--px); letter-spacing: 1px; color: var(--blue-d); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-reduced-motion: reduce) { .pgr-track.glide { transition: none; } .pgr-track.glide > .pg-off { transition: none; } }

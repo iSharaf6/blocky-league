@@ -8,6 +8,7 @@
  */
 import { onMetaClose } from './club';
 import { layoutScale } from './fitBox';
+import { showInPages } from './pager';
 
 /** A keyed pane's key: `data-scroll-key`, else `data-key`. */
 function keyOf(el: HTMLElement): string {
@@ -36,6 +37,7 @@ export function restorePaneScrolls(root: ParentNode, lists: ReadonlyMap<string, 
 
 /** Scroll `el` into view inside the `.pane-scroll` that holds it: just enough ('nearest') or to the middle ('center'). */
 export function revealInPane(el: Element | null | undefined, block: 'nearest' | 'center' = 'nearest'): void {
+  if (showInPages(el)) return;
   const box = el?.closest<HTMLElement>('.pane-scroll');
   if (!el || !box) return;
   const b = box.getBoundingClientRect();

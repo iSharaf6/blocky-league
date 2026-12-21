@@ -6,8 +6,6 @@
   overflow-y: auto;
 }
 
-.ac-play-link { overflow-wrap: anywhere; }
-
 .ac-providers .btn { white-space: normal; line-height: 1.2; min-height: 44px; }
 
 .ac-lead {

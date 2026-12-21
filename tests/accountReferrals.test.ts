@@ -13,7 +13,7 @@ vi.mock('../src/platform/signin', () => ({
   friendCodeSeen: () => {},
   friendRewardStatus: async () => ({ ok: true, coins: 0, gems: 0, rewards: [], claimed: false, friends: 0 }),
 }));
-vi.mock('../src/platform/invite', () => ({ PLAY_URL: 'https://example.test/play', shareInvite: (code: unknown) => cloud.share(code) }));
+vi.mock('../src/platform/invite', () => ({ shareInvite: (code: unknown) => cloud.share(code) }));
 vi.mock('../src/platform/native', () => ({ inNativeApp: () => false }));
 vi.mock('../src/audio/sfx', () => ({ sfx: { click: () => {} } }));
 import { openAccountPanel } from '../src/ui/account';

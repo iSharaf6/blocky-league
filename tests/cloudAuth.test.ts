@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSave } from '../src/core/save';
 import { _debugState, _resetForTests, _setClientForTests, _setEnvForTests, authProviders, cloudBoot, cloudUser, completeNativeAuthUrl, flushNow, refreshAuthProviders, signInWith, upgradeGuest } from '../src/platform/cloud';
 import { _resetNativeAuthForTests, authCallback, bootNativeAuth, NATIVE_AUTH_REDIRECT } from '../src/platform/nativeAuth';
-import { inviteMessage, PLAY_URL, shareInvite } from '../src/platform/invite';
+import { inviteMessage, shareInvite } from '../src/platform/invite';
 import { ENV, fakeBackend, fakeSession, makeCtx, stubDom, stubStorage } from './cloudFake';
 
 const bridges = vi.hoisted(() => ({
@@ -137,15 +137,17 @@ describe('native OAuth return', () => {
 });
 
 describe('inviting a friend', () => {
-  it('always shares the public game URL, with a reward claim only for a valid friend code', () => {
-    expect(inviteMessage('ABC2345')).toEqual(expect.objectContaining({ url: PLAY_URL, text: expect.stringContaining('ABC2345') }));
-    expect(inviteMessage()).toEqual(expect.objectContaining({ url: PLAY_URL }));
+  it('never sends anyone to the test site or the app\'s own address, and claims a reward only for a valid friend code', () => {
+    expect(inviteMessage('ABC2345').text).toContain('ABC2345');
     expect(inviteMessage('bad-code').text).not.toContain('100 coins');
-    expect(PLAY_URL).not.toContain('localhost');
+    for (const m of [inviteMessage(), inviteMessage('ABC2345')]) {
+      expect(`${m.text} ${m.url ?? ''}`).not.toMatch(/github|localhost/);
+      expect(m.url ?? m.text).toMatch(/^https:\/\/|App Store/);
+    }
   });
-  it('uses the iOS share sheet and includes the actual play link', async () => {
+  it('uses the iOS share sheet, with the friend code in the words', async () => {
     expect(await shareInvite('ABC2345')).toBe('shared');
-    expect(bridges.share).toHaveBeenCalledWith(expect.objectContaining({ url: PLAY_URL, text: expect.stringContaining('ABC2345') }));
+    expect(bridges.share).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining('ABC2345') }));
   });
   it('treats dismissing the iOS sheet as cancellation', async () => {
     bridges.share.mockRejectedValue(new Error('Share canceled'));

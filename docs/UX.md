@@ -174,3 +174,17 @@ under Safari's bars and the portal's banner, and upright) and iPads held upright
 4. There is a one-tap helper for the chore.
 5. At most one hint line.
 6. Works with touch (44 px), mouse, keyboard (Esc goes back) and a gamepad where the screen supports it.
+
+## 11. Pages, not scrolling (22 December 2026)
+
+The owner, after playing on his phone: "a lot of excessive scrolling, extremely hard to find what you're looking for". Measured
+then: the shop's STADIUM tab was 8.7 screens long, PLAYERS 7, GOALS 5, KITS and TRANSFERS 4.
+
+- A list longer than its box is **paged** (`ui/pager.ts`): `<div class="pgr" data-key="..." style="--pg-w:104px;--pg-h:118px">`.
+  Whole tiles only, a swipe, an arrow or a dot away; the page is remembered. Nothing is ever cut in half.
+- First ask whether it should be shorter: a chip that filters to one kind, a tile in place of a row, a detail in a sheet.
+  Aim for one page, accept three, and give anything longer a filter that opens on the shorter list.
+- Words on a tile: a name and a number. The rest belongs in the detail beside it or in a sheet.
+- The main button never scrolls or pages away.
+- Vertical `.pane-scroll` stays only for running text (rules, credits, privacy).
+
