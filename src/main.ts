@@ -67,7 +67,7 @@ import { canStart, gateNow, gateWhy, onGateChange } from './platform/online';
 import { connectOpen, markHub, openConnect } from './ui/connect';
 import { buzz, installUiHaptics, setHapticsLevel, setHapticsQuiet } from './platform/haptics';
 import { devPortal, inNativeApp, nativePlatform } from './platform/native';
-import { LAST_SEEN_KEY, PaceWatch, kickWebView, minimizeApp, quickReturn, saverWanted, skipFrame, watchDevice, type PowerState } from './platform/device';
+import { LAST_SEEN_KEY, PaceWatch, StrainWatch, kickWebView, minimizeApp, quickReturn, saverWanted, skipFrame, watchDevice, type PowerState } from './platform/device';
 import type { WeatherKind } from './render/weather';
 import { MatchRecoveryStore, RECOVERY_INTERVAL_S, RECOVERY_KEY, RECOVERY_SURVIVED_S, RecoveryGuard, recoveryRequest, recoveryRoute, type PendingMatch } from './game/matchRecovery';
 import { rebuildRecoveryRequest, recoveryContext } from './game/matchRecoveryRequest';
@@ -1891,6 +1891,8 @@ function liveNow(): boolean {
 }
 
 const paceWatch = new PaceWatch();
+/** The frames of live play themselves: dropping, whatever the reason, they put the lighter picture on (StrainWatch). */
+const strain = new StrainWatch();
 /** The lighter picture wanted now, and what is on: a change waits for a quiet moment (a canvas reallocation). */
 let saverWant = false;
 let saverOn = false;
@@ -1905,9 +1907,11 @@ function powerChanged(p: PowerState): void {
   if (!p.lowPower && powerNote === 'due') powerNote = null;
 }
 
-function tickPower(quiet: boolean): void {
-  if (saverWant !== saverOn && quiet) {
-    saverOn = saverWant;
+function tickPower(): void {
+  // (Nothing is made again for it, so it need not wait for a quiet moment.)
+  const want = saverWant || strain.on;
+  if (want !== saverOn) {
+    saverOn = want;
     world.setSaver(saverOn);
     Hud.radarEvery = saverOn ? 1 / 8 : 1 / 20;
     if (!saverOn) paceWatch.arm();
@@ -2157,7 +2161,7 @@ function appSkips(now: number): boolean {
   if (gap > 0 && gap < 250) rafMs += (gap - rafMs) * 0.1;
   const live = liveNow();
   if (paceWatch.frame(gap / 1000, 1000 / rafMs, !live)) kickWebView();
-  return skipFrame(now - last, live, !!session);
+  return skipFrame(now - last, live, !!session, saverOn);
 }
 function frame(now: number): void {
   try {
@@ -2223,7 +2227,10 @@ function frameWork(now: number): void {
   const quiet = !session || session.paused || (phase !== 'play' && phase !== 'shootout');
   // (The apps draw the menus every other frame on purpose: that says nothing about the GPU either.)
   if (!glLost && (!APP || liveNow())) world.adapt(raw, work, quiet);
-  if (APP) tickPower(quiet && !glLost);
+  if (APP) {
+    if (session && !session.paused && !glLost && phase === 'play') strain.frame(raw);
+    tickPower();
+  }
   if (recoveringT > 0 && (recoveringT -= dt) <= 0) recoveryGuard.survived();
   if (PERF_BUILD && inNativeApp()) perfLog(raw, work);
 }

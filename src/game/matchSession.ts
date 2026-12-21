@@ -558,6 +558,8 @@ export class MatchSession {
    * SKILL_TEACH_TELLS tells, until his first PERFECT, name the button).
    */
   private skillHud: SkillHud | null = null;
+  private liteSkip = false;
+  private liteDt = 0;
   /** A TACKLE press answered in a word over his man (sim 'tackleCue': TACKLE!, TOO FAR, MISTIMED, FROM BEHIND). */
   private actionPop: ActionPop | null = null;
   private slowT = 0;
@@ -2058,7 +2060,7 @@ export class MatchSession {
     }
     this.updateFades(ref, this.paused ? 0 : dt);
     // Shadow budget: on the lower settings only the players nearest the ball cast (see MatchView).
-    this.view.setShadowBudget(this.world.quality === 'high' ? null : this.world.quality === 'medium' ? 6 : 0);
+    this.view.setShadowBudget(this.world.quality === 'low' ? 0 : this.world.lite ? 4 : this.world.quality === 'high' ? null : 6);
     this.world.focusShadows(this.cam.focusX, this.cam.focusZ);
     this.stadium.updateGlare(this.world.camera);
     if (wetWeather(this.weather.kind) && !this.paused) this.effects.rain(dt, this.cam.focusX, this.cam.focusZ, 22, 15, this.weather.kind === 'drizzle' ? 40 : 90, this.world.camera.position);
@@ -2072,7 +2074,7 @@ export class MatchSession {
     this.tifo?.frame(this.paused ? 0 : dt, this.time, this.tifo.on || this.lineupLeft > 0 || this.introLeft > 0 || (m.phase === 'kickoff' && m.clock < 0.5));
     this.effects.update(held || this.paused ? 0 : dt);
     this.fxKit.update(held || this.paused ? 0 : dt, this.world.camera);
-    this.weather.update(dt, this.cam.focusX, this.cam.focusZ, this.time, this.world.camera.position);
+    this.weather.update(dt, this.cam.focusX, this.cam.focusZ, this.time, this.world.camera.position, this.world.lite ? 0.34 : 1);
     this.updateAtmosphere(dt);
     this.updateHud(dt);
     this.fun?.frame(this.paused ? 0 : dt);
@@ -4237,7 +4239,14 @@ export class MatchSession {
       this.view.setPower(charging ? Math.min(1, m.shootCharge / 0.85) : null, p.pos.x, p.pos.z, p.y, this.cam.behindActive);
     }
     this.updatePassCharge(cinematic, dt);
-    this.updateEdgeArrows(dt);
+    // (World.lite: what follows the players round the screen is placed every other frame.)
+    this.liteSkip = this.world.lite && !this.liteSkip;
+    if (this.liteSkip) {
+      this.liteDt = dt;
+    } else {
+      this.updateEdgeArrows(dt + this.liteDt);
+      this.liteDt = 0;
+    }
     // The trainer's controls bar is fixed at the bottom centre (ui/trainer.ts): it never steps aside for what pops
     // over his man, so it does not blink with every skill move or strike; it is off only when play is.
     if (this.paused || cinematic || this.introLeft > 0 || this.cam.mode !== 'broadcast' || this.cam.behindActive) this.trainer?.hide();

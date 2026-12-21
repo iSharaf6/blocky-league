@@ -378,6 +378,15 @@ export class World {
    * dropping pixels only blurred the names and boards and added a hitch for each new canvas. Off again: full, with the
    * governor's history forgotten (the slow spell said nothing about the GPU).
    */
+  /**
+   * LITE: the work a slowed-down phone is spared, all of it things nobody misses in play and none of it a hitch to switch
+   * (no canvas, texture or shader is made again): real shadows for the few players round the ball and soft blobs for
+   * the rest (half the draw calls), a third of the snow or rain, the overlay's followers placed every other frame.
+   */
+  get lite(): boolean {
+    return this.saver;
+  }
+
   setSaver(on: boolean): void {
     if (on === this.saver) return;
     this.saver = on;

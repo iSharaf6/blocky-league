@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RecoveryGuard, RECOVERY_TRIES } from '../src/game/matchRecovery';
-import { FULL_POWER, PaceWatch, QUICK_RETURN_MS, Trip, quickReturn, readPower, saverWanted, skipFrame } from '../src/platform/device';
+import { FULL_POWER, PaceWatch, STRAIN_FPS, StrainWatch, QUICK_RETURN_MS, Trip, quickReturn, readPower, saverWanted, skipFrame } from '../src/platform/device';
 import { ResolutionGovernor, resolutionLimits } from '../src/render/world';
 
 const run = (g: ResolutionGovernor, secs: number, dt: (i: number) => number): number[] => {
@@ -68,6 +68,33 @@ describe('Low Power Mode on, then off', () => {
     w.arm();
     expect(secs(1, 60, true)).toBe(0);
     expect(secs(20, 30, true)).toBe(0);
+  });
+});
+
+describe('frames dropping, whatever the reason', () => {
+  const play = (w: StrainWatch, secs: number, fps: number) => { for (let t = 0; t < secs; t += 1 / fps) w.frame(1 / fps); return w.on; };
+
+  it('puts the lighter picture on within a few seconds, at 10 frames a second or at 20', () => {
+    for (const fps of [10, 20]) {
+      const w = new StrainWatch();
+      expect(play(w, 10, 60)).toBe(false);
+      expect(play(w, 5, fps), `${fps}`).toBe(true);
+    }
+  });
+
+  it('leaves a steady 30 alone, and one hitch', () => {
+    const w = new StrainWatch();
+    expect(STRAIN_FPS).toBeLessThan(30);
+    expect(play(w, 120, 30)).toBe(false);
+    w.frame(0.9);
+    expect(play(w, 5, 30)).toBe(false);
+  });
+
+  it('does not flick on and off: it stays until the phone has kept up for a good while', () => {
+    const w = new StrainWatch();
+    play(w, 5, 12);
+    expect(play(w, 20, 60)).toBe(true);
+    expect(play(w, 40, 60)).toBe(false);
   });
 });
 

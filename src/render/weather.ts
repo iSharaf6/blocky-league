@@ -102,9 +102,12 @@ export class Weather {
 
   dispose(): void { this.clear(); this.key = ''; this.kind = 'clear'; this.group.removeFromParent(); }
 
-  update(dt: number, fx: number, fz: number, time: number, cam?: THREE.Vector3): void {
+  /** `share`: how much of it falls (World.lite: a third), without making anything again. */
+  update(dt: number, fx: number, fz: number, time: number, cam?: THREE.Vector3, share = 1): void {
     if (this.kind === 'clear' || this.kind === 'overcast') return;
-    const n = this.vel.length;
+    const n = Math.ceil(this.vel.length * Math.max(0, Math.min(1, share)));
+    if (this.snow) this.snow.count = n;
+    if (this.rain) this.rain.geometry.setDrawRange(0, n * 2);
     const p = this.pos;
     const hw = this.W / 2;
     const hd = this.D / 2;
