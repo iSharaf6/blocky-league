@@ -1700,7 +1700,9 @@ export class Match {
     const p = this.bySide[side][slot];
     if (!on || !p || p.sentOff) return false; // a sent-off player can't be replaced
     if ((slot === 0) !== (on.role === 'GK')) return false; // keepers only swap with keepers
-    if (this.ball.owner === p.idx) this.ball.owner = -1;
+    // (Only a ball in play is let go. At a free kick, a penalty or in a shootout it waits for whoever takes his place: let go
+    // there, nobody was ever over it again, and the match could not go on.)
+    if (this.ball.owner === p.idx && this.phase === 'play') this.ball.owner = -1;
     const off = p.def;
     bench.splice(benchIdx, 1);
     p.def = on;

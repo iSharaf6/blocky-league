@@ -475,7 +475,7 @@ export function openSyncChoice(cloud: SaveSummary, device: SaveSummary, pick: (c
       <h3>${title}</h3>
       <ul>
         <li><b>Level ${s.level}</b></li>
-        <li>${s.coins.toLocaleString()} coins</li>
+        <li>${s.coins.toLocaleString()} coins, ${s.gems.toLocaleString()} gems</li>
         <li>${s.played} match${s.played === 1 ? '' : 'es'} played</li>
         <li>${esc(s.career)}</li>
       </ul>
@@ -484,7 +484,7 @@ export function openSyncChoice(cloud: SaveSummary, device: SaveSummary, pick: (c
     </div>`;
   panel.innerHTML = `
     <h2>WHICH SAVE?</h2>
-    <p class="fine big ac-lead">This device and your cloud both have progress. Keep one; the other is replaced.</p>
+    <p class="fine big ac-lead">This device and your cloud both have progress. Keep one; the other is replaced. Anything you bought comes along.</p>
     <div class="ac-choice">
       ${card('CLOUD', cloud, 'cloud', 'LOAD CLOUD', 'btn-blue')}
       ${card('THIS DEVICE', device, 'device', 'KEEP THIS DEVICE', 'btn-go')}

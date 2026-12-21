@@ -15,7 +15,7 @@
  */
 import { Rng, hashString } from '../core/rng';
 import {
-  AWARD_BALL_IDS, AWARD_CELEBRATION_IDS, BALL_SKIN_IDS, BALL_SKIN_LEVEL, BALL_SKIN_NAMES, CELEBRATION_IDS, EVENT_BALL_IDS, CELEBRATION_LEVEL, CELEBRATION_NAMES,
+  AWARD_BALL_IDS, AWARD_CELEBRATION_IDS, BALL_SKIN_IDS, BALL_SKIN_LEVEL, BALL_SKIN_NAMES, SHOP_BALL_IDS, SHOP_CELEBRATION_IDS, CELEBRATION_IDS, EVENT_BALL_IDS, CELEBRATION_LEVEL, CELEBRATION_NAMES,
   DECOR_IDS, DECOR_SLOT_OF, GOAL_FX_IDS, KIT_IDS, LOOK_IDS, LOOK_SLOT_OF, PASS_IDS, TRAIL_IDS, levelOf, normalizeIap, normalizeShop,
   type AwardDecorId, type AwardGoalFxId, type AwardKitId, type AwardLookId, type AwardTrailId, type DecorId, type DecorSlot, type IapState, type LookId,
   type LookSlot, type PassId, type PassDecorId, type SaveData, type ShopState,
@@ -109,6 +109,19 @@ const BALL_BLURB: { readonly [k in (typeof BALL_SKIN_IDS)[number]]: string } = {
   diamond: 'A cut gem. The rarest ball in the game.',
 };
 type Look = { name: string; price: number; blurb: string };
+/** The showpiece celebrations: nobody's level earns them (core/save.ts SHOP_CELEBRATION_IDS). */
+const SHOP_CELEB: { readonly [k in (typeof SHOP_CELEBRATION_IDS)[number]]: Look } = {
+  jetpack: { name: 'Jetpack', price: 4500, blurb: 'Blast off, loop the loop over the box and land it.' },
+  djdrop: { name: 'DJ Drop', price: 5000, blurb: 'Decks rise out of the pitch and the whole team jumps to the beat.' },
+  throne: { name: 'Golden Throne', price: 5500, blurb: 'Your mates carry you past the crowd on a golden throne.' },
+  trexride: { name: 'T Rex Ride', price: 6500, blurb: 'Whistle for your T Rex, jump on and ride it past the stands.' },
+};
+/** The balls no level earns (core/save.ts SHOP_BALL_IDS). */
+const SHOP_BALL: { readonly [k in (typeof SHOP_BALL_IDS)[number]]: Look } = {
+  dinoegg: { name: 'Dino Egg', price: 2200, blurb: 'A speckled egg, cracked open. Something is peeking out.' },
+  pearl: { name: 'Pearl', price: 2800, blurb: 'A giant pearl, still sitting in its coral shell.' },
+  donut: { name: 'Donut', price: 2000, blurb: 'Pink icing, sprinkles and a hole in the middle.' },
+};
 const GOAL_FX: { readonly [k in Exclude<(typeof GOAL_FX_IDS)[number], PassId | AwardGoalFxId>]: Look } = {
   club: { name: 'Club Colours', price: 0, blurb: 'A burst and confetti in your kit colours.' },
   shockwave: { name: 'Shockwave', price: 300, blurb: 'A ring of force rolls out over the grass.' },
@@ -127,6 +140,9 @@ const GOAL_FX: { readonly [k in Exclude<(typeof GOAL_FX_IDS)[number], PassId | A
   galaxy: { name: 'Black Hole', price: 4500, blurb: 'A vortex swallows the stars, then bursts.' },
   meteor: { name: 'Meteor Strike', price: 5000, blurb: 'A flaming meteor craters the goal mouth.' },
   diamond: { name: 'Diamond Rain', price: 6000, blurb: 'A giant diamond shatters and it rains gems.' },
+  candyrain: { name: 'Candy Rain', price: 4500, blurb: 'A giant gumball machine bursts and it rains sweets.' },
+  kraken: { name: 'Kraken', price: 5000, blurb: 'Huge tentacles burst out of the box, curl over the goal and slam down.' },
+  trex: { name: 'T Rex', price: 5500, blurb: 'A T Rex smashes out behind the goal and roars.' },
   supernova: { name: 'Supernova', price: 7500, blurb: 'A star gathers light over the box, then goes off.' },
 };
 const TRAILS: { readonly [k in Exclude<(typeof TRAIL_IDS)[number], PassId | AwardTrailId>]: Look } = {
@@ -143,6 +159,9 @@ const TRAILS: { readonly [k in Exclude<(typeof TRAIL_IDS)[number], PassId | Awar
   glitch: { name: 'Glitch', price: 1500, blurb: 'You break up into flickering pixels.' },
   rainbow: { name: 'Rainbow Ribbon', price: 2000, blurb: 'A rainbow ribbon streams out behind you.' },
   lightning: { name: 'Lightning', price: 4500, blurb: 'Bolts crackle off your heels and arc round you.' },
+  sprinkles: { name: 'Sprinkles', price: 1600, blurb: 'Sprinkles and little sweets bounce out behind you.' },
+  dinoprints: { name: 'Dino Stomp', price: 1800, blurb: 'Three toed prints stamp into the grass with every step.' },
+  fishschool: { name: 'Fish School', price: 2400, blurb: 'A shoal of little fish swims along behind you.' },
   comet: { name: 'Comet Tail', price: 6000, blurb: 'A blazing tail of stardust and stars.' },
 };
 
@@ -165,6 +184,9 @@ const KITS: { readonly [k in Exclude<(typeof KIT_IDS)[number], PassId | 'winter'
   iceking: { name: 'Ice King', price: 2200, blurb: 'Frost crystals with a sheen that shifts like ice.' },
   holo: { name: 'Hologram', price: 2600, blurb: 'Pearl white that shimmers every colour as you run.' },
   galaxy: { name: 'Galaxy', price: 4500, blurb: 'Deep space and twinkling stars. They glow at night.' },
+  candy: { name: 'Candy', price: 2800, blurb: 'Pink and cream swirls, with sprinkles all over.' },
+  dino: { name: 'Dino', price: 4500, blurb: 'Scales, a pale belly and spikes down the back.' },
+  deepsea: { name: 'Deep Sea', price: 4800, blurb: 'Dark water and jellyfish that glow at night.' },
   pinstripe: { name: 'Gold Pinstripe', price: 5000, blurb: 'Navy pinstripes, gold foil trim that catches the light.' },
   neonglow: { name: 'Glow In The Dark', price: 6000, blurb: 'Neon lines that light up under the floodlights.' },
   goldfoil: { name: 'Gold Foil', price: 7500, blurb: 'Solid gold, head to toe. The champion\'s kit.' },
@@ -172,6 +194,12 @@ const KITS: { readonly [k in Exclude<(typeof KIT_IDS)[number], PassId | 'winter'
 
 /** PLAYER LOOKS (render/looks.ts): your captain's hair and headgear, the team's boots, your keepers' gloves. */
 const LOOKS: { readonly [k in Exclude<LookId, PassId | AwardLookId>]: Look } = {
+  squadginger: { name: 'Gingerbread Squad', price: 6500, blurb: 'Your whole team baked fresh, icing and buttons on every one.' },
+  squadrobot: { name: 'Robot Squad', price: 6500, blurb: 'Eleven robots with glowing eyes. No two are the same.' },
+  squadastro: { name: 'Astronaut Squad', price: 7000, blurb: 'Your whole team in space helmets and moon boots.' },
+  squaddino: { name: 'Dino Squad', price: 7000, blurb: 'Eleven dinosaurs in your kit, snouts, spikes and all.' },
+  squadshark: { name: 'Shark Squad', price: 7000, blurb: 'Eleven sharks with fins and teeth. Swim at them.' },
+  squadgold: { name: 'Golden Squad', price: 7500, blurb: 'Your whole team as living gold statues that catch the light.' },
   bun: { name: 'Top Bun', price: 350, blurb: 'Your captain ties it all up on top.' },
   tips: { name: 'Frosted Tips', price: 450, blurb: 'Spiky hair with icy dyed tips.' },
   mohawk: { name: 'Mohawk', price: 600, blurb: 'A tall red mohawk. Everyone sees you coming.' },
@@ -182,6 +210,9 @@ const LOOKS: { readonly [k in Exclude<LookId, PassId | AwardLookId>]: Look } = {
   sweatband: { name: 'Sweatbands', price: 400, blurb: 'Retro striped head and wrist bands.' },
   halo: { name: 'Halo', price: 2000, blurb: 'A glowing golden ring floats over your head.' },
   icecrown: { name: 'Ice Crown', price: 2400, blurb: 'A crown of ice crystals that shimmers.' },
+  icecreamhat: { name: 'Ice Cream Hat', price: 1800, blurb: 'Someone dropped a cone on your captain\'s head.' },
+  dinohood: { name: 'Dino Hood', price: 2200, blurb: 'A dinosaur hood with teeth, eyes and spikes.' },
+  diverhelm: { name: 'Diving Helmet', price: 2800, blurb: 'An old brass diving helmet with a round window.' },
   crown: { name: 'Crown', price: 6000, blurb: 'A gold crown set with gems. Royalty.' },
   armband: { name: 'Captain Armband', price: 250, blurb: 'The classic C on your captain\'s arm.' },
   armrainbow: { name: 'Rainbow Armband', price: 650, blurb: 'Every colour on your captain\'s arm.' },
@@ -210,6 +241,7 @@ const DECOR: { readonly [k in Exclude<DecorId, PassDecorId | AwardDecorId>]: Loo
   flagclub: { name: 'Club Flags', price: 250, blurb: 'Corner flags in your club colours.' },
   flagcheck: { name: 'Chequered Flags', price: 400, blurb: 'Racing chequered corner flags.' },
   flagfire: { name: 'Flame Flags', price: 700, blurb: 'Corner flags that flicker like fire.' },
+  flagcandy: { name: 'Lollipop Flags', price: 900, blurb: 'Giant swirly lollipops on every corner.' },
   seatname: { name: 'Name In The Seats', price: 1200, blurb: 'Your club\'s name spelt out in the seats.' },
   tifoflags: { name: 'Flag Wave', price: 600, blurb: 'Fans wave your colours and a giant flag surfs over the home end.' },
   tifobig: { name: 'Giant Tifo', price: 1800, blurb: 'A giant banner of your crest, and a card mosaic in the top tier.' },
@@ -220,6 +252,8 @@ const DECOR: { readonly [k in Exclude<DecorId, PassDecorId | AwardDecorId>]: Loo
   lightshow: { name: 'Light Show', price: 2500, blurb: 'Spotlights sweep the stands in every colour, and GOAL on the big screen.' },
   mascotbear: { name: 'Bear Mascot', price: 1500, blurb: 'A big bear by your dugout who drums for the crowd.' },
   mascotrobot: { name: 'Robo Mascot', price: 2500, blurb: 'A robot by your dugout that does the robot when you score.' },
+  mascotdino: { name: 'Dino Mascot', price: 2800, blurb: 'A baby T Rex by your dugout who stomps and roars when you score.' },
+  mascotshark: { name: 'Shark Mascot', price: 2900, blurb: 'A shark on two legs who snaps along to the crowd.' },
   mascotdragon: { name: 'Dragon Mascot', price: 5000, blurb: 'A dragon by your dugout that breathes fire into the air.' },
 };
 
@@ -331,19 +365,37 @@ const isPass = (id: string): id is PassId => (PASS_IDS as readonly string[]).inc
 const byPrice = (list: ShopItem[]): ShopItem[] => list.sort((a, b) => (a.pass ? 1 : 0) - (b.pass ? 1 : 0) || a.price - b.price);
 
 /** Slot order for the slot categories (the shop lists a slot's looks together, cheapest first). */
-const LOOK_ORDER: readonly LookSlot[] = ['hair', 'head', 'arm', 'boots', 'gloves', 'shades'];
+const LOOK_ORDER: readonly LookSlot[] = ['squad', 'hair', 'head', 'arm', 'boots', 'gloves', 'shades'];
 const DECOR_ORDER: readonly DecorSlot[] = ['pitch', 'net', 'flags', 'seats', 'tifo', 'kickoff', 'lights', 'mascot'];
 const bySlot = <S extends string>(order: readonly S[]) => (list: ShopItem[]): ShopItem[] =>
   list.sort((a, b) => (a.pass ? 1 : 0) - (b.pass ? 1 : 0) || order.indexOf(a.slot as S) - order.indexOf(b.slot as S) || a.price - b.price);
 
-const ITEMS: readonly ShopItem[] = [
+const ON_PORTAL = import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki';
+/** The phone apps' own looks: their three sets, the squad skins and the showpiece celebrations (tests hold this to PHONE_SETS below). */
+export const PHONE_PARTS: readonly string[] = [
+  'kit:candy', 'ball:donut', 'trail:sprinkles', 'goalfx:candyrain', 'look:icecreamhat', 'decor:flagcandy',
+  'kit:dino', 'ball:dinoegg', 'trail:dinoprints', 'goalfx:trex', 'look:dinohood', 'decor:mascotdino',
+  'look:squadginger', 'look:squadrobot', 'look:squadastro', 'look:squaddino', 'look:squadshark', 'look:squadgold',
+  'celebration:jetpack', 'celebration:djdrop', 'celebration:throne', 'celebration:trexride',
+  'kit:deepsea', 'ball:pearl', 'trail:fishschool', 'goalfx:kraken', 'look:diverhelm', 'decor:mascotshark',
+];
+/** The looks a build lists and sells. */
+export const soldHere = (all: readonly ShopItem[], portal: boolean): readonly ShopItem[] =>
+  portal ? all.filter((it) => !PHONE_PARTS.includes(`${it.cat}:${it.id}`)) : all;
+
+/** Every look there is, whatever this build sells: a save may wear one from another build. */
+const EVERY_ITEM: readonly ShopItem[] = [
   ...CELEBRATION_IDS.map((id): ShopItem => ({
     cat: 'celebration', id, name: CELEBRATION_NAMES[id].replace(/-/g, ' '), price: CELEB_PRICE[id], level: CELEBRATION_LEVEL[id], blurb: CELEB_BLURB[id],
   })),
+  ...byPrice(SHOP_CELEBRATION_IDS.map((id): ShopItem => ({ cat: 'celebration', id, ...SHOP_CELEB[id] }))),
   ...AWARD_CELEBRATION_IDS.map((id) => awardItem('celebration', id)!),
-  ...byPrice(BALL_SKIN_IDS.map((id): ShopItem => ({
-    cat: 'ball', id, name: BALL_SKIN_NAMES[id], price: BALL_PRICE[id], level: BALL_SKIN_LEVEL[id], blurb: BALL_BLURB[id],
-  }))),
+  ...byPrice([
+    ...BALL_SKIN_IDS.map((id): ShopItem => ({
+      cat: 'ball', id, name: BALL_SKIN_NAMES[id], price: BALL_PRICE[id], level: BALL_SKIN_LEVEL[id], blurb: BALL_BLURB[id],
+    })),
+    ...SHOP_BALL_IDS.map((id): ShopItem => ({ cat: 'ball', id, ...SHOP_BALL[id] })),
+  ]),
   ...byPrice(GOAL_FX_IDS.map((id): ShopItem => awardItem('goalfx', id)
     ?? (isPass(id) ? { cat: 'goalfx', id, ...passLook('goalfx', PASS_IDS.indexOf(id)), pass: true } : { cat: 'goalfx', id, ...GOAL_FX[id as keyof typeof GOAL_FX] }))),
   ...byPrice(TRAIL_IDS.map((id): ShopItem => awardItem('trail', id)
@@ -369,6 +421,7 @@ const ITEMS: readonly ShopItem[] = [
     return { cat: 'decor', id, slot: DECOR_SLOT_OF[id], ...DECOR[id as Exclude<DecorId, PassDecorId | AwardDecorId>] };
   })),
 ].map((it) => (it.price === 0 ? { ...it, level: undefined } : it));
+const ITEMS: readonly ShopItem[] = soldHere(EVERY_ITEM, ON_PORTAL);
 
 /** The Club Journey looks of receipt `id` (legacy "2026-10" or "journey-10"): its goal explosion, trail, premium kit and player look. */
 export function seasonPassItems(id: string): { goalfx: ShopItem; trail: ShopItem; kit: ShopItem; look: ShopItem; nets: ShopItem; entrance: ShopItem } {
@@ -400,7 +453,7 @@ export function shopItems(cat?: ShopCat): readonly ShopItem[] {
 }
 
 export function shopItem(cat: ShopCat, id: string): ShopItem | undefined {
-  return ITEMS.find((it) => it.cat === cat && it.id === id);
+  return EVERY_ITEM.find((it) => it.cat === cat && it.id === id);
 }
 
 /** The key an item is stored under in ShopState.owned / seen (and the unlock ladder's: 'ball:retro'). */
@@ -414,13 +467,13 @@ export const CAT_LABEL: { readonly [k in ShopCat]: string } = {
 
 /** What each slot is, in a word or two (the shop's slot chips and the detail line). */
 export const SLOT_LABEL: { readonly [k in LookSlot | DecorSlot]: string } = {
-  hair: 'hair', head: 'headgear', arm: 'armband', boots: 'boots', gloves: 'keeper gloves', shades: 'shades',
+  squad: 'squad skin', hair: 'hair', head: 'headgear', arm: 'armband', boots: 'boots', gloves: 'keeper gloves', shades: 'shades',
   pitch: 'pitch', net: 'nets', flags: 'corner flags', seats: 'seats', tifo: 'crowd', kickoff: 'shows', lights: 'floodlights', mascot: 'mascot',
 };
 
 /** Who wears a player look in a match (the detail pane says so in a line). */
 export const LOOK_WHO: { readonly [k in LookSlot]: string } = {
-  hair: 'YOUR CAPTAIN', head: 'YOUR CAPTAIN AND THE MAN YOU CONTROL', arm: 'YOUR CAPTAIN', boots: 'THE WHOLE TEAM', gloves: 'YOUR KEEPERS',
+  squad: 'YOUR WHOLE TEAM, KEEPER AND ALL', hair: 'YOUR CAPTAIN', head: 'YOUR CAPTAIN AND THE MAN YOU CONTROL', arm: 'YOUR CAPTAIN', boots: 'THE WHOLE TEAM', gloves: 'YOUR KEEPERS',
   shades: 'EVERYONE WHO CELEBRATES',
 };
 
@@ -555,7 +608,13 @@ export interface Bundle {
 
 export const BUNDLE_OFF = 40;
 
-export const BUNDLES: readonly Bundle[] = [
+/**
+ * PHONES ONLY: the sets made for the apps. A portal build (CrazyGames, Poki) neither sells nor names them, so its shop is
+ * whole without them; everywhere else each part also costs coins, like any other look.
+ */
+export const PHONE_SETS: readonly string[] = ['candy', 'dino', 'deepsea', 'showstopper'];
+
+const ALL_BUNDLES: readonly Bundle[] = [
   {
     id: 'retro', name: 'Retro Set', blurb: 'Rad 80s kit, leather ball, toon trail, confetti, the robot and checks.', bg: '#2bb5a8', accent: '#ff5cb0',
     parts: [{ cat: 'kit', id: 'retro' }, { cat: 'ball', id: 'retro' }, { cat: 'trail', id: 'toon' }, { cat: 'goalfx', id: 'confetti' }, { cat: 'celebration', id: 'robot' }, { cat: 'decor', id: 'mowchecks' }],
@@ -569,18 +628,41 @@ export const BUNDLES: readonly Bundle[] = [
     parts: [{ cat: 'kit', id: 'iceking' }, { cat: 'ball', id: 'ice' }, { cat: 'trail', id: 'ice' }, { cat: 'goalfx', id: 'ice' }, { cat: 'look', id: 'icecrown' }, { cat: 'decor', id: 'mowcircle' }],
   },
   {
-    id: 'neon', name: 'Neon Nights Set', blurb: 'Glow kit, neon ball, glitch trail, the disco, light up boots and neon nets.', bg: '#3a1f7a', accent: '#3cf7ff',
-    parts: [{ cat: 'kit', id: 'neonglow' }, { cat: 'ball', id: 'neon' }, { cat: 'trail', id: 'glitch' }, { cat: 'goalfx', id: 'neon' }, { cat: 'look', id: 'bootlight' }, { cat: 'decor', id: 'netglow' }],
+    id: 'neon', name: 'Neon Nights Set', blurb: 'A team of robots, glow kit, neon ball, glitch trail, the disco, light up boots and neon nets.', bg: '#3a1f7a', accent: '#3cf7ff',
+    parts: [{ cat: 'look', id: 'squadrobot' }, { cat: 'kit', id: 'neonglow' }, { cat: 'ball', id: 'neon' }, { cat: 'trail', id: 'glitch' }, { cat: 'goalfx', id: 'neon' }, { cat: 'look', id: 'bootlight' }, { cat: 'decor', id: 'netglow' }],
   },
   {
-    id: 'galaxy', name: 'Galaxy Set', blurb: 'Starfield kit, planet ball, comet tail, the black hole, a halo and a light show.', bg: '#24124f', accent: '#ff5cf0',
-    parts: [{ cat: 'kit', id: 'galaxy' }, { cat: 'ball', id: 'planet' }, { cat: 'trail', id: 'comet' }, { cat: 'goalfx', id: 'galaxy' }, { cat: 'look', id: 'halo' }, { cat: 'decor', id: 'lightshow' }],
+    id: 'galaxy', name: 'Galaxy Set', blurb: 'A team of astronauts, starfield kit, planet ball, comet tail, the black hole, a halo and a light show.', bg: '#24124f', accent: '#ff5cf0',
+    parts: [{ cat: 'look', id: 'squadastro' }, { cat: 'kit', id: 'galaxy' }, { cat: 'ball', id: 'planet' }, { cat: 'trail', id: 'comet' }, { cat: 'goalfx', id: 'galaxy' }, { cat: 'look', id: 'halo' }, { cat: 'decor', id: 'lightshow' }],
   },
   {
-    id: 'champion', name: 'Champion Set', blurb: 'Gold foil kit, gold ball, golden boots, gold rush, the crown and fireworks.', bg: '#a8740c', accent: '#fff0b0',
-    parts: [{ cat: 'kit', id: 'goldfoil' }, { cat: 'ball', id: 'gold' }, { cat: 'trail', id: 'gold' }, { cat: 'goalfx', id: 'gold' }, { cat: 'look', id: 'crown' }, { cat: 'decor', id: 'kickfire' }],
+    id: 'showstopper', name: 'Showstoppers', blurb: 'Four celebrations the whole ground will talk about.', bg: '#5a2fb0', accent: '#ffe08a',
+    parts: [{ cat: 'celebration', id: 'trexride' }, { cat: 'celebration', id: 'throne' }, { cat: 'celebration', id: 'djdrop' }, { cat: 'celebration', id: 'jetpack' }],
+  },
+  {
+    id: 'candy', name: 'Candy Set', blurb: 'A gingerbread team, swirly kit, a donut ball, sprinkles, candy rain, an ice cream hat and lollipops.', bg: '#e0559a', accent: '#fff0c8',
+    parts: [{ cat: 'look', id: 'squadginger' }, { cat: 'kit', id: 'candy' }, { cat: 'ball', id: 'donut' }, { cat: 'trail', id: 'sprinkles' }, { cat: 'goalfx', id: 'candyrain' }, { cat: 'look', id: 'icecreamhat' }, { cat: 'decor', id: 'flagcandy' }],
+  },
+  {
+    id: 'dino', name: 'Dino Set', blurb: 'A team of dinosaurs, scaly kit, an egg ball, giant prints, a T Rex, a dino hood and a dino mascot.', bg: '#7a4a1c', accent: '#ffd76a',
+    parts: [{ cat: 'look', id: 'squaddino' }, { cat: 'kit', id: 'dino' }, { cat: 'ball', id: 'dinoegg' }, { cat: 'trail', id: 'dinoprints' }, { cat: 'goalfx', id: 'trex' }, { cat: 'look', id: 'dinohood' }, { cat: 'decor', id: 'mascotdino' }],
+  },
+  {
+    id: 'deepsea', name: 'Deep Sea Set', blurb: 'A team of sharks, glowing kit, a pearl ball, a shoal of fish, the kraken, a diving helmet and a shark.', bg: '#0f4a63', accent: '#7ff0e0',
+    parts: [{ cat: 'look', id: 'squadshark' }, { cat: 'kit', id: 'deepsea' }, { cat: 'ball', id: 'pearl' }, { cat: 'trail', id: 'fishschool' }, { cat: 'goalfx', id: 'kraken' }, { cat: 'look', id: 'diverhelm' }, { cat: 'decor', id: 'mascotshark' }],
+  },
+  {
+    id: 'champion', name: 'Champion Set', blurb: 'A team of gold statues, gold foil kit, gold ball, golden boots, gold rush, the crown and fireworks.', bg: '#a8740c', accent: '#fff0b0',
+    parts: [{ cat: 'look', id: 'squadgold' }, { cat: 'kit', id: 'goldfoil' }, { cat: 'ball', id: 'gold' }, { cat: 'trail', id: 'gold' }, { cat: 'goalfx', id: 'gold' }, { cat: 'look', id: 'crown' }, { cat: 'decor', id: 'kickfire' }],
   },
 ];
+export const BUNDLES: readonly Bundle[] = forThisBuild(ALL_BUNDLES, ON_PORTAL);
+
+/** The sets this build has. */
+export function forThisBuild(all: readonly Bundle[], portal: boolean): readonly Bundle[] {
+  // (A portal's own sets come without the squad skin the apps put in theirs.)
+  return portal ? all.filter((b) => !PHONE_SETS.includes(b.id)).map((b) => ({ ...b, parts: b.parts.filter((p) => !PHONE_PARTS.includes(`${p.cat}:${p.id}`)) })) : all;
+}
 
 export function bundleOf(id: string): Bundle | undefined {
   return BUNDLES.find((b) => b.id === id);
@@ -645,11 +727,14 @@ export function weekOf(day: string): string {
  * player look, a stadium style and an effect. Honest rotation: everything on it is in its own tab all the time, at
  * the same price, so the shelf is a showcase, never a countdown.
  */
+/** The cheapest look the featured shelf shows. */
+export const FEATURED_MIN = 1200;
 export function featuredShelf(day: string): { week: string; bundle: Bundle; items: ShopItem[] } {
   const week = weekOf(day);
   const h = hashString(`featured|${week}`);
   const pick = (list: readonly ShopItem[], salt: number) => list[(h >>> salt) % list.length];
-  const sold = (cat: ShopCat) => ITEMS.filter((it) => it.cat === cat && it.price > 0 && !it.pass);
+  // (Something worth stopping for: the small change, an armband, a pair of plain gloves, stays on its own shelf.)
+  const sold = (cat: ShopCat) => ITEMS.filter((it) => it.cat === cat && it.price >= FEATURED_MIN && !it.pass);
   const fx = [...sold('goalfx'), ...sold('trail')];
   return {
     week,
@@ -800,6 +885,14 @@ export function inReach(save: Pick<SaveData, 'shop' | 'progress'>, before: numbe
 
 /** Coins a watched rewarded ad pays in the shop's FREE COINS card, and how many a local day can be watched. */
 export const FREE_AD_COINS = 75;
+/** The same ad in the phone apps, at the top of the leagues. */
+export const FREE_AD_COINS_TOP = 200;
+
+/** A watched ad's coins in the phone apps: more in every division up, as a match's pay is (75 in the lowest to 200). */
+export function freeAdCoins(division: number): number {
+  const up = Math.max(0, Math.min(1, (BOTTOM_DIVISION - division) / (BOTTOM_DIVISION - 1)));
+  return Math.round((FREE_AD_COINS + (FREE_AD_COINS_TOP - FREE_AD_COINS) * up) / 5) * 5;
+}
 export const FREE_AD_DAILY_CAP = 5;
 
 /** Free-coin ads still open today. Only a later day resets the cap; old dates grant nothing. */
@@ -815,7 +908,7 @@ export type FreeAdResult = { ok: true; coins: number; left: number } | { ok: fal
  * One watched ad's coins into the wallet, counted against today's cap. Call it only once the ad was watched
  * through (platform/ads.ts rewarded() resolved true); a sixth ad in a day pays nothing.
  */
-export function claimFreeAd(save: Pick<SaveData, 'iap' | 'coins'>, day: string): FreeAdResult {
+export function claimFreeAd(save: Pick<SaveData, 'iap' | 'coins'>, day: string, pay: number = FREE_AD_COINS): FreeAdResult {
   if (freeAdsLeft(save, day) <= 0) return { ok: false, reason: 'cap' };
   const f = iapOf(save).freeAds;
   if (day > f.day) {
@@ -823,7 +916,7 @@ export function claimFreeAd(save: Pick<SaveData, 'iap' | 'coins'>, day: string):
     f.count = 0;
   }
   f.count++;
-  return { ok: true, coins: creditCoins(save, FREE_AD_COINS), left: FREE_AD_DAILY_CAP - f.count };
+  return { ok: true, coins: creditCoins(save, pay), left: FREE_AD_DAILY_CAP - f.count };
 }
 
 // ------------------------------------------------------------------ scout packs

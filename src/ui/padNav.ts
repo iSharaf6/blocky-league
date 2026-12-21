@@ -146,6 +146,13 @@ export class PadNav {
 
   /** Android's back button: the screen on top's own BACK. False when there is nothing to go back from (the hub, the title). */
   goBack(): boolean {
+    // (A card over the screen goes first, or nothing does: never the BACK of the screen underneath it.)
+    const held = !!(this.root as HTMLElement & { inert?: boolean }).inert || (typeof document !== 'undefined' && !!document.querySelector('.ad-hold'));
+    const card = held ? null : this.topCard();
+    if (card) {
+      this.back(card);
+      return true;
+    }
     const top = this.topScreen();
     if (!top) return !!(this.root as HTMLElement & { inert?: boolean }).inert || !!this.root.querySelector('.listen');
     if (top.querySelector('.hub-hero, [data-a="start"]')) return false;
@@ -153,9 +160,17 @@ export class PadNav {
     return true;
   }
 
-  private back(screen: HTMLElement): void {
+  /** The card on top of everything (a gem sheet, a purchase, an award), or null. */
+  private topCard(): HTMLElement | null {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
+    const cards = [...(document.querySelectorAll<HTMLElement>('[aria-modal="true"]') ?? [])].filter((el) => !el.closest('[hidden]') && el.getClientRects().length > 0);
+    return cards[cards.length - 1] ?? null;
+  }
+
+  private back(on: HTMLElement): void {
+    const screen = this.topCard() ?? on;
     const list = this.targets(screen);
-    const btn = list.find((el) => el.matches('[data-a="stay"], [data-a="back"], [data-a="close"], [data-a="later"], .back'));
+    const btn = list.find((el) => el.matches('[data-a="stay"], [data-a="back"], [data-a="close"], [data-a="later"], [data-a="no"], [data-g="no"], .back'));
     if (btn) {
       btn.click();
       return;

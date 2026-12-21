@@ -2,6 +2,10 @@
 
 _Written 3 October 2026. The code and tests below were run. Every console click path, fee and price-point figure was written from the stores' documentation, not from a live console (no accounts exist yet), so check each one as you go._
 
+> **21 December 2026.** The product list is now the 17 in [PHONES.md](PHONES.md) section 2, and the rules are in
+> [ECONOMY.md](ECONOMY.md), "the phone apps". In the apps the ad between matches comes on the way OUT of full time, never
+> between PLAY and the kick-off: Google Play forbids that one. Where this page says otherwise, those two are right.
+
 **The short version**
 
 - **iOS and Android (later, via Capacitor):** real-money gem packs (economy v3: money buys gems, never coins), a one-time Starter Pack, NO ADS, the Coin Doubler, the Club Pass and the PRO bundle, through the stores' own billing (`cordova-plugin-purchase`). You create the products in App Store Connect and Play Console with the ids in section 1.

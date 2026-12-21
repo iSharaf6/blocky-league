@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { CREST_H, CREST_W, FONT_3X5, ROLE, crestFor, crestPixels, crestRoles, type CrestDesign } from '../core/crest';
 import { isBlueRedPair, stripeSafeSecond } from '../core/noStripeClash';
+import type { DecorId } from '../core/save';
 import type { DecorStyle } from '../meta/style';
 import { CENTER_R, GOAL_DEPTH, GOAL_H, GOAL_W, HALF_L, HALF_W } from '../sim/constants';
 import { charMaterialFor, tickKitFx } from './characters';
 import { zoneCover } from './crowdFans';
 import { Show, type FxKit } from './fx/kit';
-import { BEAR_DRUM, DRAGON_BREATH, GOAL_SHOWS, KICKOFF_SHOWS, ROBOT_SPARK, WIN_SHOWS, type StadiumShowDef } from './fx/stadiumFx';
+import { GOAL_SHOWS, KICKOFF_SHOWS, MASCOT_SHOWS, WIN_SHOWS, type MascotFxKind, type StadiumShowDef } from './fx/stadiumFx';
 import { FX, type Cell } from './kitDesigns';
 import { GRASS_A, GRASS_B, cssHex, mix, shade } from './palette';
 import { BoxBuilder, VoxelGrid, meshVoxels, voxelMaterial } from './voxel';
@@ -23,7 +24,7 @@ import { signatureMonth, signatureNetColour } from './signatureStyle';
  * - pitch: mowing patterns in the lawn's own two greens (checks, diagonals, rings), or your club's own crest mown into
  *   the centre circle in light and dark grass tones;
  * - nets: club stripes, honeycomb, rainbow or neon;
- * - flags: taller corner flags (club, chequered, flickering flames);
+ * - flags: taller corner flags (club, chequered, flickering flames), or giant lollipops turning on their sticks;
  * - seats: your club's short name spelt out in the far stand's seats (giant letters on the bank of a ground with none);
  * - tifo: home fans waving flags and a giant flag surfing over the home end, or a giant banner of your crest that
  *   unrolls over the far stand at kick off under a card mosaic in the upper tier;
@@ -31,9 +32,10 @@ import { signatureMonth, signatureNetColour } from './signatureStyle';
  *   goal when you score (the pyro show rings the goal in flame) and at full time when you win (render/fx/stadiumFx.ts);
  * - lights: an LED strip round the pitch, coloured lamps and searchlights in the sky; the light show adds spotlights
  *   sweeping the stands and lit seat blocks;
- * - mascot: a voxel bear, robot or dragon on the touchline by the home dugout, each with its own act (the bear drums,
- *   the robot does the robot, the dragon breathes fire into the air), a wave at kick off, a big celebration when you
- *   score with a one second camera cutaway, and a half time show.
+ * - mascot: a voxel bear, robot, dragon, baby T Rex or shark on the touchline by the home dugout, each with its own act
+ *   (the bear drums, the robot does the robot, the dragon breathes fire into the air, the T Rex stomps and roars, the
+ *   shark snaps its jaws to the crowd's clap), a wave at kick off, a big celebration when you score with a one second
+ *   camera cutaway, and a half time show.
  *
  * Performance: a handful of merged meshes and three instanced ones, shared materials, three small canvas textures at
  * most, nothing allocated per frame.
@@ -236,6 +238,7 @@ export function cornerFlagGeometry(id: string, shirt: number, shirt2In: number):
   // (The club band, never blue on red: core/noStripeClash.ts.)
   const shirt2 = stripeSafeSecond(shirt, shirt2In);
   if (id === 'flagpinwheel') return pinwheelGeometry(shirt, shirt2);
+  if (id === 'flagcandy') return lollipopGeometry(0).translate(0, LOLLY_UP, 0).rotateY(LOLLY_TURN);
   const g = new VoxelGrid(12, 8, 1);
   for (let x = 0; x < 12; x++) for (let y = 0; y < 8; y++) {
     if (id === 'flagfire') {
@@ -275,6 +278,39 @@ function pinwheelGeometry(shirt: number, second: number): THREE.BufferGeometry {
   for (let x = C - 1; x <= C + 1; x++) for (let y = C - 1; y <= C + 1; y++) for (let z = 0; z < 2; z++) g.set(x, y, z, GOLD);
   g.set(C, C, 2, WHITE);
   return meshVoxels(g, { scale: 0.09, pivot: [C + 0.5, C + 0.5, 0] });
+}
+
+/**
+ * LOLLIPOP FLAGS: a boiled sweet as wide as a footballer is tall, two colours swirled out from its middle, facing +z
+ * (the broadcast lens), its pivot at its middle so it can turn on the stick that runs up inside it. The coloured swirl
+ * is glazed (the kit material's sheen), so it stays bright with the sun behind it. A flavour for each corner:
+ * strawberry, orange, blueberry and blackcurrant. (On the shop's corner it hangs from the flag's own place on the pole,
+ * turned to look at the lens there: LOLLY_UP and LOLLY_TURN.)
+ */
+const LOLLY_CELLS = 15;
+const LOLLY_CELL = 0.115;
+const LOLLY_UP = 0.72;
+const LOLLY_TURN = 0.7;
+const FLAVOURS = [[0xff3f86, 0xfff6fa], [0xff8a1a, 0xfff2b0], [0x2f86ff, 0xf2faff], [0x9b45f5, 0xffe6fb]] as const;
+export function lollipopGeometry(flavour: number): THREE.BufferGeometry {
+  const N = LOLLY_CELLS, C = (N - 1) / 2;
+  const [a, b] = FLAVOURS[flavour % FLAVOURS.length];
+  const g = new VoxelGrid(N, N, 3);
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+    const dx = x - C, dy = y - C, d = Math.hypot(dx, dy);
+    if (d > C + 0.4) continue;
+    // (Two arms of each colour winding out: a cell's colour is its angle, run on by how far out it is.)
+    const arm = (Math.atan2(dy, dx) / (Math.PI * 2)) * 3 + d / 5.2;
+    const c = d < 0.9 ? a : arm - Math.floor(arm) < 0.5 ? a : b;
+    const glaze = c === a ? FX.metal : FX.none;
+    g.set(x, y, 1, c, glaze);
+    // Its two faces stand a cell proud of a rounded edge.
+    if (d <= C - 0.7) {
+      g.set(x, y, 0, c, glaze);
+      g.set(x, y, 2, c, glaze);
+    }
+  }
+  return meshVoxels(g, { scale: LOLLY_CELL, pivot: [N / 2, N / 2, 1.5] });
 }
 
 /** The crest drawn on a canvas, `cell` px a cell, its top-left at (x, y). */
@@ -846,17 +882,22 @@ function part(nx: number, ny: number, nz: number, vu: number, pivot: [number, nu
   return m;
 }
 
-export type MascotKind = 'bear' | 'robot' | 'dragon';
+export type MascotKind = 'bear' | 'robot' | 'dragon' | 'dino' | 'shark';
+
+/** Every mascot the shop sells, by its id (one left out does not compile, so none can turn up as somebody else). */
+const MASCOT_KINDS: { readonly [id in Extract<DecorId, `mascot${string}`>]: MascotKind } = {
+  mascotbear: 'bear', mascotrobot: 'robot', mascotdragon: 'dragon', mascotdino: 'dino', mascotshark: 'shark',
+};
 
 /** The mascot a STADIUM STYLE id brings. */
 export function mascotKind(id: string): MascotKind {
-  return id === 'mascotrobot' ? 'robot' : id === 'mascotdragon' ? 'dragon' : 'bear';
+  return MASCOT_KINDS[id as keyof typeof MASCOT_KINDS] ?? 'bear';
 }
 
 /** What a mascot is doing: its idle act, a wave (kick off), its goal celebration, or its half time show. */
 type Act = 'idle' | 'wave' | 'dance';
 /** A mascot's own effect, where it happens in the mascot's space (x forward, y up, z right; metres at scale 1). */
-export type MascotFx = (kind: 'drum' | 'spark' | 'fire', x: number, y: number, z: number) => void;
+export type MascotFx = (kind: MascotFxKind, x: number, y: number, z: number) => void;
 
 /** Voxel size (m): a mascot stands about 3.3 m tall, a head and shoulders over the players. */
 const MV = 0.15;
@@ -871,11 +912,248 @@ const ROBOT_POSES: readonly (readonly [number, number, number, number, number, n
   [1.57, 1.57, 1.57, 1.57, -0.5, 0, -0.3],
 ];
 
+/** The parts of the T Rex and the shark: a body, a head with a jaw of its own, a tail, two arms and two legs. */
+interface BeastParts {
+  torso: THREE.Mesh;
+  head: THREE.Mesh;
+  jaw: THREE.Mesh;
+  tail: THREE.Mesh;
+  tailTip: THREE.Mesh | null;
+  armL: THREE.Mesh;
+  armR: THREE.Mesh;
+  legL: THREE.Mesh;
+  legR: THREE.Mesh;
+}
+
+const MOUTH = 0x8e1f30;
+/**
+ * Every mascot's head is drawn this much over size, and tails and the shark's jaw as much under: where one turns inside
+ * the body, or shuts inside the other, their sides would otherwise lie on the very same planes and shimmer.
+ */
+const ODD = 1.05;
+/** How high the T Rex's and the shark's bodies ride over their feet (m): the shark's is the middle of its belly. */
+const DINO_HIP = 4 * MV;
+const SHARK_HIP = 9 * MV;
+/** How far back the shark leans its body (radians from lying along the ground), and how its head comes back level. */
+const SHARK_LEAN = 0.98;
+const SHARK_NOD = -0.8;
+
+/**
+ * The BABY T REX: a head as big as the rest of it with half its eggshell still on (speckled in the club's colours),
+ * a deep toothy snout, tiny arms, three-toed feet, a club neckerchief, and a tail in two pieces that balances the head.
+ * The jaw is a cell narrower than the snout all round, so opening it never lays one face on another.
+ */
+function dinoParts(shirt: number, trim: number): BeastParts {
+  const V = MV;
+  const skin = 0x2db56c, dark = 0x16754a, belly = 0xffe39a, claw = 0xfff6de, shell = 0xfff4e0;
+  // (The second speckle: never cream on cream.)
+  const spot = trim === WHITE ? 0xffb43a : trim;
+  const leg = (): THREE.Mesh => part(6, 5, 5, V, [2.5, 5, 2.5], (x, y, z) => {
+    if (y === 0) return x === 5 ? (z % 2 ? null : claw) : x >= 1 ? skin : null;
+    if (y === 1) return x >= 1 && x <= 3 && z >= 1 && z <= 3 ? skin : null;
+    // (A big round thigh.)
+    if (x > 4 || ((x === 0 || x === 4) && (z === 0 || z === 4))) return null;
+    return skin;
+  });
+  const legL = leg(), legR = leg();
+  legL.position.set(0.12 * V, 5 * V, -3.1 * V);
+  legR.position.set(0.12 * V, 5 * V, 3.1 * V);
+
+  // ---- a pear of a body: how far it reaches back, forward and sideways, row by row
+  const lo = [-3, -4, -4, -4, -4, -4, -3, -3], hi = [3, 4, 4, 4, 3, 2, 1, 1], wide = [3, 4, 4, 4, 4, 3, 3, 2];
+  const torso = part(9, 8, 9, V, [4.5, 0, 4.5], (bx, y, bz) => {
+    const x = bx - 4, a = Math.abs(bz - 4), L = lo[y], H = hi[y], w = wide[y];
+    if (x < L || x > H || a > w) return null;
+    const edge = Math.min(x - L, H - x) + (w - a);
+    if (edge < (y >= 1 && y <= 4 ? 2 : 1)) return null;
+    // The neckerchief: a band round the neck and its point down the chest, edged in the second colour.
+    if (y === 6) return shirt;
+    if (x === H && y >= 3 && y <= 5 && a <= y - 3) return a === y - 3 ? trim : shirt;
+    if (x >= H - 1 && a <= 2) return y % 2 ? belly : shade(belly, 0.9);
+    // Dark bands over its back.
+    return x <= 0 && y >= 2 && (x + 9) % 3 === 0 ? dark : skin;
+  });
+  torso.position.y = DINO_HIP;
+
+  // ---- the tail
+  const tail = part(5, 5, 5, V, [5, 2.5, 2.5], (x, y, z) => {
+    if (Math.abs(y - 2) === 2 && Math.abs(z - 2) === 2) return null;
+    return y === 0 ? belly : x % 3 === 1 && y >= 2 ? dark : skin;
+  });
+  tail.position.set(-3.6 * V, 2.7 * V, 0);
+  tail.scale.setScalar(1 / ODD);
+  const tailTip = part(6, 3, 3, V, [6, 1.5, 1.5], (x, y, z) => {
+    if (x < 3 && (y !== 1 || z !== 1) && (x < 2 || Math.abs(y - 1) + Math.abs(z - 1) > 1)) return null;
+    return x % 3 === 1 && y >= 1 ? dark : skin;
+  });
+  tailTip.position.set(-4.2 * V, 0, 0);
+  tailTip.scale.setScalar(1 / ODD);
+  tail.add(tailTip);
+  torso.add(tail);
+
+  // ---- the head
+  const head = part(13, 12, 11, V, [3.5, 0, 5.5], (x, y, z) => {
+    const a = Math.abs(z - 5);
+    if (y >= 8) {
+      // The eggshell: a round dome, a big club-coloured speckle on each side of it.
+      const r = [1, 1, 2, 4][y - 8], cx = Math.abs(x - 3);
+      if (x > 6 || cx + a > 8 - r - (y === 8 ? 0 : y - 9) || (y >= 10 && (cx > 2 || a > 4)) || (y === 11 && a > 2)) return null;
+      const dot = (px: number, pz: number): boolean => x >= px && x <= px + 1 && z >= pz && z <= pz + 1;
+      if (y >= 10) return dot(4, 2) || dot(1, 6) ? shirt : dot(3, 5) ? spot : shell;
+      return (x >= 5 && z >= 6 && z <= 7) || (a >= 4 && x >= 2 && x <= 3) ? (z > 8 || x > 4 ? shirt : spot) : (x <= 1 && a <= 1) ? shirt : shell;
+    }
+    if (y === 0) {
+      // Upper teeth down the lip of the snout; the back of the mouth fills in to the neck.
+      if (x <= 3) return a <= 2 ? skin : null;
+      if (x === 12) return a <= 3 && a % 2 ? WHITE : null;
+      return a === 4 && x >= 7 && x % 2 ? WHITE : null;
+    }
+    if (x <= 6) {
+      if ((x === 0 || x === 6) && a === 5) return null;
+      // The shell's broken edge, a tooth of it every other cell (never over an eye).
+      if (y === 7 && (x === 0 || x === 6 || a === 5) && (x + z) % 2 === 0 && (x < 6 || a <= 1)) return shell;
+      // Big dark eyes wrapped round the corners of its face (one eye a side from anywhere), a glint in the top of each.
+      if (y >= 4 && y <= 6 && ((x === 6 && a >= 3) || (x === 5 && a === 5))) return y === 6 && a === 4 ? WHITE : INK;
+      if (y === 1 && x >= 4 && a <= 3) return MOUTH;
+      return x <= 3 && y >= 3 && x % 2 === 0 && a >= 3 ? dark : skin;
+    }
+    if (y > 3 || a > 4 || (x === 12 && a > 3) || (y === 3 && (a > 3 || x === 12))) return null;
+    if (y === 1 && x < 12 && a <= 3) return MOUTH;
+    return y === 3 && x === 11 && a === 2 ? INK : skin;
+  });
+  head.position.set(2.2 * V, 7.2 * V, 0);
+  const jaw = part(9, 3, 7, V, [0, 2, 3.5], (x, y, z) => {
+    const a = Math.abs(z - 3);
+    if (y === 0) return x >= 1 && x <= 7 && a <= 2 ? belly : null;
+    if (x === 8 && a === 3) return null;
+    if (y === 2) return (a === 3 && x >= 4 && x % 2 === 0) || (x === 8 && a % 2 === 0) ? WHITE : null;
+    return a <= 1 && x >= 2 && x <= 7 ? 0xff8a96 : a <= 2 && x <= 7 ? MOUTH : skin;
+  });
+  jaw.position.set(-0.5 * V, 0, 0);
+  head.add(jaw);
+  torso.add(head);
+
+  // ---- the tiny arms, two claws on each
+  const arm = (): THREE.Mesh => part(4, 2, 3, V, [0.5, 1.5, 1.5], (x, y, z) => {
+    if (x === 3) return y === 0 && z !== 1 ? claw : null;
+    return x === 0 && y === 0 ? null : skin;
+  });
+  const armL = arm(), armR = arm();
+  armL.position.set(3 * V, 4.4 * V, -3.3 * V);
+  armR.position.set(3 * V, 4.4 * V, 3.3 * V);
+  torso.add(armL, armR);
+  return { torso, head, jaw, tail, tailTip, armL, armR, legL, legR };
+}
+
+/**
+ * The SHARK on two legs: a round body standing nearly upright on a pair of skinny legs in club socks and big gold
+ * boots, white down its front, a tail fin behind, flippers for arms, and a shark's head: a tall dorsal fin over it, gills
+ * down the cheeks, a snout running to a point, and a wide grin of teeth above and below. Its body runs along x (tail to
+ * neck) and hangs from its own middle, so it can rear right up when it leaps.
+ */
+function sharkParts(shirt: number, trim: number): BeastParts {
+  const V = MV;
+  const blue = 0x3f8fd2, deep = 0x24598f, pale = 0xf4fafc, lips = 0xbcd6e8;
+  const leg = (): THREE.Mesh => part(6, 6, 4, V, [1.5, 6, 2], (x, y, z) => {
+    if (y === 0) return GOLD;
+    if (y === 1) return x <= 4 ? (x === 3 && z >= 1 && z <= 2 ? WHITE : GOLD) : null;
+    if (y <= 3) return x <= 3 ? (y === 3 ? trim : shirt) : null;
+    return x >= 1 && x <= 2 && z >= 1 && z <= 2 ? blue : null;
+  });
+  const legL = leg(), legR = leg();
+  legL.position.set(0, 6 * V, -2.4 * V);
+  legR.position.set(0, 6 * V, 2.4 * V);
+
+  const torso = part(10, 9, 9, V, [4, 4.5, 4.5], (x, y, z) => {
+    const cy = y - 4, cz = z - 4, r = x === 0 || x === 9 ? 3.4 : 4.4;
+    if (cy * cy + cz * cz > r * r) return null;
+    // (Nothing of the body in front of the jaw's hinge, or it would fill the open mouth; what shows behind is throat.)
+    const out = (x - 5.6) * 0.7 - (cy + 1.3) * 0.72;
+    if (out > 0.9) return null;
+    if (out > -0.6 && x >= 5 && cy <= 1) return MOUTH;
+    return y >= (x % 4 < 2 ? 5 : 4) ? blue : pale;
+  });
+  torso.position.y = SHARK_HIP;
+
+  // ---- the tail: a stalk and the big tail fin, taller above than below
+  const tail = part(9, 12, 5, V, [9, 4.5, 2.5], (x, y, z) => {
+    const cy = y - 4, cz = z - 2;
+    if (x >= 3) {
+      const r = x >= 6 ? 2.4 : 1.5;
+      if (cy * cy + cz * cz <= r * r) return cy < 0 && x >= 6 ? pale : blue;
+    }
+    if (cz !== 0) return null;
+    const lobe = cy >= 0 ? Math.floor(cy * 0.45) : Math.floor(-cy * 0.5);
+    return x >= Math.max(0, 2 - lobe) && x <= 4 - lobe ? (x === 4 - lobe ? deep : blue) : null;
+  });
+  tail.position.set(-2.6 * V, 1.4 * V, 0);
+  tail.scale.setScalar(1 / ODD);
+  torso.add(tail);
+
+  // ---- the head: the fin, a brow with the eyes under it, and the snout over the grin (hx 0 is the back of the skull)
+  const fin = [[0, 4], [0, 4], [-1, 3], [-1, 2], [-2, 1], [-2, 0]] as const;
+  const wide = [4, 5, 5, 5, 5, 4, 4, 3, 2, 1], top = [7, 8, 8, 8, 8, 5, 5, 5, 4, 4], under = [1, 1, 1, 1, 1, 1, 1, 1, 2, 3];
+  const head = part(12, 15, 11, V, [3.5, 3.5, 5.5], (x, y, z) => {
+    const hx = x - 2, a = Math.abs(z - 5);
+    if (y >= 9) {
+      const [f0, f1] = fin[y - 9];
+      if (hx < f0 || hx > f1 || a > (y === 9 && hx > f0 && hx < f1 ? 1 : 0)) return null;
+      return hx === f1 ? deep : blue;
+    }
+    if (hx < 0) return null;
+    const w = wide[hx];
+    if (y === 0) {
+      // The upper teeth, every other cell round the lip.
+      return (a === 4 && (hx === 4 || hx === 6)) || (hx === 7 && a <= 3 && a % 2 === 1) ? WHITE : null;
+    }
+    // (A low ridge down the middle of the snout, between the eyes.)
+    if (hx === 5 && y === 6 && a <= 1) return blue;
+    if (y > top[hx] || y < under[hx] || a > w || (y === 8 && a === 5)) return null;
+    if (hx === 4 && y >= 6 && a >= 2 && a <= 4) return y === 8 ? deep : a === 4 || (y === 7 && a === 3) ? WHITE : INK;
+    if (y === 1 && hx >= 1 && hx <= 6 && a < w) return MOUTH;
+    if (a === 5 && (hx === 1 || hx === 3) && y >= 3 && y <= 6) return deep;
+    return a === 5 && hx <= 2 && y <= 2 ? pale : blue;
+  });
+  head.position.set(5 * V, 0.8 * V, 0);
+  const jaw = part(7, 3, 9, V, [0, 2, 4.5], (x, y, z) => {
+    const a = Math.abs(z - 4), w = [4, 4, 4, 4, 3, 3, 2][x];
+    if (a > w) return null;
+    const lip = a === w || x === 6;
+    if (y === 0) return a < w && x < 6 ? pale : null;
+    if (y === 2) return lip && x >= 2 && (x === 6 ? a % 2 === 0 : x % 2 === 1) ? WHITE : null;
+    return lip ? lips : a <= 1 && x >= 1 ? 0xff8a96 : MOUTH;
+  });
+  jaw.position.set(-0.5 * V, -3.5 * V, 0);
+  jaw.scale.setScalar(0.9);
+  head.add(jaw);
+  torso.add(head);
+
+  // ---- flippers for arms, their front edges swept back
+  const reach = [1, 2, 2, 3, 3, 4, 4, 4];
+  const arm = (): THREE.Mesh => part(5, 8, 1, V, [2.5, 7.5, 0.5], (x, y) => (x >= 1 && x <= reach[y] ? (y <= 1 ? deep : blue) : null));
+  const armL = arm(), armR = arm();
+  armL.position.set(2.2 * V, 0.4 * V, -4.3 * V);
+  armR.position.set(2.2 * V, 0.4 * V, 4.3 * V);
+  torso.add(armL, armR);
+  return { torso, head, jaw, tail, tailTip: null, armL, armR, legL, legR };
+}
+
+/**
+ * The shark's snaps, in beats: the clap every crowd knows (one, two, one two three, one two three four, one, two), then
+ * a few beats of swimming on the spot before it goes round again.
+ */
+const CLAP: readonly number[] = [0, 1, 2, 2.5, 3, 4, 4.5, 5, 5.5, 6, 7];
+const CLAP_LOOP = 12;
+const CLAP_BEAT = 0.4;
+const ease = (k: number): number => k * k * (3 - 2 * k);
+const clamp01 = (k: number): number => Math.max(0, Math.min(1, k));
+
 /**
  * A touchline mascot with an act of its own: the BEAR drums on the big drum it wears, the ROBOT does the robot (a new
- * right-angle pose every beat, its hands sparking), the DRAGON flaps its wings and breathes fire into the air. Posed
- * every frame from its clock, nothing allocated. `onFx` gets its drum beats, sparks and fire (StadiumDecor and the
- * shop's stage play the effects).
+ * right-angle pose every beat, its hands sparking), the DRAGON flaps its wings and breathes fire into the air, the
+ * T REX looks about, stomps and roars, the SHARK snaps its jaws to the crowd's clap and leaps. Posed every frame from
+ * its clock, nothing allocated. `onFx` gets its drum beats, sparks, fire, dust and splashes (StadiumDecor and the shop's
+ * stage play the effects).
  */
 export class Mascot {
   readonly group = new THREE.Group();
@@ -889,11 +1167,14 @@ export class Mascot {
   private readonly legR: THREE.Mesh;
   private readonly wings: THREE.Mesh[] = [];
   private tail: THREE.Mesh | null = null;
+  /** The T Rex's and the shark's lower jaw (hinged at the back of the mouth) and the far half of their tails. */
+  private jaw: THREE.Mesh | null = null;
+  private tailTip: THREE.Mesh | null = null;
   private act: Act = 'idle';
   private actT = 0;
   private actDur = 0;
   private beat = -1;
-  /** When the dragon's first breath of a celebration goes off (s into it): the cutaway is timed to it. */
+  /** When the dragon's first breath (or roar, or leap) of a celebration goes off (s into it): the cutaway is timed to it. */
   private fireAt = 0.35;
   private readonly baseYaw: number;
   /** How far it has turned from its resting yaw to its celebration's (0..1). */
@@ -910,6 +1191,20 @@ export class Mascot {
     const V = MV;
     this.baseYaw = yaw;
     // Model space as the players: forward +x, up +y, right +z.
+    if (kind === 'dino' || kind === 'shark') {
+      const b = kind === 'dino' ? dinoParts(shirt, shirt2 === shirt ? WHITE : shirt2) : sharkParts(shirt, shirt2 === shirt ? WHITE : shirt2);
+      this.torso = b.torso;
+      this.head = b.head;
+      this.jaw = b.jaw;
+      this.tail = b.tail;
+      this.tailTip = b.tailTip;
+      this.armL = b.armL;
+      this.armR = b.armR;
+      this.legL = b.legL;
+      this.legR = b.legR;
+      this.stand(shirt, shirt2 === shirt ? WHITE : shirt2, x, z);
+      return;
+    }
     const metal = kind === 'robot';
     const fur = kind === 'bear' ? 0x9a6436 : kind === 'robot' ? 0xd3dbe6 : 0xe03a1e;
     const pale = kind === 'bear' ? 0xf0d2a0 : kind === 'robot' ? 0x4a5262 : 0xffd23a;
@@ -1048,7 +1343,8 @@ export class Mascot {
     if (kind === 'bear') {
       for (const a of [this.armL, this.armR]) {
         const stick = part(6, 1, 1, V, [0, 0.5, 0.5], (sx) => (sx >= 4 ? 0xec4a3e : 0xfff4dc));
-        stick.position.set(1 * V, -7 * V, 0);
+        // (A hair up from the paw's sole, so the two undersides never share a plane.)
+        stick.position.set(1 * V, -6.9 * V, 0);
         a.add(stick);
       }
     }
@@ -1072,6 +1368,12 @@ export class Mascot {
       }
     }
 
+    this.stand(shirt, trim, x, z);
+  }
+
+  /** Put it together on its plinth, at (x, z). */
+  private stand(shirt: number, trim: number, x: number, z: number): void {
+    this.head.scale.setScalar(ODD);
     this.rig.add(this.legL, this.legR, this.torso);
     // A low plinth in club colours, so it reads as part of the ground (and stands clear of the touchline's paint).
     const plinth = new THREE.Mesh(new BoxBuilder().box(0, 0.11, 0, 2.3, 0.22, 2.3, shirt, { top: shade(shirt, 1.12) }).box(0, 0.25, 0, 1.9, 0.08, 1.9, trim).build(), voxelMaterial);
@@ -1079,12 +1381,13 @@ export class Mascot {
     this.rig.position.y = 0.29;
     this.group.add(plinth, this.rig);
     this.group.position.set(x, 0, z);
-    this.group.rotation.y = yaw;
+    this.group.rotation.y = this.baseYaw;
   }
 
   /**
    * Start the goal celebration (7 s; the half time show is the same act, held a little longer). `fireAt`: when the
-   * dragon's first breath goes off, in seconds from now (the cutaway is cut to land on it).
+   * dragon's first breath (the T Rex's first roar, the shark's first big leap) goes off, in seconds from now (the
+   * cutaway is cut to land on it).
    */
   dance(dur = 7, fireAt = 0.35): void {
     this.act = 'dance';
@@ -1143,16 +1446,24 @@ export class Mascot {
     lR.rotation.set(0, 0, 0);
     for (const w of this.wings) w.rotation.set(Math.sign(w.position.z) * 0.35, 0, 0);
     if (this.tail) this.tail.rotation.set(0, Math.sin(time * 1.8) * 0.45, -0.35);
+    if (this.jaw) this.jaw.rotation.set(0, 0, 0);
     const t = this.act === 'idle' ? time : this.actT;
     const dance = this.act === 'dance';
     if (this.kind === 'bear') this.poseBear(t, dance);
     else if (this.kind === 'robot') this.poseRobot(t, dance);
+    else if (this.kind === 'dino') this.poseDino(t, dance);
+    else if (this.kind === 'shark') this.poseShark(t, dance);
     else this.poseDragon(t, dance);
     if (this.act === 'wave') {
       // One arm up and waving, a little hop, whoever it is (the robot waves in steps).
       const k = Math.min(1, this.actT / 0.25) * Math.min(1, (this.actDur - this.actT) / 0.3);
       const sw = Math.sin(this.actT * 9);
-      aR.rotation.set(-(2.5 + (this.kind === 'robot' ? Math.sign(sw) * 0.3 : sw * 0.35)) * k, 0, 0.2 * k);
+      // (The T Rex's arms are too short to go up: it looks you in the eye and waves both hands for all it is worth.)
+      if (this.kind === 'dino') {
+        h.rotation.y *= 1 - k;
+        aL.rotation.set(0, 0.6 * k, (0.7 - sw * 0.7) * k);
+        aR.rotation.set(0, -0.6 * k, (0.7 + sw * 0.7) * k);
+      } else aR.rotation.set(-(2.5 + (this.kind === 'robot' ? Math.sign(sw) * 0.3 : sw * 0.35)) * k, 0, 0.2 * k);
       rig.position.y += Math.abs(Math.sin(this.actT * 5)) * 0.14 * k;
       h.rotation.x += -0.12 * k;
     }
@@ -1267,6 +1578,134 @@ export class Mascot {
       this.onFx?.('fire', 0.75, 0.29 + 13 * MV + 1.35, 0);
     }
   }
+
+  /**
+   * The T Rex: at rest it looks left, holds, looks right, holds (its tail swinging the other way to balance the head),
+   * patting its little hands. Celebrating, it stomps from foot to foot, dust flying, then plants itself and roars.
+   */
+  private poseDino(t: number, dance: boolean): void {
+    const { torso, head: h, armL: aL, armR: aR, legL: lL, legR: lR } = this;
+    const jaw = this.jaw!, tail = this.tail!, tip = this.tailTip!;
+    torso.position.y = DINO_HIP;
+    lL.position.y = lR.position.y = 5 * MV;
+    if (!dance) {
+      // Six seconds: a look each way and a tilt of the head at the lens in between.
+      const c = t % 6;
+      const look = ease(clamp01(c / 0.5)) - ease(clamp01((c - 1.7) / 0.5)) - ease(clamp01((c - 3) / 0.5)) + ease(clamp01((c - 4.7) / 0.5));
+      const cock = ease(clamp01((c - 2.1) / 0.25)) * (1 - ease(clamp01((c - 2.8) / 0.25)));
+      const sway = Math.sin(t * 2.1);
+      h.rotation.set(cock * 0.22, look * 0.62, 0.05 + sway * 0.03);
+      torso.rotation.set(0, look * 0.12, -0.06 + sway * 0.02);
+      torso.position.y += sway * 0.02;
+      tail.rotation.set(0, look * 0.4 + sway * 0.12, -0.3);
+      tip.rotation.set(0, look * 0.4 + Math.sin(t * 2.1 - 0.9) * 0.22, -0.3);
+      // A peep with the tilt, and its hands patting.
+      jaw.rotation.z = -0.06 - cock * 0.3;
+      const pat = Math.max(0, Math.sin(t * 5)) * 0.35;
+      aL.rotation.set(0, -0.25, -0.1 + pat);
+      aR.rotation.set(0, 0.25, 0.25 - pat);
+      return;
+    }
+    // A roar every 2.6 s (the first at fireAt): 0.35 s rearing back, a second of roar, then four stomps.
+    const tt = t - (this.fireAt - 0.35);
+    const c = tt < 0 ? 1.55 + (((tt % 1.05) + 1.05) % 1.05) : tt % 2.6;
+    const roar = c < 0.35 ? 0 : c < 1.4 ? Math.min(1, (c - 0.35) / 0.08) * Math.min(1, (1.4 - c) / 0.12) : 0;
+    const rear = c < 0.35 ? ease(c / 0.35) : c < 1.4 ? 1 : Math.max(0, 1 - (c - 1.4) / 0.15);
+    const shake = Math.sin(t * 46) * roar;
+    // The stomps: a foot up and slammed down every 0.2625 s, left then right.
+    const step = 0.2625;
+    const n = c >= 1.55 ? Math.min(3, Math.floor((c - 1.55) / step)) : -1;
+    const f = n < 0 ? 0 : (c - 1.55) / step - n;
+    const up = n < 0 ? 0 : Math.sin(Math.PI * Math.min(1, f / 0.8));
+    const side = n % 2 ? 1 : -1;
+    const foot = n % 2 ? lR : lL;
+    foot.rotation.z = up * 0.95;
+    // (Lifted as it swings, so the heel never dips into the plinth.)
+    foot.position.y += up * 1.5 * MV;
+    torso.rotation.set(-side * up * 0.16, 0, -0.06 + rear * (c < 0.35 ? 0.34 : 0.2 - roar * 0.12) + shake * 0.012);
+    torso.position.y += up * 0.12;
+    h.rotation.set(side * up * 0.12 + shake * 0.03, 0, (c < 0.35 ? -0.25 : 0.42 * Math.max(roar, 0.2)) * rear + up * 0.12);
+    jaw.rotation.z = -0.06 - (0.72 + shake * 0.05) * roar - up * 0.12;
+    // (The tail stays up as it leans back: clear of the ad boards behind it.)
+    tail.rotation.set(0, side * up * 0.3 + shake * 0.05, -0.3 - Math.max(0, torso.rotation.z) * 1.2 - up * 0.15);
+    tip.rotation.set(0, side * up * 0.4 + Math.sin(t * 9) * 0.25 * rear, -0.3 - up * 0.2);
+    aL.rotation.set(-0.5 * rear, 0.5 * rear, 0.2 + rear * 0.5 + up * 0.4 + shake * 0.1);
+    aR.rotation.set(0.5 * rear, -0.5 * rear, 0.2 + rear * 0.5 + up * 0.4 - shake * 0.1);
+    if (!this.live) return;
+    // Its beats: each foot as it lands (dust), and the roar.
+    const at = c < 0.35 ? 0 : c < 1.55 ? 1 : 2 + n + (f >= 0.8 ? 1 : 0);
+    if (at === this.beat) return;
+    this.beat = at;
+    if (at === 1) {
+      this.onFx?.('roar', 1.9, 0.29 + 13.5 * MV, 0);
+      this.onFx?.('dust', 0.1, 0.32, 0);
+    } else if (at > 2) this.onFx?.('dust', 0.25, 0.32, (n % 2 ? 1 : -1) * 3.1 * MV);
+  }
+
+  /**
+   * The shark: at rest it swims on the spot and snaps its jaws to the crowd's clap. Celebrating, it leaps clean out of
+   * its boots' prints, jaws wide, turning right round every other time, comes down with a splash and snaps twice.
+   */
+  private poseShark(t: number, dance: boolean): void {
+    const { rig, torso, head: h, armL: aL, armR: aR, legL: lL, legR: lR } = this;
+    const jaw = this.jaw!, tail = this.tail!;
+    const swim = Math.sin(t * (dance ? 9 : 3));
+    torso.position.y = SHARK_HIP;
+    if (!dance) {
+      const u = (t / CLAP_BEAT) % CLAP_LOOP;
+      let i = CLAP.length - 1;
+      while (CLAP[i] > u) i--;
+      const to = i + 1 < CLAP.length ? CLAP[i + 1] : CLAP_LOOP;
+      const f = (u - CLAP[i]) / (to - CLAP[i]);
+      const clap = i < CLAP.length - 1;
+      // The jaw opens after a snap and shuts hard on the next (over the rest it only grins, and winds up at the end).
+      const g = clap ? f : clamp01((f - 0.86) / 0.14);
+      const open = g < 0.55 ? ease(g / 0.55) : 1 - ((g - 0.55) / 0.45) ** 3;
+      const kick = clap ? Math.max(0, 1 - f * 3) : 0;
+      jaw.rotation.z = -0.22 - open * 0.5;
+      rig.rotation.y = swim * 0.22;
+      torso.rotation.set(0, 0, SHARK_LEAN + open * 0.04);
+      torso.position.y -= kick * 0.05;
+      h.rotation.set(swim * 0.05, 0, SHARK_NOD + open * 0.14 - kick * 0.05);
+      tail.rotation.set(0, -Math.sin(t * 3 - 0.7) * 0.5, -1.2);
+      aL.rotation.set(0.6 + open * 0.35, 0, -0.75);
+      aR.rotation.set(-0.6 - open * 0.35, 0, -0.75);
+      if (this.live && this.act !== 'wave' && i !== this.beat) {
+        this.beat = i;
+        // (A note off the slow snaps only: the touchline stays calm.)
+        if (Number.isInteger(CLAP[i]) && CLAP[i] % 3 !== 2) this.onFx?.('snap', 1.7, 0.29 + 12.5 * MV, 0);
+      }
+      return;
+    }
+    // A leap every 1.7 s (at the top of the first just after fireAt), two snaps between.
+    const tt = t - (this.fireAt - 0.35);
+    const b = Math.floor(tt / 1.7);
+    const c = tt < 0 ? 1.1 + (((tt % 0.6) + 0.6) % 0.6) : tt - b * 1.7;
+    const f = clamp01((c - 0.22) / 0.72);
+    const air = c > 0.22 && c < 0.94 ? 4 * f * (1 - f) : 0;
+    const dip = c < 0.22 ? ease(c / 0.22) : c >= 0.94 && c < 1.12 ? 1 - (c - 0.94) / 0.18 : 0;
+    const reared = c < 0.22 ? 0 : c < 0.94 ? ease(clamp01(f / 0.3)) * (1 - ease(clamp01((f - 0.7) / 0.3))) : 0;
+    const s = c >= 1.1 ? ((c - 1.1) / 0.3) % 1 : 0;
+    const snap = c >= 1.1 ? (s < 0.55 ? ease(s / 0.55) : 1 - ((s - 0.55) / 0.45) ** 3) : 0;
+    rig.position.y += air * 0.8;
+    torso.position.y -= dip * 0.2;
+    torso.rotation.set(swim * 0.05, 0, SHARK_LEAN - dip * 0.14 + reared * 0.3);
+    h.rotation.set(swim * 0.05, 0, SHARK_NOD + snap * 0.16 + reared * 0.1);
+    jaw.rotation.z = -0.22 - Math.max(snap * 0.55, reared * 0.7);
+    tail.rotation.set(0, -Math.sin(t * 9 - 0.7) * 0.55, -1.2 - reared * 0.1);
+    const flap = reared * (1.1 + Math.sin(t * 24) * 0.35);
+    aL.rotation.set(0.6 + flap + snap * 0.4, 0, -0.75);
+    aR.rotation.set(-0.6 - flap - snap * 0.4, 0, -0.75);
+    lL.rotation.z = -reared * 0.55;
+    lR.rotation.z = -reared * 0.25;
+    if (b % 2 === 1) this.group.rotation.y += ease(f) * TAU;
+    if (!this.live) return;
+    const at = c < 0.94 ? 0 : c < 1.4 ? 1 : 2;
+    if (at === this.beat) return;
+    this.beat = at;
+    if (at === 1 && tt >= 0) this.onFx?.('splash', 0.2, 0.32, 0);
+    else if (at === 2) this.onFx?.('snap', 1.7, 0.29 + 12.5 * MV, 0);
+  }
 }
 
 // ------------------------------------------------------------------ the decor
@@ -1314,8 +1753,9 @@ export class StadiumDecor {
   private flags: THREE.Mesh[] = [];
   private glowNets: THREE.MeshBasicMaterial[] = [];
   private fireFlags = false;
-  /** PINWHEEL FLAGS: the corner pinwheels spin (their angle, run on faster in a party). */
+  /** PINWHEEL FLAGS: the corner pinwheels spin (their angle, run on faster in a party); LOLLIPOP FLAGS turn slowly. */
   private pinwheel = false;
+  private lollies = false;
   private spin = 0;
   /** FAIRY LIGHTS, the BEACH BALLS (and how hard they are bounced, 0..1) and the HOT AIR BALLOONS. */
   private fairy: FairyLights | null = null;
@@ -1386,7 +1826,7 @@ export class StadiumDecor {
       this.mascot.onFx = (what, x, y, z) => this.mascotFx(what, x, y, z);
       this.add(this.a.pitch, this.mascot.group);
     }
-    this.kitFx = !!(sl.flags === 'flagfire' || sl.mascot);
+    this.kitFx = !!(sl.flags === 'flagfire' || sl.flags === 'flagcandy' || sl.mascot);
   }
 
   private add(parent: THREE.Object3D, o: THREE.Object3D): void {
@@ -1449,6 +1889,11 @@ export class StadiumDecor {
     const { shirt, shirt2 } = this.style;
     this.fireFlags = id === 'flagfire';
     this.pinwheel = id === 'flagpinwheel';
+    this.lollies = id === 'flagcandy';
+    if (this.lollies) {
+      this.buildLollies();
+      return;
+    }
     // A tall pole and a big flag: club colours, chequered, a flickering flame, or a pinwheel facing the lens.
     const flagGeo = cornerFlagGeometry(id, shirt, shirt2);
     const poleGeo = new BoxBuilder().box(0, 1.25, 0, 0.09, 2.5, 0.09, id === 'flagcheck' ? WHITE : shirt2).build();
@@ -1467,6 +1912,32 @@ export class StadiumDecor {
         this.flags.push(flag);
         this.add(this.a.pitch, pole);
       }
+    }
+  }
+
+  /** LOLLIPOP FLAGS: a white stick with a bow in the club's colours, and a sweet of its own flavour on every corner. */
+  private buildLollies(): void {
+    const { shirt, shirt2 } = this.style;
+    const top = 2.55;
+    const stick = new BoxBuilder().box(0, top / 2, 0, 0.12, top, 0.12, 0xfffaf0);
+    // (The bow: two loops and a knot under the sweet, its tails hanging down the front.)
+    const y = top - (LOLLY_CELLS * LOLLY_CELL) / 2 - 0.16;
+    stick.box(-0.24, y, 0.03, 0.3, 0.26, 0.14, shirt).box(0.24, y, 0.03, 0.3, 0.26, 0.14, shirt).box(0, y, 0.05, 0.19, 0.17, 0.2, shirt2);
+    stick.box(-0.13, y - 0.24, 0.1, 0.1, 0.26, 0.05, shirt).box(0.13, y - 0.24, 0.1, 0.1, 0.26, 0.05, shirt);
+    const stickGeo = stick.build();
+    this.geos.push(stickGeo);
+    for (let i = 0; i < 4; i++) {
+      const pole = new THREE.Mesh(stickGeo, voxelMaterial);
+      pole.position.set((i % 2 ? 1 : -1) * HALF_L, 0, (i < 2 ? -1 : 1) * HALF_W);
+      pole.castShadow = true;
+      const geo = lollipopGeometry(i);
+      this.geos.push(geo);
+      const sweet = new THREE.Mesh(geo, charMaterialFor(geo));
+      sweet.position.y = top;
+      sweet.castShadow = true;
+      pole.add(sweet);
+      this.flags.push(sweet);
+      this.add(this.a.pitch, pole);
     }
   }
 
@@ -2308,8 +2779,8 @@ export class StadiumDecor {
     }
   }
 
-  /** The mascot's drum beat, sparks or fire, at a point in its own space (it stands on the pitch group). */
-  private mascotFx(what: 'drum' | 'spark' | 'fire', x: number, y: number, z: number): void {
+  /** The mascot's drum beat, sparks, fire, dust, splash and the rest, at a point in its own space (it stands on the pitch group). */
+  private mascotFx(what: MascotFxKind, x: number, y: number, z: number): void {
     const m = this.mascot;
     if (!m) return;
     const yaw = m.group.rotation.y;
@@ -2318,7 +2789,7 @@ export class StadiumDecor {
     const wx = g.x + fx * x - fz * z;
     const wz = g.z + fz * x + fx * z;
     const wy = this.a.pitch.position.y + y;
-    this.play(what === 'fire' ? DRAGON_BREATH : what === 'drum' ? BEAR_DRUM : ROBOT_SPARK, wx, wy, wz, fx, fz, this.pal);
+    this.play(MASCOT_SHOWS[what], wx, wy, wz, fx, fz, this.pal);
   }
 
   // ------------------------------------------------------------------ the frame
@@ -2430,10 +2901,17 @@ export class StadiumDecor {
     this.mascot?.update(dt, time);
     this.stepShows(dt);
     if (this.pinwheel) this.spin += dt * (this.partyT > 0 ? 12 : 4.5);
+    else if (this.lollies) this.spin += dt * (this.partyT > 0 ? 3.2 : 0.7);
     for (let i = 0; i < this.flags.length; i++) {
       const f = this.flags[i];
       if (this.pinwheel) {
         f.rotation.z = -this.spin * (1 + i * 0.06);
+        continue;
+      }
+      if (this.lollies) {
+        // The swirl turns in on itself, and the whole sweet sways a little on its stick (never edge on to the lens).
+        f.rotation.z = this.spin + i * 0.8;
+        f.parent!.rotation.y = Math.sin(time * 1.1 + i * 1.7) * 0.28;
         continue;
       }
       f.rotation.y = Math.sin(time * 3 + i * 1.3) * 0.4;

@@ -22,7 +22,7 @@ import { localDay } from '../core/day';
 import { BOTTOM_DIVISION, STAT_SHORT, KEY_STATS, SQUAD_MAX, clubRating, type ClubState } from '../meta/career';
 import { PRESET_CLUBS, makeTeam } from '../meta/data';
 import {
-  BUNDLES, BUNDLE_OFF, CAT_LABEL, FREE_AD_COINS, FREE_AD_DAILY_CAP, LOOK_WHO, PACKS, PACK_OVR_CAP, PACK_TOKENS, RARITIES, RARITY_OVR, SHOP_CATS,
+  BUNDLES, PHONE_SETS, BUNDLE_OFF, CAT_LABEL, FREE_AD_COINS, freeAdCoins, FREE_AD_DAILY_CAP, LOOK_WHO, PACKS, PACK_OVR_CAP, PACK_TOKENS, RARITIES, RARITY_OVR, SHOP_CATS,
   SLOT_LABEL, DEAL_OFF, ITEM_TIER_NAMES, bundleItems, bundleMissing, bundleOf, bundlePrice, bundleValue, buyBundle, buyItem, cardWageRoom, claimFreeAd,
   dailyDeal, equipItem, equippedId, equippedSlots, featuredShelf, freeAdsLeft, freePackReady, isEquipped, isSlotCat, itemKey, itemTier,
   makeRoom, markSeen, nextDeal, openPack, owns, packLevel, packPrice, pendingCard, priceOn, releaseCandidate, rerollDeal, scoutTokens, seasonPassItems, sellCard,
@@ -32,7 +32,7 @@ import {
 import { ADBLOCKER_NOTE, ads } from '../platform/ads';
 import { buzz } from '../platform/haptics';
 import {
-  FIRST_BUY_MULT, PRODUCT_DOUBLER, PRODUCT_NOADS, PRODUCT_PRO, PRODUCT_STARTER, entryOf, iap, proOffered, setOffered, type IapGrant, type IapProduct,
+  FIRST_BUY_MULT, PRODUCT_DOUBLER, PRODUCT_NOADS, PRODUCT_PRO, PRODUCT_STARTER, entryOf, iap, proOffered, setCredit, setOffered, type IapGrant, type IapProduct,
 } from '../platform/iap';
 import { atmosphereOf, decorBonusParts, decorBonusShort, INCOME_CAP } from '../meta/atmosphere';
 import {
@@ -42,7 +42,7 @@ import {
 import { AD_CAPS, adsLeft, claimDailyGems, useAd } from '../meta/loops';
 import { syncNetwork } from '../meta/premium';
 import { syncMasteryRewards } from '../meta/mastery';
-import { buyPassWithGems, buySignatureSet, equipSignatureSet, passActive, passTotals, signatureMissing, signaturePrice, signatureSet, signatureSets, syncSignatureEntitlements, tickPassSeason } from '../meta/pass';
+import { buyPassWithGems, buySignaturePiece, buySignatureSet, equipSignatureSet, passActive, passTotals, signatureMissing, signaturePrice, signatureSet, signatureSets, syncSignatureEntitlements, tickPassSeason } from '../meta/pass';
 import { cycleAwards } from '../meta/passAwards';
 import { openBadges } from './badges';
 import type { GroundState } from '../meta/ground';
@@ -182,12 +182,17 @@ const SLOTS: { readonly [k in 'look' | 'decor']: readonly string[] } = {
 };
 /** The chip words (short, no hyphens). */
 const SLOT_CHIP: { readonly [k: string]: string } = {
-  hair: 'HAIR', head: 'HEAD', arm: 'ARMBAND', boots: 'BOOTS', gloves: 'GLOVES', shades: 'SHADES',
+  squad: 'SQUAD SKINS', hair: 'HAIR', head: 'HEAD', arm: 'ARMBAND', boots: 'BOOTS', gloves: 'GLOVES', shades: 'SHADES',
   pitch: 'PITCH', net: 'NETS', flags: 'FLAGS', seats: 'SEATS', tifo: 'CROWD', kickoff: 'KICK OFF', lights: 'LIGHTS', mascot: 'MASCOT',
 };
 
 /** Kits and looks with a glowing part (the stage offers the NIGHT view for them). */
-const GLOWS = new Set(['inferno', 'bolt', 'galaxy', 'neonglow', 'pass10', 'pass11', 'headband', 'halo', 'flamehair', 'bootneon', 'bootlight', 'shadestar', 'glovefire']);
+const GLOWS = new Set(['deepsea', 'squadrobot', 'inferno', 'bolt', 'galaxy', 'neonglow', 'pass10', 'pass11', 'headband', 'halo', 'flamehair', 'bootneon', 'bootlight', 'shadestar', 'glovefire']);
+
+/** What the whole team turns into, as a set's card says it. */
+const SQUAD_WORD: { readonly [k: string]: string } = {
+  squadrobot: 'ROBOTS', squadastro: 'ASTRONAUTS', squadgold: 'GOLD STATUES', squaddino: 'DINOSAURS', squadshark: 'SHARKS', squadginger: 'GINGERBREAD MEN',
+};
 
 const RARITY_NAME: { readonly [k in Rarity]: string } = { common: 'COMMON', rare: 'RARE', epic: 'EPIC', legend: 'LEGEND' };
 
@@ -373,6 +378,9 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
   const offGrant = iap.onGrant((g: IapGrant) => {
     shownCoins = Math.min(shownCoins, save.coins - g.coins);
     if (g.items.includes(itemKey('ball', 'gold'))) equipItem(save, 'ball', 'gold');
+    // (A set just paid for goes on at once, whole: nobody should have to go looking for what he bought.)
+    const bought = g.restored ? undefined : entryOf(g.productId);
+    if (bought?.set) for (const it of bought.items) equipItem(save, it.cat, it.id);
     // (This draw runs the wallet up: nothing may redraw over it right after. A restore in flight keeps its button waiting.)
     if (busy !== 'restore') busy = '';
     app.persist();
@@ -469,7 +477,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     } else if (sec === 'coins') {
       const extra = [
         ads.portal !== 'none' ? freeHtml(false) : '',
-        doubler && !doubler.owned ? offer('doubler', doubler, pixelIcon('bolt', '#ffd23a', 3), 'COIN DOUBLER', 'EVERY MATCH PAYS X2', 'btn-white') : '',
+        doubler && !doubler.owned ? offer('doubler', doubler, pixelIcon('bolt', '#ffd23a', 3), 'COIN DOUBLER', 'MATCH FEES X2', 'btn-white') : '',
       ].filter(Boolean);
       main = `<div class="sh-iaps">${COIN_OFFERS.map(swap).join('')}</div>
         <div class="sh-offers n${extra.length}">${extra.join('')}</div>`;
@@ -478,14 +486,14 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       // The PRO bundle only appears while neither permanent benefit is owned.
       const list2 = [
         pro && proOffered(save) ? offer('pro', pro, pixelIcon('crown', '#ffd23a', 3), 'PRO BUNDLE', `NO ADS + DOUBLER + ${fmt(pro.gems)} GEMS`, 'btn-yellow') : '',
-        starter && !starter.owned ? offer('starter', starter, pixelIcon('ball', '#ffd23a', 3), 'STARTER PACK', `${fmt(starter.coins)} COINS + ${fmt(starter.gems)} GEMS + GOLD BALL`, 'btn-yellow') : '',
+        starter && !starter.owned ? offer('starter', starter, pixelIcon('ball', '#ffd23a', 3), 'STARTER PACK', `${fmt(starter.coins)} COINS + ${fmt(starter.gems)} GEMS${owns(save, 'ball', 'gold') ? '' : ' + GOLD BALL'}`, 'btn-yellow') : '',
         noAds ? offer('noads', noAds, pixelIcon('film', '#fff', 3), 'REMOVE ADS', 'NO AD BREAKS, FOR GOOD', 'btn-red') : '',
-        doubler ? offer('doubler', doubler, pixelIcon('bolt', '#ffd23a', 3), 'COIN DOUBLER', 'EVERY MATCH PAYS X2, FOR GOOD', 'btn-white') : '',
+        doubler ? offer('doubler', doubler, pixelIcon('bolt', '#ffd23a', 3), 'COIN DOUBLER', 'MATCH FEES X2, FOR GOOD', 'btn-white') : '',
         // The themed sets: their parts named, and gone from here once the player has any of them (iap.ts setOffered).
         ...list.flatMap((p) => {
           const b = BUNDLES.find((x) => x.id === entryOf(p.id)?.set);
           if (!b || (!p.owned && !setOffered(save, { items: b.parts }))) return [];
-          return [offer('set', p, pixelIcon('star', b.accent, 3), b.name.toUpperCase(), b.parts.map((x) => CAT_LABEL[x.cat].toUpperCase()).join(', '), 'btn-blue')];
+          return [offer('set', p, pixelIcon('star', b.accent, 3), b.name.toUpperCase(), p.owned ? 'YOURS, ALL OF IT' : setDealText(b, p.gems), 'btn-blue')];
         }),
       ].filter(Boolean);
       main = list2.length
@@ -546,6 +554,9 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       </section>`;
   };
 
+  /** What a watched ad pays: more with every division up in the phone apps (meta/shop.ts freeAdCoins). */
+  const adCoins = (): number => (ads.portal === 'app' ? freeAdCoins(careerState(app).season?.division ?? BOTTOM_DIVISION) : FREE_AD_COINS);
+
   /** FREE COINS from a rewarded ad: a compact offer beside the store's, or the one big card on a portal. */
   const freeHtml = (big: boolean): string => {
     const left = freeAdsLeft(save, localDay());
@@ -554,13 +565,13 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     // (As FREE GEMS: the film icon on the button and WATCH AN AD in words beside it; switched off, saying why, when
     // no ad can be offered.)
     const off = adOffText();
-    const label = state === 'done' ? 'DONE TODAY' : state === 'none' ? off.label : state === 'wait' ? 'ONE MOMENT' : `${adIcon()}+${FREE_AD_COINS}`;
+    const label = state === 'done' ? 'DONE TODAY' : state === 'none' ? off.label : state === 'wait' ? 'ONE MOMENT' : `${adIcon()}+${adCoins()}`;
     const note = state === 'done' ? 'BACK TOMORROW' : state === 'none' ? off.note
-      : big ? `WATCH AN AD FOR ${FREE_AD_COINS}${sep()}${left} OF ${FREE_AD_DAILY_CAP} LEFT TODAY` : `WATCH AN AD${sep()}${left} LEFT TODAY`;
+      : big ? `WATCH AN AD FOR ${adCoins()}${sep()}${left} OF ${FREE_AD_DAILY_CAP} LEFT TODAY` : `WATCH AN AD${sep()}${left} LEFT TODAY`;
     return `<section class="sh-offer free ${big ? 'big' : ''}">
         <span class="sh-offart" aria-hidden="true">${coinPile(3)}</span>
         <div class="sh-offtxt"><b>FREE COINS</b><small class="sh-left ${state}">${note}</small></div>
-        <button class="btn btn-yellow sh-offbuy sh-watch ${big ? 'btn-lg' : ''}" data-a="ad" ${state === 'go' ? '' : 'disabled'} aria-label="Watch an ad for ${FREE_AD_COINS} coins">${label}</button>
+        <button class="btn btn-yellow sh-offbuy sh-watch ${big ? 'btn-lg' : ''}" data-a="ad" ${state === 'go' ? '' : 'disabled'} aria-label="Watch an ad for ${adCoins()} coins">${label}</button>
       </section>`;
   };
 
@@ -581,11 +592,12 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     let url = stills.get(job.key);
     if (!url) {
       // (A kit faces the lens at the start of its turn; a stadium style once its diorama is going; a set as it lines up.)
-      const t = job.show.cat === 'goalfx' || job.show.cat === 'trail' ? undefined : job.show.cat === 'decor' ? 2.2 : job.show.cat === 'bundle' ? 0.6 : job.show.cat === 'kit' ? 0.01 : 1;
+      const t = job.show.cat === 'goalfx' || job.show.cat === 'trail' || job.show.cat === 'celebration' ? undefined : job.show.cat === 'decor' ? 2.2 : job.show.cat === 'bundle' ? 0.6 : job.show.cat === 'kit' ? 0.01 : 1;
       url = stage.still(job.show, t, 144) ?? undefined;
       if (url) stills.set(job.key, url);
     }
-    const sel = job.show.cat === 'bundle' ? `.sh-set[data-set="${CSS.escape(job.show.id)}"] .sh-art` : `.sh-tile[data-cat="${job.show.cat}"][data-id="${CSS.escape(job.show.id)}"] .sh-art`;
+    // (A set of celebrations wears the still of its first: data-still names whose picture a set's tile is waiting for.)
+    const sel = `.sh-art[data-still="${CSS.escape(job.key)}"], ` + (job.show.cat === 'bundle' ? `.sh-set[data-set="${CSS.escape(job.show.id)}"] .sh-art` : `.sh-tile[data-cat="${job.show.cat}"][data-id="${CSS.escape(job.show.id)}"] .sh-art`);
     if (url) scr.panel.querySelectorAll<HTMLElement>(sel).forEach((art) => (art.innerHTML = `<img class="sh-img" src="${url}" alt="" draggable="false">`));
     if (stillQueue.length) stillRaf = requestAnimationFrame(takeStill);
   };
@@ -619,7 +631,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       url = stills.get(key);
       if (!url && stage.ok) {
         const at: { [k: string]: number } = { classic: 0.4, knee: 1.5, shush: 1.6, plane: 0.9, robot: 0.6, backflip: 1.32, pile: 2.6 };
-        url = stage.still({ cat: it.cat, id: it.id }, it.cat === 'ball' ? 0.95 : at[it.id] ?? 1, 144) ?? undefined;
+        url = stage.still({ cat: it.cat, id: it.id }, it.cat === 'ball' ? 0.95 : at[it.id], 144) ?? undefined;
         if (url) stills.set(key, url);
       }
     } else url = queueStill({ cat: it.cat, id: it.id });
@@ -842,6 +854,9 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
 
   // ---- FEATURED: this week's shelf and the sets
 
+  /** What a set shows of itself: the team in all of it, or, a set of celebrations, the first of them being played. */
+  const setShow = (b: Bundle): StageShow => (b.parts.every((p) => p.cat === 'celebration') ? { cat: 'celebration', id: b.parts[0].id } : { cat: 'bundle', id: b.id });
+
   /** A set's tile: its still, name, what you own of it and its price (or COMPLETE). */
   const setTileHtml = (b: Bundle, hero = false): string => {
     const items = bundleItems(b);
@@ -850,14 +865,14 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     const price = bundlePrice(save, b);
     const done = missing.length === 0;
     const sel = feat.kind === 'set' && feat.id === b.id;
-    const url = queueStill({ cat: 'bundle', id: b.id });
+    const url = queueStill(setShow(b));
     const tag = done ? '<em class="sh-tag on">COMPLETE</em>' : `<em class="sh-tag price ${save.coins >= price ? 'buy' : 'poor'}">${coin(price)}</em>`;
     return `<button class="sh-set ${hero ? 'hero' : ''} ${sel ? 'sel' : ''}" data-a="feat" data-k="set" data-set="${b.id}" style="--sb:${b.bg};--sa:${b.accent}" aria-pressed="${sel}"
         aria-label="${esc(b.name)}, ${have} of ${items.length} owned, ${done ? 'complete' : `${price} coins`}">
         ${hero ? '<i class="sh-new feat">THIS WEEK</i>' : ''}
         ${have > 0 && !done ? `<i class="sh-new prog">${have}/${items.length}</i>` : ''}
-        <span class="sh-art">${url ? `<img class="sh-img" src="${url}" alt="" draggable="false">` : pixelIcon('gift', '#fff', 5)}</span>
-        <span class="sh-settxt"><b>${esc(b.name.toUpperCase())}</b><small>${done ? 'ALL 6 OWNED' : have ? `COMPLETE THE SET: ${missing.length} LEFT` : `${items.length} LOOKS, ${BUNDLE_OFF}% OFF`}</small></span>
+        <span class="sh-art" data-still="${esc(stillKey(setShow(b)))}">${url ? `<img class="sh-img" src="${url}" alt="" draggable="false">` : pixelIcon('gift', '#fff', 5)}</span>
+        <span class="sh-settxt"><b>${esc(b.name.toUpperCase())}</b><small>${done ? `ALL ${items.length} OWNED` : have ? `COMPLETE THE SET: ${missing.length} LEFT` : `${items.length} LOOKS, ${BUNDLE_OFF}% OFF`}</small></span>
         ${tag}
       </button>`;
   };
@@ -868,7 +883,9 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       const m = bundleMissing(save, b).length;
       return m > 0 && m < b.parts.length;
     });
-    const rest = BUNDLES.filter((b) => b.id !== shelf.bundle.id);
+    // (The apps' own sets, near the top until he has started one. A portal has none.)
+    const fresh = BUNDLES.filter((b) => PHONE_SETS.includes(b.id) && b.id !== shelf.bundle.id && !started.includes(b) && bundleMissing(save, b).length > 0);
+    const rest = BUNDLES.filter((b) => b.id !== shelf.bundle.id && !fresh.includes(b));
     const itemTiles = shelf.items.map((x) => {
       const sel = feat.kind === 'item' && feat.cat === x.cat && feat.id === x.id;
       return tileHtml(x, sel, freshOf(x, s));
@@ -879,6 +896,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
           <div class="pane-h sh-listh"><span class="sh-count">THIS WEEK</span><small class="sh-weeknote">NEW SHELF EVERY MONDAY</small><span class="grow"></span>${dealHtml()}</div>
           <div class="pane-scroll sh-grid sh-featgrid" data-scroll-key="sh-featured">
             ${setTileHtml(shelf.bundle, true)}
+            ${fresh.length ? `<h4 class="sh-sect">NEW SETS</h4>${fresh.map((b) => setTileHtml(b)).join('')}<h4 class="sh-sect">THIS WEEK'S LOOKS</h4>` : ''}
             ${itemTiles}
             ${started.length ? `<h4 class="sh-sect">COMPLETE THE SET</h4>${started.map((b) => setTileHtml(b)).join('')}` : ''}
             <h4 class="sh-sect">ALL SETS</h4>
@@ -887,6 +905,25 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
         </section>
         ${detail}
       </div>`;
+  };
+
+  /**
+   * The apps: the whole set for money, beside the set itself on the stage. Only where neither his coins nor his gems cover
+   * it (what he has already comes first), and only while he has none of its parts (iap.ts setOffered). '' otherwise.
+   */
+  /** What the money buys, whole: the looks still missing, the gems, and the coins for any part he has already. */
+  const setDealText = (b: Bundle, gemsIn: number): string => {
+    const c = setCredit(save, { items: b.parts });
+    // (The squad skin is what the money is for, so it is said first while he has none.)
+    const squad = b.parts.find((x) => x.cat === 'look' && shopItem(x.cat, x.id)?.slot === 'squad' && !owns(save, x.cat, x.id));
+    if (squad && !c.have) return `YOUR WHOLE TEAM AS ${SQUAD_WORD[squad.id]} + ${b.parts.length - 1} LOOKS${gemsIn ? ` + ${fmt(gemsIn)} GEMS` : ''}`;
+    return `${c.have ? `THE ${b.parts.length - c.have} LOOKS YOU NEED` : `${b.parts.length} LOOKS`}${gemsIn ? ` + ${fmt(gemsIn)} GEMS` : ''}${c.have ? ` + ${fmt(c.coins)} COINS FOR THE ${c.have} YOU HAVE` : ''}`;
+  };
+  const setMoneyHtml = (b: Bundle): string => {
+    if (import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || !iap.storefront) return '';
+    const p = iap.shelf().find((x) => entryOf(x.id)?.set === b.id);
+    if (!p || p.owned || !setOffered(save, { items: b.parts })) return '';
+    return `<button class="btn btn-blue btn-lg sh-more" data-a="iap" data-id="${esc(p.id)}" ${busy ? 'disabled' : ''} aria-label="${esc(b.name)}: ${esc(setDealText(b, p.gems).toLowerCase())}, ${esc(p.price)}">${busy === p.id ? 'ONE MOMENT' : `${p.gems ? `SET + ${gemPrice(p.gems)}` : `ALL ${b.parts.length}`} ${esc(p.price)}`}</button>`;
   };
 
   /** A set's detail: the full look on the stage, its parts (tap one to see it), the honest price and BUY SET. */
@@ -898,8 +935,8 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     const done = missing.length === 0;
     const parts = items.map((it) => {
       const got = owns(save, it.cat, it.id);
-      return `<button class="sh-part ${got ? 'got' : ''}" data-a="part" data-cat="${it.cat}" data-id="${esc(it.id)}" aria-label="${esc(it.name)} ${esc(CAT_LABEL[it.cat])}${got ? ', owned' : ''}">
-          ${pixelIcon(CAT_ICON[it.cat], got ? '#26262e' : '#fbfbf4', 2)}<span>${esc(it.name.toUpperCase())}</span>${got ? '<i aria-hidden="true">OWNED</i>' : ''}
+      return `<button class="sh-part ${got ? 'got' : ''} ${it.slot === 'squad' ? 'squad' : ''}" data-a="part" data-cat="${it.cat}" data-id="${esc(it.id)}" aria-label="${esc(it.name)} ${esc(CAT_LABEL[it.cat])}${got ? ', owned' : ''}">
+          ${pixelIcon(CAT_ICON[it.cat], got ? '#26262e' : '#fbfbf4', 2)}<span>${esc(it.name.toUpperCase())}${it.slot === 'squad' && !got ? ' <em>YOUR WHOLE TEAM</em>' : ''}</span>${got ? '<i aria-hidden="true">OWNED</i>' : ''}
         </button>`;
     }).join('');
     const action = done
@@ -908,7 +945,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
           ${save.coins < price
             ? gems(save) >= topUpGems(price - save.coins)
               ? `<button class="btn btn-blue btn-lg sh-more" data-a="topupset" aria-label="Cover the ${fmt(price - save.coins)} coins you are short with ${topUpGems(price - save.coins)} gems">ADD ${gemPrice(topUpGems(price - save.coins))}</button>`
-              : '<button class="btn btn-blue btn-lg sh-more" data-a="getcoins">GET COINS</button>'
+              : setMoneyHtml(b) || '<button class="btn btn-blue btn-lg sh-more" data-a="getcoins">GET COINS</button>'
             : ''}</div>
           <p class="sh-short free">SAVE ${fmt(full - price)}${missing.length < items.length ? `${sep()}ONLY THE ${missing.length} YOU DON'T OWN` : ''}</p>`;
     return `<section class="pane sh-detail sh-setdetail">
@@ -929,6 +966,10 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       </section>`;
   };
 
+  /** A signature piece in a word (three of the six share the collection's own name). */
+  const pieceWord = (it: ShopItem): string => ({ kit: 'KIT', goalfx: 'GOAL', trail: 'TRAIL', ball: 'BALL', celebration: 'MOVE' } as { [k: string]: string })[it.cat]
+    ?? SLOT_LABEL[it.slot!].toUpperCase();
+
   /** Every collection shows its actual six pieces, a shared live preview, and the exact owned-item discount. */
   const signatureHtml = (): string => {
     const set = signatureSet(signaturePick) ?? signatureSets()[0];
@@ -936,14 +977,16 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     const price = signaturePrice(save, set);
     const current = set.id === passItemId(seasonOf(save).id);
     const tiles = signatureSets().map((s) => `<button class="sh-signature-tile ${s.id === set.id ? 'sel' : ''}" style="--signature:${s.colour}" data-a="signaturepick" data-id="${s.id}" aria-pressed="${s.id === set.id}"><b>${esc(s.name.toUpperCase())}</b><small>${6 - signatureMissing(save, s).length} OF 6 OWNED</small></button>`).join('');
+    // (The piece on the stage, by itself: the last one missing is cheaper as COMPLETE.)
+    const one = signaturePiece >= 0 && missing.length > 1 && missing.includes(set.items[signaturePiece]);
     const action = !missing.length ? '<button class="btn btn-go btn-lg" data-a="signaturewear">EQUIP ALL SIX</button>'
-      : `<button class="btn btn-blue btn-lg" data-a="signaturebuy">${missing.length < 6 ? 'COMPLETE' : 'BUY AND EQUIP'} ${gemPrice(price)}</button>`;
+      : `${one ? `<button class="btn btn-go btn-lg" data-a="signatureone">THIS ONE ${gemPrice(GEM_PRICES.signaturePiece)}</button>` : ''}<button class="btn btn-blue btn-lg" data-a="signaturebuy">${missing.length < 6 ? 'COMPLETE' : one ? 'ALL SIX' : 'BUY AND EQUIP'} ${gemPrice(price)}</button>`;
     const journeyAction = `<button class="btn btn-white" data-a="signatureseason">${current ? 'OPEN THIS JOURNEY' : 'SELECT THIS JOURNEY'}</button>`;
     return `<div class="sh-content split sh-cat sh-signature"><section class="pane sh-list"><div class="pane-h"><b>SIGNATURE COLLECTIONS</b></div><div class="sh-signature-grid pane-scroll" data-scroll-key="sh-signatures">${tiles}</div></section>
       <section class="sh-detail"><div class="sh-stage ${stage.ok ? '' : 'flat'}" style="--sb:${set.colour}">${stage.ok ? '<canvas class="sh-3d" aria-hidden="true"></canvas>' : pixelIcon('crown', '#ffd23a', 5)}</div>
       <div class="sh-info"><div class="sh-id"><small class="sh-kind">GEM IDENTITY COLLECTION${sep()}PERMANENT</small><h3 class="sh-name">${esc(set.name.toUpperCase())}</h3><p class="sh-blurb">Your own match spectacle, from the captain's look to the walkout and both goals. Choose a piece to see it move. Cosmetic only.</p></div>
-      <div class="sh-signature-pieces"><button class="${signaturePiece < 0 ? 'on' : ''}" data-a="signaturepart" data-i="-1">FULL CLUB</button>${set.items.map((it, i) => `<button class="${signaturePiece === i ? 'on' : ''}" data-a="signaturepart" data-i="${i}" aria-pressed="${signaturePiece === i}">${esc(it.name)}${owns(save, it.cat, it.id) ? ' OWNED' : ''}</button>`).join('')}</div>
-      <small>${missing.length < 6 ? `${6 - missing.length} ALREADY OWNED. YOU ONLY PAY FOR ${missing.length} MISSING PIECES.` : 'ALL SIX GUARANTEED. NO RANDOM REWARD. ALWAYS AVAILABLE.'} EARNED GEMS WORK TOO. OR PROGRESS ITS PERMANENT CLUB JOURNEY.</small><div class="sh-actrow">${action}${journeyAction}</div></div></section></div>`;
+      <div class="sh-signature-pieces"><button class="${signaturePiece < 0 ? 'on' : ''}" data-a="signaturepart" data-i="-1">FULL CLUB</button>${set.items.map((it, i) => `<button class="${signaturePiece === i ? 'on' : ''}" data-a="signaturepart" data-i="${i}" aria-pressed="${signaturePiece === i}" aria-label="${esc(it.name)}, ${esc(CAT_LABEL[it.cat])}">${pieceWord(it)}${owns(save, it.cat, it.id) ? ' OWNED' : ''}</button>`).join('')}</div>
+      <small>${missing.length < 6 ? `${6 - missing.length} OWNED. YOU PAY FOR ${missing.length} ONLY.` : 'ALL SIX GUARANTEED, NEVER RANDOM.'} EARNED GEMS WORK TOO, OR ITS CLUB JOURNEY.</small><div class="sh-actrow">${action}${journeyAction}</div></div></section></div>`;
   };
 
   // ---- players (scout packs + the market)
@@ -1202,7 +1245,8 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     const shown = shownItem();
     if (stage.night && !(tab === 'featured' && feat.kind === 'set') && !(shown && nighty(shown))) stage.setNight(false);
     if (tab === 'featured' && feat.kind === 'set') {
-      stage.set({ cat: 'bundle', id: feat.id });
+      const b = bundleOf(feat.id);
+      stage.set(b ? setShow(b) : { cat: 'bundle', id: feat.id });
       return;
     }
     const it = shownItem();
@@ -1395,6 +1439,17 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
     signaturewear: () => {
       if (!equipSignatureSet(save, signaturePick)) return;
       app.persist(); rewear(); stageFor(); draw(); buzz('success'); say('ALL SIX EQUIPPED', 'good');
+    },
+    signatureone: () => {
+      const set = signatureSet(signaturePick);
+      const it = set?.items[signaturePiece];
+      if (!set || !it || owns(save, it.cat, it.id)) return;
+      confirmGems(scr.root, { title: `OWN ${it.name.toUpperCase()}?`, text: `${CAT_LABEL[it.cat].toUpperCase()}. OWNED FOR GOOD, AND ON AT ONCE`, price: GEM_PRICES.signaturePiece, have: gems(save), yes: 'BUY AND EQUIP', getGems: getGems(), free: 'GEMS EARNED BY PLAYING BUY IT TOO',
+        onYes: () => {
+          const got = buySignaturePiece(save, set.id, signaturePiece);
+          if (!got.ok) return;
+          equipItem(save, it.cat, it.id); app.persist(); rewear(); stageFor(); draw(); sfx.powerup(); buzz('success'); say(`${it.name.toUpperCase()} IS YOURS`, 'good');
+        } });
     },
     signaturebuy: () => {
       const set = signatureSet(signaturePick);
@@ -1807,14 +1862,15 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       const watched = await ads.rewarded();
       busy = '';
       // (Read the day again: an ad can run across midnight.)
-      const r = watched ? claimFreeAd(save, localDay()) : null;
+      const pay = adCoins();
+      const r = watched ? claimFreeAd(save, localDay(), pay) : null;
       if (r?.ok) {
         app.persist();
-        shownCoins = Math.min(shownCoins, r.coins - FREE_AD_COINS);
+        shownCoins = Math.min(shownCoins, r.coins - pay);
         sfx.coin();
         buzz('success');
         draw();
-        say(`+${FREE_AD_COINS} COINS${r.left > 0 ? `. ${r.left} MORE ${r.left === 1 ? 'AD' : 'ADS'} TODAY` : '. THAT IS TODAY\'S LAST ONE'}`, 'good');
+        say(`+${pay} COINS${r.left > 0 ? `. ${r.left} MORE ${r.left === 1 ? 'AD' : 'ADS'} TODAY` : '. THAT IS TODAY\'S LAST ONE'}`, 'good');
         return;
       }
       draw();

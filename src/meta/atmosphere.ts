@@ -44,12 +44,13 @@ export const CHANT_STEP = 0.2;
 export const DECOR_BONUS: { readonly [k in DecorId]: AtmoBonus } = {
   mowchecks: { income: 1 }, mowdiag: { income: 1 }, mowcircle: { income: 2 }, mowcrest: { income: 3 },
   netclub: { income: 1 }, nethex: { income: 1 }, netrainbow: { income: 2 }, netglow: { income: 3 },
-  flagclub: { income: 1 }, flagcheck: { income: 1 }, flagfire: { income: 2 },
+  flagclub: { income: 1 }, flagcheck: { income: 1 }, flagfire: { income: 2 }, flagcandy: { income: 2 },
   seatname: { income: 3 },
   tifoflags: { chants: 1 }, tifobig: { chants: 2, income: 1 },
   kickconfetti: { crowd: 3 }, kickfire: { crowd: 6 }, kickpyro: { crowd: 10, chants: 1 },
   lightclub: { income: 2 }, lightshow: { income: 4 },
   mascotbear: { show: 20, chants: 1 }, mascotrobot: { show: 35, chants: 1 }, mascotdragon: { show: 60, chants: 2 },
+  mascotdino: { show: 38, chants: 1 }, mascotshark: { show: 40, chants: 1 },
   // Premium signatures are a visual identity. The ordinary coin pieces already reach every atmosphere cap.
   ...(Object.fromEntries([...PASS_NET_IDS, ...PASS_ENTRY_IDS].map((id) => [id, {}])) as { [id in (typeof PASS_NET_IDS)[number] | (typeof PASS_ENTRY_IDS)[number]]: AtmoBonus }),
   // Club Pass awards (meta/passAwards.ts) are looks too: no atmosphere a coin piece couldn't already give.

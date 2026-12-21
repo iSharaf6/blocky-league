@@ -17,7 +17,7 @@ into the same kind of Google account. The game already uses it, on Google's **te
 
 Never tap your own real ads to test them: Google closes accounts for it. Test with the ids that are in there now.
 
-## 2. The 13 products
+## 2. The 17 products
 
 Create them with **exactly** these ids in App Store Connect and in Play Console. An id can never be reused.
 
@@ -26,10 +26,14 @@ Create them with **exactly** these ids in App Store Connect and in Play Console.
 | `bl.pro` | Non-consumable / one-time | $9.99 | **No ads**, double coins for good, 600 gems |
 | `bl.noads` | Non-consumable / one-time | $3.99 | No ads only |
 | `bl.doubler` | Non-consumable / one-time | $4.99 | Every match pays double |
-| `bl.starter` | Non-consumable / one-time | $1.99 | 2,000 coins, 150 gems, Gold ball |
-| `bl.set.champion` | Non-consumable / one-time | $4.99 | Champion Set, six looks |
-| `bl.set.galaxy` | Non-consumable / one-time | $4.99 | Galaxy Set, six looks |
-| `bl.set.neon` | Non-consumable / one-time | $4.99 | Neon Nights Set, six looks |
+| `bl.starter` | Non-consumable / one-time | $1.99 | 2,000 coins, 300 gems, Gold ball |
+| `bl.set.champion` | Non-consumable / one-time | $6.99 | Champion Set: a squad skin for the whole team, six more looks, 300 gems |
+| `bl.set.galaxy` | Non-consumable / one-time | $6.99 | Galaxy Set: a squad skin for the whole team, six more looks, 300 gems |
+| `bl.set.neon` | Non-consumable / one-time | $6.99 | Neon Nights Set: a squad skin for the whole team, six more looks, 300 gems |
+| `bl.set.dino` | Non-consumable / one-time | $6.99 | Dino Set: a squad skin for the whole team, six more looks, 300 gems |
+| `bl.set.deepsea` | Non-consumable / one-time | $6.99 | Deep Sea Set: a squad skin for the whole team, six more looks, 300 gems |
+| `bl.set.candy` | Non-consumable / one-time | $6.99 | Candy Set: a squad skin for the whole team, six more looks, 300 gems |
+| `bl.set.showstopper` | Non-consumable / one-time | $4.99 | Showstoppers: four big celebrations |
 | `bl.pass` | Consumable / one-time | $3.99 | Club Pass, one 30 day season |
 | `bl.gems.100` | Consumable / one-time | $0.99 | 100 gems |
 | `bl.gems.300` | Consumable / one-time | $2.99 | 330 gems |
@@ -73,7 +77,9 @@ For every later upload raise `phone.build` in `package.json` by one first.
 
 Everything below was checked on a computer. These are the parts only a phone can show.
 
-- [ ] Low Power Mode on: steady, a little softer. Off: smooth and sharp again within a few seconds.
+- [ ] Low Power Mode on: matches at 60, looking just as they do with it off.
+- [ ] On a Pro iPhone (120 Hz), Low Power Mode off: smoother still, and it stays smooth for a whole match.
+- [ ] Say yes to REMIND ME after the second day's gift: one notification the next day at 5 pm, gone once the game is opened.
 - [ ] Swipe home in the middle of a match, wait a minute, come back: paused where you left it, sound clean.
 - [ ] The same after opening several heavy apps in between.
 - [ ] A phone call or an alarm during a match.

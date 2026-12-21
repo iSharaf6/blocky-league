@@ -13,6 +13,7 @@ import { goalFxColors, trailColors } from '../render/cosmetics';
 import { Effects } from '../render/effects';
 import { goalShow } from '../render/fx/goals';
 import { FxKit, TrailState, type FxCue } from '../render/fx/kit';
+import { rehearseLooks } from '../render/fx/rehearse';
 import { BOOT_STEP_M, bootStep, emitTrail } from '../render/fx/trails';
 import type { StyledKit } from '../render/kitDesigns';
 import { GhostArc } from '../render/ghostArc';
@@ -770,6 +771,8 @@ export class MatchSession {
     this.cam.setZoom(opt.camZoom ?? 'normal');
     this.view.setBallSkin(opt.ballSkin);
     this.view.celeb.onCue = (c) => this.celebCue(c);
+    // (A showpiece's props, a T Rex or a DJ's decks: in the scene before kick-off, drawn once with everything else.)
+    this.view.celeb.prepare(opt.celebration);
     const intro = !this.demo && !opt.skipIntro && !this.moment;
     // THE LINE-UP first (game/showcase.ts): your XI big in the frame before the fly-in. Never a new player's first
     // match (he gets to the ball sooner), an online match (no intro there) or a match he only watches.
@@ -1411,6 +1414,7 @@ export class MatchSession {
   /** The human side's goal celebration for the next goal (Settings > CELEBRATION changed mid-match). */
   setCelebration(id: string | undefined): void {
     this.opt.celebration = id;
+    this.view.celeb.prepare(id);
   }
 
   /**
@@ -1418,16 +1422,7 @@ export class MatchSession {
    * them): the equipped goal explosion's show and trail, run through once and cleared.
    */
   private warmFx(): void {
-    const k = this.fxKit;
-    const show = goalShow(this.opt.goalFx);
-    if (show) {
-      k.play(show.run, show.dur, 0, -60, 0, 1, 0, 1, goalFxColors(this.opt.goalFx, [0xffffff]), 0);
-      for (let i = 0; i < 4; i++) k.update(show.dur / 3, this.world.camera);
-    }
-    const st = new TrailState();
-    for (let i = 0; i < 8; i++) emitTrail(k, st, this.opt.trail, trailColors(this.opt.trail), i, -60, 0, 1, 0, 8, 0.1);
-    k.update(0.1, this.world.camera);
-    k.clear();
+    rehearseLooks(this.fxKit, this.world.camera, this.opt.goalFx, this.opt.trail);
   }
 
   /** Dev (ui/shopStage.ts window.__blfx.goal): set goal explosion `id` off at the goal nearest the camera, now. */
@@ -3951,6 +3946,10 @@ export class MatchSession {
     // of the lens): the close-up leaves it out.
     if (this.ballOutHidden && this.match.phase !== 'out') this.ballOutHidden = false;
     this.view.setBallHidden(cam.mode === 'card' || !!this.interlude || !!this.motm || this.ballOutHidden);
+    if (cam.mode === 'celebrate' && this.view.celeb.active) {
+      this.view.clearCelebration(this.world.camera, dt, cam.justCut);
+      return;
+    }
     if (!low) {
       this.view.clearFades();
       return;

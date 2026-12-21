@@ -76,6 +76,7 @@ export class KitPreview {
     const block = new THREE.Mesh(b.build(), voxelMaterial);
     block.receiveShadow = true;
     scene.add(block);
+    old?.player.dispose();
     const player = new Footballer(def, kit, false);
     scene.add(player.group);
     const born = (performance.now() - this.t0) / 1000;
@@ -129,6 +130,7 @@ export class KitPreview {
   dispose(): void {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    for (const s of this.stages) s?.player.dispose();
     this.stages = [];
     this.renderer?.dispose();
     this.renderer?.forceContextLoss();
@@ -497,7 +499,8 @@ function shootFace(def: PlayerDef, kit: Kit): string | null {
       url = null;
     }
   }
-  rig.scene.remove(p.group);
+  // (Freed with his picture taken: 121 of them once kept 17 MB of parts no other player wore.)
+  p.dispose();
   return url;
 }
 

@@ -23,7 +23,7 @@ import { adoptPortalStore, challengeCounts, holdPortalWrites, portalSaveSwapped,
 import { GRADE_BONUS, type BountyKind, type DailyLive } from './game/funLayer';
 import { MatchSession, type MatchResult, type SessionOptions } from './game/matchSession';
 import { PRESET_CLUBS, dedupeSurnames, makeTeam, resolveKitClash } from './meta/data';
-import { CAT_LABEL, DEFAULT_ID, earnTokens, equippedId, iapOf, inReach, newInShop, shopItem, shopOf, type ShopCat, type ShopItem } from './meta/shop';
+import { CAT_LABEL, DEFAULT_ID, earnTokens, equipItem, equippedId, grantItem, iapOf, inReach, newInShop, shopItem, shopOf, type ShopCat, type ShopItem } from './meta/shop';
 import { decorOf, styleMatch } from './meta/style';
 import { atmosphereOf, chantRate, withCrowd, type Atmosphere } from './meta/atmosphere';
 import { GEM_PRICES, GEM_REWARDS, gems, rewardGems, spendGems } from './meta/gems';
@@ -68,6 +68,8 @@ import { connectOpen, markHub, openConnect } from './ui/connect';
 import { buzz, installUiHaptics, setHapticsLevel, setHapticsQuiet } from './platform/haptics';
 import { devPortal, inNativeApp, nativePlatform } from './platform/native';
 import { FULL_POWER, LAST_SEEN_KEY, PaceWatch, kickWebView, minimizeApp, paceFromShell, quickReturn, saverWanted, skipFrame, watchDevice, type PowerState } from './platform/device';
+import { allowReminders, clearReminders, setReminders } from './platform/reminders';
+import { offerReminders, remindersFor } from './meta/reminders';
 import { OwnClock, TopRate, drawingSurface, matchRate } from './platform/ownClock';
 import type { WeatherKind } from './render/weather';
 import { MatchRecoveryStore, RECOVERY_INTERVAL_S, RECOVERY_KEY, RECOVERY_SURVIVED_S, RecoveryGuard, recoveryRequest, recoveryRoute, type PendingMatch } from './game/matchRecovery';
@@ -78,7 +80,7 @@ import { comebackDev, comebackUi } from './ui/comeback';
 import { trimSpareParts } from './render/characters';
 import { wordmarkSvg } from './ui/brand';
 import './ui/phoneHud.css';
-import { setUnveilWorld } from './ui/signingUnveil';
+import { setUnveilWorld, skipUnveil, unveilActive } from './ui/signingUnveil';
 import {
   CONTEXT_RESTORE_WAIT_MS, ErrorBudget, ErrorLog, FRAME_ERROR_WINDOW_MS, SaveWatch, installGlobalErrorHandlers, saveBeforeAds, stabilityNotice,
   stabilityPanel,
@@ -127,7 +129,8 @@ let saveGeneration = 0;
 function rewardSaveGuard(): () => boolean {
   const generation = saveGeneration;
   const account = cloudSession()?.userId;
-  return () => generation === saveGeneration && account === cloudSession()?.userId;
+  // (Nobody signed in yet when it was asked: a session that arrives meanwhile is the same player, and a swapped save shows.)
+  return () => generation === saveGeneration && (account === undefined || account === cloudSession()?.userId);
 }
 /**
  * A portal build (CrazyGames / Poki; in dev, ?portal=): no title screen (a first visit lands straight in the first
@@ -217,7 +220,15 @@ saveBeforeAds(ads, ['midgame', 'rewarded'], saveBeforeRisk, errorLog);
 // Store purchases (platform/iap.ts) pay out into the one save and store it before the store is told it arrived.
 // NO ADS switches the interstitials off (rewarded ads stay: they are the player's choice). Both read the live save.
 ads.adFree = () => adFree(save);
-iap.bind({ save, persist });
+// (Android: and on the disk before Google is told, so a purchase is never finished with nothing to show for it.)
+iap.bind({
+  save,
+  persist: () => {
+    const stored = persist();
+    if (APP) keepSafe();
+    return stored;
+  },
+});
 iap.onGrant((g) => {
   // A purchase that completes while the shop is shut (a family approval, one the store re-delivers at launch) still says so.
   if (!shopOpen() && !g.restored) {
@@ -564,6 +575,19 @@ menus.comeback = comeback;
  * claimed, not days in a row: missing a day never costs the player their place (rewarding a return, never punishing
  * an absence: docs/ECONOMY.md).
  */
+/** REMINDERS on (the phone asks its own question then) or off, kept in the save (meta/reminders.ts). */
+async function chooseReminders(on: boolean): Promise<boolean> {
+  const ok = on && (await allowReminders());
+  save.settings.reminders = ok;
+  persist();
+  if (!ok) void clearReminders();
+  return ok;
+}
+if (APP) menus.onReminders = chooseReminders;
+function offerReminder(): void {
+  menus.reminderOffer({ yes: () => chooseReminders(true), no: () => void chooseReminders(false), done: () => mainMenu() });
+}
+
 function giftToday(): { amount: number; streak: number; gems: number; tokens: number } | null {
   const c = calendarToday(save, localDay());
   return c ? { amount: c.reward.coins, streak: c.step, gems: c.reward.gems, tokens: c.reward.tokens } : null;
@@ -708,6 +732,8 @@ onGateChange(() => {
 });
 
 function mainMenu(): void {
+  // (Whatever way led here, no match is left running underneath with its result never counted.)
+  if (session) endMatch();
   atMenu = true;
   // (CrazyGames' copy of the save was waiting for a match to end: it comes in now, and the hub is drawn with it.)
   if (settlePortalSave()) return;
@@ -794,6 +820,8 @@ function mainMenu(): void {
         // (An ad blocker: the 2X offer shows switched off and says so.)
         adNote: () => (ads.adBlocked ? ADBLOCKER_NOTE : ''),
         back: () => {
+          // The apps, once: a reminder when tomorrow's is ready? (Never on a gift left unclaimed.)
+          if (APP && !giftToday() && offerReminders(save, giftDay)) return offerReminder();
           mainMenu();
           // The ad doubled it: say what it added. Else, the gift put something in the SHOP within reach: say so once.
           if (giftDoubled) menus.toast(`GIFT DOUBLED: +${(g.amount * 2).toLocaleString('en-US')} COINS`);
@@ -1247,7 +1275,8 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
   // An interstitial only at a natural break before a new kick-off: never the first thing this visit, never in or
   // right after the basics, and not until two whole matches are behind the player (platform/ads.ts breakDue: a
   // REMATCH straight after the first ever match gets none). Never on a menu, never at half time on a portal.
-  if (breakDue({
+  // (The apps: never here. Google Play allows none between PLAY and the match; theirs is on the way out of full time.)
+  if (!APP && breakDue({
     recovered: !!recovered, basics, firstMatch: !!req.firstMatch, finishedThisVisit, sinceResultMs: performance.now() - resultShownAt, played: played(),
   })) {
     await ads.midgame(req.scenario ? 'moment' : 'match');
@@ -1610,7 +1639,8 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
     const paid = req.reward(r);
     // CLUB ATMOSPHERE at a home match: the matchday income on top of what the match pays (capped: meta/atmosphere.ts).
     const rewardLabel = atmo && atmo.income > 0 && paid.coins > 0 ? `${paid.label}${sep()}+${atmo.income}% ATMOSPHERE` : paid.label;
-    // The Coin Doubler (a store purchase) doubles what the match itself pays (not challenges or ads).
+    // The Coin Doubler (a store purchase) doubles what the match itself pays (not challenges; the full-time ad's extra
+    // fee is a second match fee, so that is doubled with it).
     const doubler = coinDoubler(save);
     // SHOWTIME (game/funLayer.ts): an S adds 10% to the match's coins, an A 5%.
     const fun = r.fun;
@@ -1709,6 +1739,7 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
     // The full-time music with the screen (src/audio/sfx.ts result): a cup tie's brass is bigger, and a final's
     // (a knockout at a full neutral ground) opens with the trophy fanfare.
     sfx.result(outcome, req.knockout ? (req.attendance >= 1 ? 2 : 1) : 0);
+    let leaving = false;
     menus.fulltime(r.match, kits, humanSide, reward, ads.rewardedAvailable && payout.adBonus > 0, {
       nextLabel: req.nextLabel,
       double: async () => {
@@ -1729,15 +1760,22 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
       adNote: () => (payout.adBonus > 0 && ads.adBlocked ? ADBLOCKER_NOTE : ''),
       next: () => {
         // (Nothing leaves this screen while its ad is asked for or plays: the buttons are off too, Menus.fulltime.)
-        if (doubling) return;
-        menus.close();
-        endMatch();
-        menuMusic();
-        handBack(() => req.onDone(r, earned));
+        if (doubling || leaving) return;
+        leaving = true;
+        const go = (): void => {
+          menus.close();
+          endMatch();
+          menuMusic();
+          handBack(() => req.onDone(r, earned));
+        };
+        // The apps' other break, after the score: never on the way into a match (ads.ts keeps it clear of half time's).
+        if (APP && breakDue({ recovered: false, basics, firstMatch: !!req.firstMatch, finishedThisVisit, sinceResultMs: Infinity, played: played() })) {
+          void ads.midgame(req.scenario ? 'moment' : 'match').finally(go);
+        } else go();
       },
       // One more: the same fixture and settings, straight to the kick-off (the coins above are already banked).
       rematch: req.rematch ? () => {
-        if (doubling) return;
+        if (doubling || leaving) return;
         menus.close();
         endMatch();
         const easy = easyNow ? { difficulty: 0, reward: (x: MatchResult) => standardReward(x, 0) } : {};
@@ -1934,7 +1972,12 @@ function tickPower(quiet: boolean): void {
 
 /** Android's back button or gesture: pause a live match, else the screen's own BACK, else out of the app (the hub). */
 function phoneBack(): void {
-  if (session && !session.paused && !menus.open) {
+  if (unveilActive()) {
+    skipUnveil();
+    return;
+  }
+  // (The store, opened from a lost decider, is up over a match that has ended: its own BACK, not the pause menu and FORFEIT.)
+  if (session && !session.paused && !menus.open && !document.querySelector('#ui > .screen')) {
     session.requestPause();
     return;
   }
@@ -1943,16 +1986,19 @@ function phoneBack(): void {
 
 if (APP) {
   sfx.useShell();
+  void clearReminders();
   void watchDevice({
     leave: () => {
       markSeen();
       saveBeforeRisk();
+      if (save.settings.reminders) void setReminders(remindersFor(save, new Date()));
       autoPause();
       sfx.leaveApp();
     },
     back: () => {
       input.reset();
       sfx.backInApp();
+      if (save.settings.reminders) void clearReminders();
     },
     power: powerChanged,
     memory: trimSpareParts,
@@ -2176,7 +2222,10 @@ function appSkips(now: number): boolean {
 function frame(now: number): void {
   try {
     // (appSkips first, always: it keeps count of the page's own pace.)
+    const before = rafAt;
     if (!APP || (!appSkips(now) && !ownClock.beating(performance.now()))) frameWork(now);
+    // (A paused match is drawn a few times a second: a controller is still listened to at every frame, or short presses are lost.)
+    else if (session?.paused) padNav.poll(Math.min(0.1, Math.max(0, now - before) / 1000));
   } catch (e) {
     frameFault('frame', e);
   }
@@ -2253,7 +2302,8 @@ function frameWork(now: number): void {
   // (The apps draw the menus every other frame on purpose: that says nothing about the GPU either.)
   if (!glLost && (!APP || liveNow())) world.adapt(raw, work, quiet);
   if (APP) tickPower(quiet && !glLost);
-  if (recoveringT > 0 && (recoveringT -= dt) <= 0) recoveryGuard.survived();
+  // (Real seconds: a match comes back paused, drawn a few times a second, and dt is never more than a tenth.)
+  if (recoveringT > 0 && (recoveringT -= Math.min(1, raw)) <= 0) recoveryGuard.survived();
   if (PERF_BUILD && inNativeApp()) perfLog(raw, work);
 }
 
@@ -2359,7 +2409,13 @@ async function boot(): Promise<void> {
   });
   const params = new URLSearchParams(location.search);
   if (import.meta.env.DEV && params.has('quick')) {
-    if (tryResumeMatch()) return;
+    // (Dev: &wear=celebration:trexride,goalfx:kraken owns and puts those on first: a look checked as a match starts with it.)
+    for (const w of (params.get('wear') ?? '').split(',').filter(Boolean)) {
+      const [cat, id] = w.split(':') as [ShopCat, string];
+      grantItem(save, cat, id);
+      equipItem(save, cat, id);
+    }
+    if (!params.has('wear') && tryResumeMatch()) return;
     const home = makeTeam(PRESET_CLUBS[save.clubIdx]);
     const away = makeTeam(PRESET_CLUBS[save.opponentIdx]);
     startMatch({

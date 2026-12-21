@@ -26,6 +26,9 @@ const GOLD = [0xffd23a, 0xfff0b0, 0xffb300, 0xffffff] as const;
 const AUTUMN = [0xe8661a, 0xc7970f, 0xd8241a, 0x8a5a36, 0xffb35c] as const;
 const MUD = [0x7a5236, 0x5a3a20, 0x8a6a4a] as const;
 const WATER = [0x5cc8f5, 0xa8e4ff, 0xffffff] as const;
+const TURF = [0x6fa838, 0x8fcb4c, 0x7dbb3f] as const;
+/** A dino print as it dries out (F.AGE steps through these over its life): wet earth, then paler, then gone. */
+const DRYING = [0x4a2e1a, 0x4a2e1a, 0x57381f, 0x664527, 0x765433] as const;
 /**
  * A firefly's blink (F.FLICK steps 8 a second through these): lit 0.75 s, a fade, low, a fade. Low, never off:
  * the glow is additive, and over the shop stage's see-through background a near-black light darkens the page
@@ -321,6 +324,80 @@ export const TRAILS: { readonly [id: string]: TrailDef } = {
         } else {
           K.add(SH.glow, -0.2, hy(air, 0.6, 1.1), 0, 0, 0, 0, 0.32, 0.14, 0xffffff);
         }
+      }
+    },
+  },
+
+  /**
+   * DINO STOMP: a big three-toed print stamps into the grass at every stride, turf and dust jumping round it; the
+   * prints dry out behind you and are gone. (After a hard shot the prints chase it along the grass under it.)
+   */
+  dinoprints: {
+    still: 1.2, run(K, st, pal, speed, dt, air) {
+      // (A stride as long as a print, at whatever size he is drawn: two prints never lie over each other and flicker.)
+      if (!stride(st, speed, dt, air ? 2.4 : 0.95 * K.lastK)) return;
+      const w = st.side * (air ? 0.45 : 0.3);
+      if (air) K.setFrame(K.lastX, 0, K.lastZ, K.lastFx, K.lastFz, K.lastK);
+      const p = K.add(SH.dinoprint, -0.1, 0, w, 0, 0, 0, air ? 1.05 : 0.92, 1.5, pc(pal, 0));
+      p.f |= F.FLAT | F.POP | F.AGE; p.pal = DRYING;
+      p.ry = K.yawU + Math.PI + st.side * -0.14;
+      p.y = 0.02;
+      // The thump: a ring of dust puffs rolling out low, and bits of turf.
+      for (let i = 0; i < 5; i++) {
+        const a = ((i + 0.5) / 5) * TAU;
+        const q = K.add(SH.blob, -0.1 + Math.cos(a) * 0.35, 0.12, w + Math.sin(a) * 0.35, Math.cos(a) * 1.6 - 0.4, r(0.3, 0.7), Math.sin(a) * 1.6, r(0.15, 0.23), r(0.35, 0.5), pc(pal, 2));
+        q.f |= F.PUFF; q.drag = 3.5;
+      }
+      for (let i = 0; i < 4; i++) {
+        const a = Math.random() * TAU;
+        const q = K.add(SH.cube, -0.1, 0.1, w, Math.cos(a) * r(0.8, 1.8), r(2.2, 3.6), Math.sin(a) * r(0.8, 1.8), r(0.07, 0.12), r(0.5, 0.7), i % 2 ? pc(pal, 1) : TURF[i % 3]);
+        q.g = 13; q.b = 0.2;
+        FxKit.tumble(q, 9);
+      }
+    },
+  },
+
+  /**
+   * FISH SCHOOL: a shoal of little fish swimming after you, tails going, turning when you turn. Each is a body and a
+   * tail hung on one joint that share a seed and wag against each other; now and then one blows a bubble.
+   */
+  fishschool: {
+    still: 1.2, run(K, st, pal, speed, dt, air) {
+      const v = speed / K.lastK;
+      const n = many(st, 8, dt, air);
+      for (let i = 0; i < n; i++) {
+        const u = r(-1.9, -0.6), y = hy(air, 0.35, 1.45), w = r(-0.6, 0.6);
+        const vu = v * r(0.68, 0.86), vy = r(-0.15, 0.25), vw = r(-0.5, 0.5);
+        const size = r(0.4, 0.54), life = r(1.2, 1.6), col = pick(pal), seed = Math.random() * 100;
+        for (let k = 0; k < 2; k++) {
+          const p = K.add(k ? SH.fishtail : SH.fish, u, y, w, vu, vy, vw, k ? size * 0.82 : size, life, col);
+          p.seed = seed; p.ry = K.yawU; p.op = air ? 1 : 0;
+          p.f |= F.POP | F.SWAY | F.WAG | F.CHASE; p.sw = 3; p.wob = k ? -0.75 : 0.2;
+        }
+      }
+      if (many(st, 4, dt, air, true)) {
+        const p = K.add(SH.bubble, r(-1.6, -0.4), hy(air, 0.6, 1.5), r(-0.4, 0.4), 0.5, r(0.7, 1.2), 0, r(0.14, 0.26), r(0.6, 0.9), 0xd6f3ff);
+        p.f |= F.POP | F.SWAY; p.sw = 1.2; p.die = DIE.bubble;
+      }
+    },
+  },
+
+  /** SPRINKLES: hundreds and thousands shaken out behind you, skipping over the grass, with a sweet or two among them. */
+  sprinkles: {
+    still: 0.95, run(K, st, pal, _speed, dt, air) {
+      const n = many(st, 52, dt, air);
+      for (let i = 0; i < n; i++) {
+        const p = K.add(SH.sprinkle, r(-0.45, -0.15), air ? r(-0.1, 0.1) : r(0.25, 0.7), r(-0.25, 0.25), r(-2, 0.2), r(2, 4.4), r(-1.3, 1.3), r(0.14, 0.175), r(0.9, 1.4), pick(pal));
+        p.sz = 1.7; p.g = 13; p.b = 0.45;
+        FxKit.tumble(p, 9);
+      }
+      const m = many(st, 7, dt, air, true);
+      for (let i = 0; i < m; i++) {
+        // (Turn about, never by luck: the match draws one of each before kick-off, and so has built them both.)
+        const gum = (st.side = -st.side) > 0;
+        const p = K.add(gum ? SH.gumball : SH.candy, r(-0.4, -0.2), air ? 0 : 0.4, r(-0.2, 0.2), r(-1.4, 0), r(3, 4.6), r(-0.9, 0.9), gum ? r(0.2, 0.26) : r(0.36, 0.46), r(1.1, 1.4), pick(pal));
+        p.g = 13; p.b = gum ? 0.6 : 0.4; p.f |= F.POP;
+        if (!gum) { p.f |= F.FACE; p.wz = r(-6, 6); }
       }
     },
   },
@@ -666,7 +743,7 @@ export function trailDef(id: string | undefined): TrailDef | null {
 export function emitTrail(K: FxKit, st: TrailState, id: string | undefined, pal: readonly number[], x: number, y: number, z: number, fx: number, fz: number, speed: number, dt: number, k = 1, air = false): boolean {
   const def = trailDef(id);
   if (!def || dt <= 0) return false;
-  K.trailAt(x, y, z, fx, fz, k);
+  K.trailAt(x, y, z, fx, fz, k, air);
   def.run(K, st, pal, speed, dt, air);
   st.t += dt;
   return true;

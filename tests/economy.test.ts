@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSave, normalizeShop, PASS_IDS, type SaveData } from '../src/core/save';
 import { activatePass, claimAllPass, claimCarryItems, claimPassTier, passActive, passTotals } from '../src/meta/pass';
 import { passReward, rollSeason, seasonOf, tierXp, unclaimedPassTiers } from '../src/meta/season';
-import {
+import { PHONE_PARTS,
   DEAL_OFF, buyItem, dailyDeal, itemTier, owns, priceOn, seasonPassItems, shopItem, shopItems, shopOf,
 } from '../src/meta/shop';
 import { CATALOGUE, PRODUCT_DOUBLER, PRODUCT_PASS, applyPurchase, coinDoubler, entryOf } from '../src/platform/iap';
@@ -25,7 +25,8 @@ function rich(coins = 100_000): SaveData {
 
 describe('rarity and the Legendary looks', () => {
   it('every look has a tier by price; the Legendary ones are weeks of play for a free player', () => {
-    const all = shopItems().filter((i) => !i.pass);
+    const phone = shopItems().filter((i) => PHONE_PARTS.includes(`${i.cat}:${i.id}`));
+    const all = shopItems().filter((i) => !i.pass && !phone.includes(i));
     expect(all.filter((i) => i.price === 0).every((i) => itemTier(i) === 'common')).toBe(true);
     const legendary = all.filter((i) => itemTier(i) === 'legendary');
     expect(legendary.map((i) => `${i.cat}:${i.id}`).sort()).toEqual([
@@ -41,6 +42,11 @@ describe('rarity and the Legendary looks', () => {
     const v1 = all.filter((i) => i.cat !== 'kit' && i.cat !== 'look' && i.cat !== 'decor').reduce((n, i) => n + i.price, 0);
     expect(v1).toBeLessThanOrEqual(100_000);
     expect(total).toBeLessThanOrEqual(200_000);
+    // (The phone apps' own on top, squad skins and showpieces among them: about a month of a regular player's coins, and
+    // no look dearer than the rest.)
+    expect(phone.reduce((n, i) => n + i.price, 0)).toBeLessThanOrEqual(120_000);
+    expect(Math.max(...phone.map((i) => i.price))).toBeLessThanOrEqual(7500);
+    for (const i of phone.filter((x) => itemTier(x) === 'legendary')) expect(i.price).toBeGreaterThanOrEqual(4500);
     // Every new category has looks for a first session, and something to aim at for weeks.
     for (const cat of ['kit', 'look', 'decor'] as const) {
       const list = all.filter((i) => i.cat === cat && i.price > 0);

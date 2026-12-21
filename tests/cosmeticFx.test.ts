@@ -5,7 +5,8 @@ import { BALL_SKINS, buildBallGeometry } from '../src/render/characters';
 import { goalFxColors, trailColors } from '../src/render/cosmetics';
 import { GOAL_SHOWS, goalShow } from '../src/render/fx/goals';
 import { FxKit, TrailState } from '../src/render/fx/kit';
-import { SHAPE_COUNT, shapeGeometry, type ShapeId } from '../src/render/fx/shapes';
+import { rehearseLooks } from '../src/render/fx/rehearse';
+import { SH, SHAPE_COUNT, shapeGeometry, type ShapeId } from '../src/render/fx/shapes';
 import { TRAILS, emitTrail, trailDef } from '../src/render/fx/trails';
 
 /**
@@ -97,7 +98,118 @@ describe('goal explosions', () => {
   });
 });
 
+describe('T Rex, Kraken and Candy Rain: creatures posed joint by joint', () => {
+  const start = (id: string, side: number, cam: THREE.Camera): FxKit => {
+    const def = goalShow(id)!;
+    const kit = new FxKit();
+    kit.update(1 / 60, cam);
+    kit.play(def.run, def.dur, side * 48, 0, 0, -side, 0, 1, goalFxColors(id, [0xffffff]), 1);
+    return kit;
+  };
+  const drawnOf = (kit: FxKit, shape: ShapeId): number =>
+    (kit.group.children as THREE.InstancedMesh[]).filter((m) => m.geometry === shapeGeometry(shape)).reduce((n, m) => n + m.count, 0);
+  const behind = new THREE.PerspectiveCamera(40, 9 / 16, 0.1, 400);
+  behind.position.set(-20, 26, 0);
+  behind.lookAt(48, 0, 0);
+  behind.updateMatrixWorld();
+
+  it('one of each part a frame, whatever the frame rate, held still in a pause, and gone at a cut', () => {
+    for (const cam of [camera, behind]) for (const side of [-1, 1]) for (const dt of [1 / 120, 1 / 60, 1 / 30]) {
+      const kit = start('trex', side, cam);
+      let seen = 0;
+      for (let t = 0; t < 1.5; t += dt) {
+        kit.update(dt, cam);
+        expect(drawnOf(kit, SH.rexhead)).toBe(1);
+        expect(drawnOf(kit, SH.rexjaw)).toBe(1);
+        expect(drawnOf(kit, SH.rexleg)).toBe(2);
+        expect(drawnFinite(kit)).toBeGreaterThan(0);
+        seen++;
+      }
+      expect(seen).toBeGreaterThan(40);
+      // (The hit stop and the pause menu: nothing moves, nothing goes.)
+      for (let i = 0; i < 3; i++) kit.update(0, cam);
+      expect(drawnOf(kit, SH.rexhead)).toBe(1);
+      kit.clear();
+      expect(kit.live).toBe(0);
+      kit.update(dt, cam);
+      expect(drawnFinite(kit)).toBe(0);
+      kit.dispose();
+    }
+  });
+
+  it('no show fills a pool (a full one drops props without a word), and none is a crowd next to its neighbours', () => {
+    for (const id of ['trex', 'kraken', 'candyrain']) for (const cam of [camera, behind]) {
+      const kit = start(id, 1, cam);
+      let peak = 0;
+      for (let t = 0; t < 4; t += 1 / 60) {
+        kit.update(1 / 60, cam);
+        peak = Math.max(peak, kit.live);
+        for (const m of kit.group.children as THREE.InstancedMesh[]) expect(m.count, `${id} ${m.geometry.uuid}`).toBeLessThan(m.instanceMatrix.count);
+      }
+      // (Volcano peaks at about 320.)
+      expect(peak, id).toBeLessThan(260);
+      kit.dispose();
+    }
+  });
+
+  it('the match has every prop of every show and trail built before it begins (render/fx/rehearse.ts)', () => {
+    const played = (go: (kit: FxKit) => void, goalFx: string | undefined, trail: string | undefined): void => {
+      const kit = new FxKit();
+      kit.prepare();
+      rehearseLooks(kit, camera, goalFx, trail);
+      const built = kit.group.children.length;
+      go(kit);
+      expect(kit.group.children.length, goalFx ?? trail).toBe(built);
+      kit.dispose();
+    };
+    for (const id of Object.keys(GOAL_SHOWS)) {
+      const def = goalShow(id)!;
+      played((kit) => {
+        kit.play(def.run, def.dur, 48, 0, 0, -1, 0, 1, goalFxColors(id, [0xffffff]), 0);
+        for (let t = 0; t < def.dur + 1; t += 1 / 60) kit.update(1 / 60, camera);
+      }, id, undefined);
+    }
+    for (const id of Object.keys(TRAILS)) {
+      played((kit) => {
+        const st = new TrailState();
+        for (let t = 0; t < 6; t += 1 / 60) {
+          const air = t > 3;
+          emitTrail(kit, st, id, trailColors(id), t * 8, air ? 3 : 0, 0, 1, 0, 8, 1 / 60, 1, air);
+          kit.update(1 / 60, camera);
+        }
+      }, undefined, id);
+    }
+  });
+});
+
 describe('trails', () => {
+  it('the shoal turns when the runner turns', () => {
+    const kit = new FxKit();
+    const st = new TrailState();
+    let x = 0, z = 0;
+    const dt = 1 / 60;
+    const run = (secs: number, ux: number, uz: number) => {
+      for (let t = 0; t < secs; t += dt) {
+        x += ux * 8 * dt;
+        z += uz * 8 * dt;
+        emitTrail(kit, st, 'fishschool', trailColors('fishschool'), x, 0, z, ux, uz, 8, dt);
+        kit.update(dt, camera);
+      }
+    };
+    run(1, 1, 0);
+    const corner = x;
+    run(1.7, 0, 1);
+    // Every fish has come round after him: near his new line, none swum on past the corner.
+    const mesh = (kit.group.children as THREE.InstancedMesh[]).find((m) => m.geometry === shapeGeometry(SH.fish))!;
+    expect(mesh.count).toBeGreaterThan(4);
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m4);
+      expect(Math.abs(m4.elements[12] - corner)).toBeLessThan(3.5);
+      expect(m4.elements[14]).toBeLessThan(z + 1);
+    }
+    kit.dispose();
+  });
+
   it('every one but Chalk has its own emitter', () => {
     const paid = TRAIL_IDS.filter((id) => id !== 'white');
     for (const id of paid) expect(trailDef(id), id).not.toBeNull();

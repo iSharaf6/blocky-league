@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  AWARD_BALL_IDS, BALL_SKIN_IDS, EVENT_BALL_IDS, CELEBRATION_IDS, CELEBRATION_LOOK_IDS, CELEBRATION_LEVEL, GOAL_FX_IDS, TRAIL_IDS, defaultSave, importSave, loadSave, nextUnlock, normalizeSettings,
+  AWARD_BALL_IDS, BALL_SKIN_IDS, SHOP_BALL_IDS, EVENT_BALL_IDS, CELEBRATION_IDS, CELEBRATION_LOOK_IDS, CELEBRATION_LEVEL, GOAL_FX_IDS, TRAIL_IDS, defaultSave, importSave, loadSave, nextUnlock, normalizeSettings,
   normalizeShop, skinUnlocked, xpAt, type SaveData,
 } from '../src/core/save';
 import { SQUAD_MAX, SQUAD_MIN, clubRating, createClub, migrateCareer, type ClubState } from '../src/meta/career';
@@ -45,7 +45,7 @@ describe('catalogue', () => {
     expect(CELEBRATION_LOOK_IDS.slice(0, CELEBRATION_IDS.length)).toEqual([...CELEBRATION_IDS]);
     // (Every id, in shop order: the free one, then cheapest first, the Club Pass looks last.)
     // (The ladder's balls and the event prizes: meta/winterCup.ts.)
-    expect(shopItems('ball').map((i) => i.id).sort()).toEqual([...BALL_SKIN_IDS, ...EVENT_BALL_IDS, ...AWARD_BALL_IDS].sort());
+    expect(shopItems('ball').map((i) => i.id).sort()).toEqual([...BALL_SKIN_IDS, ...EVENT_BALL_IDS, ...AWARD_BALL_IDS, ...SHOP_BALL_IDS].sort());
     expect(shopItems('goalfx').map((i) => i.id).sort()).toEqual([...GOAL_FX_IDS].sort());
     expect(shopItems('trail').map((i) => i.id).sort()).toEqual([...TRAIL_IDS].sort());
     for (const cat of ['ball', 'goalfx', 'trail'] as const) {

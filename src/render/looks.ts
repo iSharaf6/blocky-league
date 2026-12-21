@@ -11,6 +11,7 @@ import { VoxelGrid, meshVoxels } from './voxel';
  *   headgear sits on the captain and on whoever you control (render/matchView.ts moves it), the shades appear on
  *   your players while they celebrate.
  * - Boots, keeper gloves, the armband and wristbands are cells painted into the legs and arms.
+ * - A squad skin (the whole side as robots, sharks...) is render/squadSkins.ts, which also says which of these rest under it.
  *
  * Head space (characters.ts buildHead): the skin cube is x 0..8 (the face at x 8), y 0..8, z 0..8 in character
  * voxels (VU); hair may reach x and z -2..10 and y up to 13.
@@ -173,6 +174,47 @@ function headMesh(cells: Vox[], vu: number): THREE.BufferGeometry {
   return meshVoxels(g, { scale: vu, pivot: [H / 2 - x0, -y0, H / 2 - z0] });
 }
 
+/**
+ * Only the faces of a closed hat that can ever be seen: what lies inside his head is dropped (a hood and a helmet are
+ * built solid), and so is the patch under his chin, which would share a plane with the head's own.
+ */
+function outsideOnly(geo: THREE.BufferGeometry, vu: number): THREE.BufferGeometry {
+  const pos = geo.getAttribute('position');
+  const old = geo.getIndex()!;
+  const e = 1e-4;
+  const half = (H / 2) * vu + e;
+  const keep: number[] = [];
+  // (Six indices to a face, its four corners in a row: render/voxel.ts meshVoxels. The cells right
+  // at the edge of the opening stay: a sliver of them shows round his face.)
+  for (let q = 0; q * 6 < old.count; q++) {
+    let inside = true;
+    let under = true;
+    for (let k = q * 4; k < q * 4 + 4; k++) {
+      const x = pos.getX(k), y = pos.getY(k), z = Math.abs(pos.getZ(k));
+      const over = Math.abs(x) <= half && z <= half;
+      inside &&= over && x <= half - vu && z <= half - vu && y >= -e && y <= H * vu + e;
+      under &&= over && Math.abs(y) <= e;
+    }
+    if (!inside && !under) keep.push(q);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(geo.attributes)) {
+    const a = geo.getAttribute(name);
+    const n = a.itemSize;
+    const data = new Float32Array(keep.length * 4 * n);
+    keep.forEach((q, i) => data.set((a.array as Float32Array).subarray(q * 4 * n, (q + 1) * 4 * n), i * 4 * n));
+    out.setAttribute(name, new THREE.Float32BufferAttribute(data, n));
+  }
+  const idx: number[] = [];
+  keep.forEach((q, i) => {
+    for (let k = 0; k < 6; k++) idx.push(old.getX(q * 6 + k) - q * 4 + i * 4);
+  });
+  out.setIndex(idx);
+  out.computeBoundingSphere();
+  geo.dispose();
+  return out;
+}
+
 /** A ring of cells round the head at row `y`, `out` voxels outside the skin cube. */
 function ring(out: Vox[], y: number, r: number, cell: (x: number, z: number, i: number) => Cell | null): void {
   let i = 0;
@@ -190,6 +232,134 @@ function points(out: Vox[], y: number, r: number, h: number, c: Cell, tip: Cell)
   const spots: readonly [number, number][] = [[-r, -r], [-r, F + r], [F + r, -r], [F + r, F + r], [-r, M], [F + r, M], [M, -r], [M, F + r]];
   for (const [x, z] of spots) {
     for (let k = 1; k <= h; k++) out.push({ x, y: y + k, z, c: C(k === h ? tip : c), f: X(k === h ? tip : c) });
+  }
+}
+
+/**
+ * A dinosaur hood: his face looks out of its open mouth. Rust like the Dino kit, a pale lip, teeth over the brow and
+ * under the chin, two big eyes on top and spikes over the crown and down the back.
+ */
+function dinoHood(out: Vox[]): void {
+  const put = (x: number, y: number, z: number, c: Cell) => out.push({ x, y, z, c: C(c), f: X(c) });
+  const hide = (x: number, y: number, z: number): number => {
+    const k = (x + z + 40 + ((y >> 1) % 2) * 2) % 4;
+    return y % 2 === 0 ? (k === 0 ? 0xf0a03c : k === 2 ? 0x9c4a1a : 0xc96a2a) : 0xc96a2a;
+  };
+  // The hood itself, solid (what is inside his head never shows, and has no faces to draw).
+  for (let y = 0; y <= H + 1; y++) {
+    for (let x = -1; x <= F; x++) {
+      for (let z = -1; z <= H; z++) {
+        const edge = z === -1 || z === H;
+        if (y === H + 1 && (edge || x === -1)) continue;
+        if (x === F && !edge && y < 7) continue;
+        put(x, y, z, x === F && edge && y < 8 ? 0xf6dfae : hide(x, y, z));
+      }
+    }
+  }
+  // The snout over the brow, its nostrils, and the teeth hanging from it.
+  for (let x = F + 1; x <= F + 2; x++) {
+    for (let y = 7; y <= H; y++) {
+      for (let z = 0; z <= F; z++) {
+        if (x === F + 2 && (z === 0 || z === F)) continue;
+        if (y === H && x === F + 2 && (z < 2 || z > F - 2)) continue;
+        put(x, y, z, y === 7 ? 0xf6dfae : x === F + 2 && y === 8 && (z === 2 || z === F - 2) ? 0x3a1a0c : hide(x, y, z));
+      }
+    }
+  }
+  for (const z of [1, M, F - 1]) put(F + 2, 6, z, 0xffffff);
+  for (const z of [0, F]) put(F + 1, 6, z, 0xffffff);
+  // The bottom jaw under the chin, two teeth standing up from it.
+  for (let x = F + 1; x <= F + 2; x++) for (let z = 1; z < F; z++) put(x, 0, z, 0xf6dfae);
+  for (const z of [1, F - 1]) put(F + 2, 1, z, 0xffffff);
+  // The eyes: yellow, a black slit and a glint, under heavy lids.
+  for (const z0 of [0, F - 2]) {
+    for (let z = z0; z < z0 + 3; z++) {
+      for (let x = F - 3; x <= F - 1; x++) for (let y = H + 2; y <= H + 4; y++) {
+        const front = x === F - 1;
+        const mid = z === z0 + 1;
+        put(x, y, z, y === H + 4 || !front ? hide(x, y, z) : mid ? 0x16161c : y === H + 3 && z === z0 ? 0xffffff : 0xffe03a);
+      }
+    }
+  }
+  // Room at the back for a bun, then the spikes: over the crown and down the back.
+  for (let y = 7; y <= H; y++) for (let z = M - 1; z <= M + 1; z++) put(-2, y, z, hide(-2, y, z));
+  for (const [x, y] of [[2, H + 2], [3, H + 2], [2, H + 3], [-3, 9], [-3, 8], [-4, 9], [-2, 5], [-2, 4], [-3, 5], [-2, 2], [-2, 1], [-3, 2]] as const) put(x, y, M, 0xffe08a);
+}
+
+/**
+ * An old brass diving helmet: a round bell with a big round window his face looks out of, its rim proud and riveted, a
+ * smaller port each side, a bolted collar and a valve on top.
+ */
+function diverHelm(out: Vox[]): void {
+  const put = (x: number, y: number, z: number, c: Cell) => out.push({ x, y, z, c: C(c), f: X(c) });
+  const brass: Cell = [0xcc9022, FX.metal];
+  const dark: Cell = [0x8a5a14, FX.metal];
+  const lite: Cell = [0xffdc80, FX.metal];
+  const CY = 4;
+  // The bell's half width at row y: straight up past the brow, then a dome with room in it for the biggest afro.
+  const half = (y: number): number => (y <= H ? 6.5 : 6.5 * Math.sqrt(1 - ((y - 8.9) / 5.7) ** 2));
+  for (let y = 0; y <= H + 4; y++) {
+    const r3 = half(y) ** 3;
+    for (let x = -2; x <= F + 2; x++) {
+      for (let z = -2; z <= F + 2; z++) {
+        const a = Math.abs(x - M), b = Math.abs(z - M);
+        if (a * a * a + b * b * b > r3) continue;
+        // The window: open right to his face.
+        if (x >= F && Math.hypot(y - CY, z - M) < 3.65) continue;
+        // The side ports: dark sea glass.
+        const port = Math.hypot(y - CY, x - M) < 1.6 && b > 5;
+        put(x, y, z, port ? (y === CY + 1 ? 0x8ff0ea : 0x16606a) : y === H ? dark : brass);
+      }
+    }
+  }
+  // The rims, a cell proud of the bell, a rivet every other step round the big one.
+  for (let y = 0; y <= 9; y++) {
+    for (let k = -1; k <= F + 1; k++) {
+      const q = Math.hypot(y - CY, k - M);
+      if (q >= 3.65 && q < 4.75) put(F + 3, y, k, (y + k) % 3 === 0 ? dark : lite);
+      if (q >= 1.6 && q < 2.75) for (const z of [-3, F + 3]) put(k, y, z, lite);
+    }
+  }
+  // The valve on top.
+  for (let x = M - 1; x <= M + 1; x++) for (let z = M - 1; z <= M + 1; z++) put(x, H + 5, z, lite);
+  put(M, H + 6, M, dark);
+}
+
+/**
+ * Somebody dropped a cone on him: a pink scoop squashed over his hair and dripping down it, sprinkles, and the wafer
+ * cone standing point up on top.
+ */
+function iceCreamHat(out: Vox[]): void {
+  const put = (x: number, y: number, z: number, c: Cell) => out.push({ x, y, z, c: C(c), f: X(c) });
+  const ice = (x: number, y: number, z: number): number => {
+    const h = cellHash(x, y, z);
+    if (h > 0.86) return [0xffe14a, 0x7ff0d8, 0xffffff, 0xb07cff][Math.floor(h * 100) % 4];
+    return y >= H + 1 && x + z < 6 ? 0xffb4da : 0xff86c0;
+  };
+  // The scoop: a fat dome, round at the corners.
+  for (let y = H; y <= H + 2; y++) {
+    const r = [6.0, 6.0, 5.4][y - H];
+    for (let x = -1; x <= F + 1; x++) for (let z = -1; z <= F + 1; z++) {
+      const a = Math.abs(x - M), b = Math.abs(z - M);
+      if (a * a * a + b * b * b <= r ** 3) put(x, y, z, ice(x, y, z));
+    }
+  }
+  // The drips, all round the edge, each its own length (short over the eyes).
+  ring(out, 8, 1, (x, z) => ((x === -1 || x === F + 1) && (z === -1 || z === F + 1) ? null : 0xff86c0));
+  for (let k = 0; k <= F; k++) {
+    const len = [2, 0, 1, 3, 1, 0, 2, 1, 3][k];
+    for (const [x, z, max] of [[F + 1, k, 1], [k, -1, 3], [F - k, F + 1, 3], [-1, F - k, 4]] as const) {
+      for (let n = 1; n <= Math.min(len, max); n++) put(x, 8 - n, z, 0xff86c0);
+    }
+  }
+  // (A fat drip down the back, over a bun if he has one.)
+  for (let y = 6; y <= H; y++) for (let z = M - 1; z <= M + 1; z++) if (y > 6 || z === M) put(-2, y, z, 0xff86c0);
+  // The cone, point up, golden wafer squares (the Candy kit's shorts are the same) with a pale rim round its mouth.
+  for (let k = 0; k < 8; k++) {
+    const r = [4.3, 3.2, 3.2, 2.3, 2.3, 1.5, 1.5, 0.5][k];
+    for (let x = 0; x <= F; x++) for (let z = 0; z <= F; z++) {
+      if (Math.hypot(x - M, z - M) <= r) put(x, H + 3 + k, z, k === 0 ? 0xffe0a0 : (x + z + k) % 2 === 0 ? 0xf6c272 : 0xdb9a48);
+    }
   }
 }
 
@@ -283,6 +453,17 @@ export function headgearGeometry(id: string, vu: number): THREE.BufferGeometry |
         }
       }
       const geo = headMesh(v, vu * 1.03);
+      geoCache.set(key, geo);
+      return geo;
+    }
+    case 'dinohood':
+    case 'diverhelm':
+    case 'icecreamhat': {
+      if (id === 'dinohood') dinoHood(v);
+      else if (id === 'diverhelm') diverHelm(v);
+      else iceCreamHat(v);
+      // (A touch over size, like the beanie, and a hair lower: worn over any hair without sharing a face with it.)
+      const geo = outsideOnly(headMesh(v, vu * 1.03), vu * 1.03).translate(0, -0.05 * vu, 0);
       geoCache.set(key, geo);
       return geo;
     }
@@ -403,7 +584,7 @@ export function wristCell(id: string | undefined, x: number, z: number): Cell | 
 
 /** Which slot a look id fills, as far as building goes (hair is painted, headgear and shades are meshes). */
 export function isHeadgear(id: string | undefined): boolean {
-  return !!id && ['headband', 'sweatband', 'halo', 'icecrown', 'crown', 'pass01', 'pass03', 'pass07', 'pass12', 'propeller'].includes(id);
+  return !!id && ['headband', 'sweatband', 'halo', 'icecrown', 'crown', 'pass01', 'pass03', 'pass07', 'pass12', 'propeller', 'dinohood', 'diverhelm', 'icecreamhat'].includes(id);
 }
 
 /** 0xRRGGBB moved `k` (0..1) of the way to white: a shine that shows even on black hair. */

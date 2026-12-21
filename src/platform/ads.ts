@@ -28,7 +28,7 @@ export const APP_AD_GAP_MS = 90_000;
  * Before a kick-off the gap is longer: the half-time ad is the regular one, so a short match (2 min halves) gets one
  * ad, not two, and the pre-match one only comes back after a longer spell without any (a quick rematch run).
  */
-export const APP_AD_MATCH_GAP_MS = 180_000;
+export const APP_AD_MATCH_GAP_MS = 240_000;
 /** A Football Moment is a short try, retried often: an interstitial before one at most this often (ms). */
 export const APP_AD_MOMENT_GAP_MS = 240_000;
 /** Longest a full-screen ad may hold the game before it carries on regardless. */
@@ -569,13 +569,18 @@ export class Ads {
       };
       const timer = setTimeout(() => finish(true), APP_AD_MAX_MS);
       const listen = async () => {
+        // (On screen: from here only its own end counts. Three minutes in an ad's store page used to be answered with no, and
+        // the reward watched to the end was never paid.)
+        const up = () => clearTimeout(timer);
         if (kind === 'rewarded') {
           const E = M.RewardAdPluginEvents;
+          handles.push(await A.addListener(E.Showed, up));
           handles.push(await A.addListener(E.Rewarded, () => { earned = true; }));
           handles.push(await A.addListener(E.Dismissed, () => finish(true)));
           handles.push(await A.addListener(E.FailedToShow, () => finish()));
         } else {
           const E = M.InterstitialAdPluginEvents;
+          handles.push(await A.addListener(E.Showed, up));
           handles.push(await A.addListener(E.Dismissed, () => finish(true)));
           handles.push(await A.addListener(E.FailedToShow, () => finish()));
         }

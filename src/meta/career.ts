@@ -233,6 +233,8 @@ export interface CareerState {
   seed: number;
   club: ClubState | null;
   season: SeasonState | null;
+  /** Matches simulated on local `day` (meta/week.ts SIMS_A_DAY). */
+  sims?: { day: string; n: number };
   /** Set when a season has just finished (prize already paid) until the player starts the next one. */
   summary: SeasonSummary | null;
   /** Legacy view for the career hub: the free agents on the market (a projection of `tm`, kept in sync). */
@@ -1939,6 +1941,7 @@ export function migrateCareer(raw: unknown, freshSeed: number): CareerState {
     story: readStory(raw.story, readKit, readFormation),
     staff: readStaff(raw.staff, readPlayer),
     events: readEvents(raw.events),
+    ...(isObj(raw.sims) && isStr(raw.sims.day) && /^\d{4}-\d{2}-\d{2}$/.test(raw.sims.day) ? { sims: { day: raw.sims.day, n: int(raw.sims.n, 0, 99, 0) } } : {}),
   };
   // A career from before the long game that has already been played: everything it adds is open at once (no
   // tutorial cards for a manager seasons in), and the clock starts from where the career is.

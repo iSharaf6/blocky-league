@@ -26,7 +26,7 @@ for rt, ds in json.load(sys.stdin)["devices"].items():
 print(best[1], best[2], ".".join(map(str, best[0])))')
 SIM=${pick%% *}
 echo "simulator: $pick"
-within 90 xcrun simctl boot "$SIM"; within 300 xcrun simctl bootstatus "$SIM" -b > /dev/null
+within 90 xcrun simctl boot "$SIM"; within 600 xcrun simctl bootstatus "$SIM" -b > /dev/null
 xcrun simctl spawn "$SIM" log stream --level debug --style compact --predicate 'process == "App" OR (process CONTAINS "WebContent" AND eventMessage CONTAINS "blocky")' > smoke/app.log 2>&1 &
 LOG=$!
 running() { within 90 xcrun simctl spawn "$SIM" launchctl list | grep "$APP" | awk '{print $1}' | grep -v '^-' | head -1; }

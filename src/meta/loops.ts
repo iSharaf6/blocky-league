@@ -24,7 +24,7 @@ export const AD_PLACES: readonly AdPlace[] = ['gem', 'replay', 'build', 'deal', 
 export type AdCaps = { readonly [k in AdPlace]: number };
 
 /** How many of each a local day allows in the apps and on the web. Small on purpose: a choice at the right moment, never a grind. */
-export const APP_AD_CAPS: AdCaps = { gem: 1, replay: 1, build: 1, deal: 1, heal: 1 };
+export const APP_AD_CAPS: AdCaps = { gem: 2, replay: 1, build: 1, deal: 1, heal: 1 };
 
 /**
  * FREE GEMS offers a day on a portal build (CrazyGames, Poki). Nothing is sold there, so gems come only from play and

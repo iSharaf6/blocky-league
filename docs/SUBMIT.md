@@ -4,6 +4,19 @@ _Release instructions refreshed 2 October 2026. Historical research and browser 
 
 Everything you upload is already made and checked. Your part: create the accounts, accept the terms, click upload and paste. Nobody else can do those for you.
 
+## 000. v1.2.1: a fix-up of 1.2.0 (21 December 2026, optional)
+
+Zip: `release/blocky-league-crazygames-v1.2.1.zip`. Covers and listing stay as they are. Nothing about the phone apps is
+in it: no store link, no price, none of the app-only looks (CrazyGames does not allow links to the stores in the game).
+
+**Update Notes:**
+
+> Version 1.2.1. Fixed: a match could stop for good at a free kick or corner when the taker was substituted (saved
+> matches stuck this way are rescued), two players could stand on one spot at kick-off, the back button could leave a
+> screen that was covered, and memory built up in the shop. Smoother: a match draws the same picture with about a third
+> of the work, and nothing is left to build once it has begun. Nobody blocks the camera in a goal celebration any more.
+> XP past the last tier of a Club Pass season now fills a Journey instead of being lost.
+
 ## 00. v1.2.0: the FC Barcelona stripes request (12 December 2026)
 
 Zip: `release/submission/crazygames/upload/blocky-league-crazygames-v1.2.0.zip`. Covers: the three files in

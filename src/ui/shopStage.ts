@@ -4,9 +4,10 @@ import { bundleOf, equipItem, grantItem } from '../meta/shop';
 import { CELEB, Footballer, PSTATE, ballSkinOf, buildBallGeometry, charMaterial, charMaterialFor, setKitGlow, tickKitFx, type PoseInput } from '../render/characters';
 import { goalFxColors, trailColors } from '../render/cosmetics';
 import { Effects } from '../render/effects';
+import { ShowpieceStage } from '../render/celebration';
 import { goalShow } from '../render/fx/goals';
 import { FxKit, TrailState } from '../render/fx/kit';
-import { BEAR_DRUM, DRAGON_BREATH, ROBOT_SPARK, STAGE_SHOWS } from '../render/fx/stadiumFx';
+import { MASCOT_SHOWS, STAGE_SHOWS } from '../render/fx/stadiumFx';
 import { BOOT_STEP_M, bootStep, emitTrail, trailDef } from '../render/fx/trails';
 import { designKit, type LookSet, type StyledKit } from '../render/kitDesigns';
 import {
@@ -26,7 +27,8 @@ import { GoalNet } from '../render/goalNet';
  *   look the real voxel ball bouncing, a goal explosion the match's own show (render/fx/goals.ts) in a little goal, a
  *   trail your man sprinting with the match's own emitter (render/fx/trails.ts).
  * - A PREMIUM KIT turns on a turntable on your captain, or (TEAM view) on your whole line-up; a PLAYER LOOK on your
- *   captain, framed on what it changes (his head, his arm, the boots, the keeper's gloves, shades on to celebrate).
+ *   captain, framed on what it changes (his head, his arm, the boots, the keeper's gloves, shades on to celebrate). A
+ *   SQUAD SKIN is five of them at once, close enough to see that no two are alike.
  * - STADIUM STYLE is a little diorama built by the match's own builders (render/stadiumStyle.ts): the mown lawn,
  *   a goal in the new nets, the corner flag, a stand with your name in the seats, the tifo, the walkout, the
  *   floodlights' beams, the mascot dancing.
@@ -71,6 +73,12 @@ const BIG = 2.4;
 const SMALL = 1.6;
 /** Where the line-up stands on the big block: the captain in front, two pairs behind (x towards the lens side). */
 const LINEUP: readonly (readonly [number, number])[] = [[0.7, 0], [-0.1, -0.95], [-0.1, 0.95], [-0.9, -1.8], [-0.9, 1.8]];
+
+/** Where a squad skin's five stand, as for a team photo: how far towards the lens, and how far across the picture. */
+const SQUAD: readonly (readonly [number, number])[] = [[0.8, 0], [0, -1.22], [0, 1.22], [-1.15, -0.66], [-1.15, 0.66]];
+/** Each man's own round (s): standing and looking about, a jog on the spot turning right round, then arms up; one after another. */
+const SQUAD_LOOP = 7;
+const SQUAD_TURN = [2.6, 5.4] as const;
 
 /** One set of effects: the match's particles, the cosmetics kit, a trail's state and the show's beat. */
 interface Rig {
@@ -232,8 +240,11 @@ function mateBeat(k: number, t: number): Beat {
 
 // ---------------------------------------------------------------- Club Pass award moves (meta/passAwards.ts)
 
+/** The moment of each showpiece its tile shows: the loop, the drop, held high, the gallop (s). */
+const SHOWPIECE_STILL: { readonly [k: string]: number } = { jetpack: 2.2, djdrop: 2.6, throne: 2.7, trexride: 2.4 };
+
 /** How many team-mates a move brings on (the pile's two divers, the pins, the frogs, the carriers and two clapping). */
-const STAGE_MATES: { readonly [k: string]: number } = { pile: 2, bowling: 3, leapfrog: 2, shoulders: 4 };
+const STAGE_MATES: { readonly [k: string]: number } = { pile: 2, bowling: 3, leapfrog: 2, shoulders: 4, jetpack: 4, djdrop: 4, throne: 4, trexride: 4 };
 
 /**
  * The big block's diagonal, nearly square to the lens and its longest straight run: `d` along it (+ to the right
@@ -389,6 +400,8 @@ export class ShopStage {
   private stillRig = makeRig();
   private rig = this.live;
   private canvas: HTMLCanvasElement | null = null;
+  /** The showpiece celebrations, by the match's own rig. */
+  private readonly showpiece: ShowpieceStage;
   private show: StageShow = { cat: 'celebration', id: 'classic' };
   private raf = 0;
   private last = 0;
@@ -458,6 +471,8 @@ export class ShopStage {
     for (const r of [this.live, this.stillRig]) s.add(r.fx.mesh, r.kit.group);
     this.showRig(this.stillRig, false);
     this.dress(this.styled(this.wear.kit, this.wear.looks));
+    this.showpiece = new ShowpieceStage(Math.atan2(CAM.z, CAM.x), club.kit.shirt, club.kit.shirt2, club.short);
+    s.add(this.showpiece.group);
     this.apply(this.show);
   }
 
@@ -625,13 +640,15 @@ export class ShopStage {
     const kind = this.sceneOf(show);
     const slot = cat === 'decor' ? decorSlot(show.id) : cat === 'look' ? LOOK_SLOT_OF[show.id as LookId] : undefined;
     const lineup = kind === 'lineup' || (kind === 'decor' && (slot === 'pitch' || slot === 'kickoff' || slot === 'lights'));
-    const bigBlock = lineup || (kind === 'decor' && (slot === 'seats' || slot === 'tifo')) || (cat === 'celebration' && (show.id === 'bowling' || show.id === 'leapfrog'));
+    const squad = kind === 'look' && slot === 'squad';
+    const bigBlock = lineup || squad || (kind === 'decor' && (slot === 'seats' || slot === 'tifo')) || (cat === 'celebration' && (show.id === 'bowling' || show.id === 'leapfrog' || ShowpieceStage.has(show.id)));
+    if (cat !== 'celebration' || !ShowpieceStage.has(show.id)) this.showpiece.stop();
     this.block.visible = !bigBlock;
     this.big.visible = bigBlock;
     // The people.
     const keeperShow = slot === 'gloves';
     this.hero.group.visible = !keeperShow && (kind !== 'decor' || lineup || slot === 'flags' || slot === 'net') && cat !== 'ball' && cat !== 'goalfx';
-    for (const [k, m] of this.mates.entries()) m.group.visible = lineup || (cat === 'celebration' && k < (STAGE_MATES[show.id] ?? 0));
+    for (const [k, m] of this.mates.entries()) m.group.visible = lineup || squad || (cat === 'celebration' && k < (STAGE_MATES[show.id] ?? 0));
     this.keeper.group.visible = keeperShow;
     this.hero.group.position.set(0, 0, 0);
     this.hero.group.rotation.set(0, FACE, 0);
@@ -645,8 +662,8 @@ export class ShopStage {
     }
     if (kind === 'decor' && (slot === 'flags' || slot === 'net')) {
       this.hero.group.position.set(0.9, 0, 0.7);
-      // (Off the line from the lens to the pinwheel: it spins over his shoulder, not behind his head.)
-      if (show.id === 'flagpinwheel') this.hero.group.position.set(1.0, 0, -0.55);
+      // (Off the line from the lens to the pinwheel or the lollipop: over his shoulder, not behind his head.)
+      if (show.id === 'flagpinwheel' || show.id === 'flagcandy') this.hero.group.position.set(1.0, 0, -0.55);
     }
     // The ball and the goal.
     const ballOn = cat === 'ball' || cat === 'goalfx' || lineup || (kind === 'decor' && (slot === 'net' || slot === 'flags')) || (cat === 'celebration' && show.id === 'bowling');
@@ -685,6 +702,9 @@ export class ShopStage {
       // the pins lying where they fell; the line of frogs and the leaps 3.6 m up over them.
       const [cx, cz] = lane(id === 'leapfrog' ? 0.2 : -0.2);
       L.back = id === 'leapfrog' ? 3.25 : 3.35; L.look = id === 'leapfrog' ? 1.25 : 0.85; L.lx = cx; L.lz = cz;
+    } else if (cat === 'celebration' && ShowpieceStage.has(id)) {
+      // (The showpieces: the whole act, a T Rex's head and a loop in the air with it.)
+      L.back = 2.6; L.look = 1.45;
     } else if (cat === 'celebration' && id === 'shoulders') {
       // Up on their shoulders his raised arms reach over 3 m; the shot a little forward, where they carry him.
       const [cx, cz] = fwd(FACE, 0.6);
@@ -699,8 +719,10 @@ export class ShopStage {
       if (cat === 'bundle' || cat === 'tryon') { L.back = 2.45; L.look = 1.15; }
     } else if (kind === 'look') {
       if (slot === 'hair' || slot === 'head' || slot === 'shades') { L.back = 0.85; L.look = slot === 'hair' || slot === 'head' ? 1.65 : 1.5; }
+      // (The front three of the five fill the picture, fins, antennae and all.)
+      if (slot === 'squad') { L.back = 1.5; L.look = 1.22; L.up = 0.35; }
       // (The PROPELLER CAP stands tallest: a touch higher, so its blades stay in the frame.)
-      if (id === 'propeller') L.look = 1.72;
+      else if (id === 'propeller') L.look = 1.72;
       else if (slot === 'arm') { L.back = 0.85; L.look = 1.25; }
       else if (slot === 'boots') { L.back = 1.05; L.look = 0.3; L.up = -0.2; L.lx = -Math.cos(-PROFILE) * 0.6; L.lz = -Math.sin(-PROFILE) * 0.6; }
       else { L.back = 1.05; L.look = 1.3; }
@@ -988,7 +1010,7 @@ export class ShopStage {
       m.onFx = (what, lx, ly, lz) => {
         const yaw = m.group.rotation.y;
         const fx = Math.cos(yaw), fz = -Math.sin(yaw);
-        const def = what === 'fire' ? DRAGON_BREATH : what === 'drum' ? BEAR_DRUM : ROBOT_SPARK;
+        const def = MASCOT_SHOWS[what];
         const g = m.group.position;
         this.rig.kit.play(def.run, def.dur, g.x + (fx * lx - fz * lz) * sc, ly * sc, g.z + (fz * lx + fx * lz) * sc, fx, fz, def.k * sc, [shirt, shirt2, 0xffd23a, WHITE]);
       };
@@ -1016,7 +1038,9 @@ export class ShopStage {
     const { cat, id } = this.show;
     const kind = this.sceneOf(this.show);
     const w = this.cur;
-    if (cat === 'celebration') {
+    if (cat === 'celebration' && this.showpiece.play(id, t, dt, [this.hero, ...this.mates])) {
+      // (Played by the match's own rig: render/celebration.ts ShowpieceStage.)
+    } else if (cat === 'celebration') {
       const L = LOOP[id] ?? 3;
       const u = t % L;
       const b = heroBeat(id, u);
@@ -1167,6 +1191,10 @@ export class ShopStage {
 
   /** A player look on show: framed on what it changes. */
   private poseLook(t: number, dt: number, slot: string): void {
+    if (slot === 'squad') {
+      this.poseSquad(t, dt);
+      return;
+    }
     if (slot === 'gloves') {
       // The keeper, arms up to claim it, turning slowly.
       const k = this.keeper;
@@ -1207,6 +1235,26 @@ export class ShopStage {
     // Hair, headgear, the armband: a slow turn so it reads from every side.
     h.group.rotation.y = FACE + Math.sin(t * 0.6) * 1.2 + (slot === 'arm' ? 0.9 : 0);
     h.pose({ ...BASE, state: PSTATE.move, speed: 0, look: Math.sin(t * 0.9) * 0.5, dt }, t);
+  }
+
+  /** A squad skin: five men of it together, each going through his own round in turn, so somebody is always up to something. */
+  private poseSquad(t: number, dt: number): void {
+    for (let i = 0; i <= this.mates.length; i++) {
+      const f = i ? this.mates[i - 1] : this.hero;
+      const [near, across] = SQUAD[i];
+      f.group.position.set(
+        Math.cos(FACE) * near + Math.cos(PROFILE) * across, 0, -Math.sin(FACE) * near - Math.sin(PROFILE) * across,
+      );
+      // (A tile's still: everyone at the lens, turned a little in towards the man in front.)
+      const u = dt > 0 ? (t + i * 2.8) % SQUAD_LOOP : 0;
+      const [from, to] = SQUAD_TURN;
+      const spin = clamp01((u - from) / (to - from));
+      const turn = spin * spin * (3 - 2 * spin) * Math.PI * 2;
+      f.group.rotation.y = FACE + (i ? Math.sign(across) * 0.28 : 0.12) + Math.sin(t * 0.8 + i * 1.9) * 0.16 + turn;
+      if (u > from && u < to) f.pose({ ...BASE, state: PSTATE.move, speed: 4.6, runPhase: t * 1.35 + i * 0.3, dt }, t);
+      else if (u >= to) f.pose({ ...BASE, celebrate: CELEB.armsUp, stateT: u - to, dt }, t);
+      else f.pose({ ...BASE, state: PSTATE.move, speed: 0, look: Math.sin(t * 0.9 + i * 1.3) * 0.45, dt }, t + i * 0.37);
+    }
   }
 
   /** The props' life: flags flapping, the tifo waving, beams sweeping, the mascot dancing. */
@@ -1303,9 +1351,13 @@ export class ShopStage {
     cam.aspect = w / h;
     const L = this.lens;
     let back = L.back / Math.min(1, cam.aspect);
-    if (tight) back *= this.show.cat === 'goalfx' || this.show.cat === 'trail' ? 0.92 : 0.84;
+    // (A squad skin's tile keeps its distance: three whole heads, not one and two halves.)
+    if (tight) back *= this.show.cat === 'goalfx' || this.show.cat === 'trail' ? 0.92 : LOOK_SLOT_OF[this.show.id as LookId] === 'squad' ? 1.1 : 0.84;
+    // (A set's picture on a small phone is a strip: in close on the team's faces, not five specks in the middle.)
+    const strip = !tight && this.show.cat === 'bundle' && cam.aspect > 2.6;
+    if (strip) back *= 0.72;
     cam.position.set(CAM.x * back + L.lx, CAM.y + (back - 1) * 0.9 + L.up, CAM.z * back + L.lz);
-    cam.lookAt(L.lx, L.look, L.lz);
+    cam.lookAt(L.lx, L.look + (strip ? 0.15 : 0), L.lz);
     cam.updateProjectionMatrix();
   }
 
@@ -1373,7 +1425,11 @@ export class ShopStage {
       this.showRig(this.stillRig, true);
       const step = 1 / 30;
       for (let tt = step; tt < at + step / 2; tt += step) this.frame(tt, step);
-    } else this.frame(t ?? 1, 0);
+    } else {
+      this.frame(t ?? (show.cat === 'celebration' ? SHOWPIECE_STILL[show.id] ?? 1 : 1), 0);
+      // (Whatever the live show has in the air stays out of the tile.)
+      this.showRig(this.live, false);
+    }
     let url: string | null = null;
     try {
       r.render(this.scene, this.camera);
@@ -1384,9 +1440,9 @@ export class ShopStage {
     if (fx) {
       this.resetRig(this.stillRig);
       this.showRig(this.stillRig, false);
-      this.showRig(this.live, true);
       this.rig = this.live;
     }
+    this.showRig(this.live, true);
     this.show = keep;
     this.t = keepT;
     this.view = keepView;
@@ -1406,6 +1462,7 @@ export class ShopStage {
     this.freeProps();
     this.top?.geometry.dispose();
     for (const f of [this.hero, ...this.mates, this.keeper]) f.dispose();
+    this.showpiece.dispose();
     setKitGlow(0);
     this.renderer?.dispose();
     this.renderer?.forceContextLoss();

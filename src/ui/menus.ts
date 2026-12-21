@@ -480,6 +480,8 @@ export class Menus {
    * sheet's welcome parts, full time's TOMORROW strip and the moment result's MATCH OF THE DAY line.
    */
   comeback: ComebackUi | null = null;
+  /** REMINDERS on or off (the phone apps set it, main.ts): resolves whether they are on now. Null: no such row. */
+  onReminders: ((on: boolean) => Promise<boolean>) | null = null;
 
   constructor() {
     this.root = document.getElementById('ui')!;
@@ -2123,6 +2125,7 @@ export class Menus {
               <button data-k="quality"></button>
               <button data-k="textSize"></button>
               ${hapticsAvailable() ? '<button data-k="vibration"></button>' : ''}
+              ${this.onReminders ? '<button data-k="reminders"></button>' : ''}
               <button data-k="camZoom"></button>
               <button data-k="crowd"></button>
               <button data-k="commentary"></button>
@@ -2388,7 +2391,7 @@ export class Menus {
 
     const labels: Record<string, string> = {
       sfx: 'SOUND FX', crowd: 'CROWD', music: 'MUSIC', commentary: 'COMMENTARY', colorblind: 'COLOUR BLIND', quality: 'GRAPHICS',
-      camZoom: 'CAMERA', ballSkin: 'BALL', celebration: 'CELEBRATION', quickSubs: 'QUICK SUBS', sideShows: 'EXTRA SCENES', textSize: 'TEXT SIZE', vibration: 'VIBRATION',
+      camZoom: 'CAMERA', ballSkin: 'BALL', celebration: 'CELEBRATION', quickSubs: 'QUICK SUBS', sideShows: 'EXTRA SCENES', textSize: 'TEXT SIZE', vibration: 'VIBRATION', reminders: 'REMINDERS',
     };
     const VIB: HapticLevel[] = ['off', 'light', 'full'];
     const draw = () => {
@@ -2458,7 +2461,17 @@ export class Menus {
         else if (k === 'textSize') s.textSize = nextTextSize(s.textSize);
         else if (k === 'quickSubs') s.quickSubs = s.quickSubs === false;
         else if (k === 'sideShows') s.sideShows = s.sideShows === false;
-        else if (k === 'vibration') s.vibration = VIB[(VIB.indexOf(controlsOf(s).vibration) + 1) % VIB.length];
+        else if (k === 'reminders') {
+          // (On needs the phone's own yes, asked now; until it comes the row says OFF.)
+          const want = !s.reminders;
+          s.reminders = false;
+          void this.onReminders?.(want).then((on) => {
+            s.reminders = on;
+            draw();
+            onChange();
+            if (want && !on) this.toast('YOUR PHONE SAID NO. TURN THEM ON IN ITS SETTINGS');
+          });
+        } else if (k === 'vibration') s.vibration = VIB[(VIB.indexOf(controlsOf(s).vibration) + 1) % VIB.length];
         else (s as unknown as Record<string, boolean>)[k] = !s[k];
         draw();
         onChange();
@@ -2783,6 +2796,40 @@ export class Menus {
     $(d, '[data-a=later]').addEventListener('click', later);
     this.listenKey((e) => {
       if (e.code === 'Escape') later();
+    });
+  }
+
+  /** REMINDERS, asked once (meta/reminders.ts): what they are, then the phone's own question only on a yes. */
+  reminderOffer(h: { yes: () => Promise<boolean>; no: () => void; done: () => void }): void {
+    const d = this.mount(`
+      <div class="panel-wrap dim">
+        <div class="panel narrow gift-panel">
+          <h2>WANT A REMINDER?</h2>
+          <p class="wo-sub">YOUR PHONE CAN TELL YOU WHEN TOMORROW'S GIFT IS READY</p>
+          <p class="gift-note">ONE AT MOST A DAY, NEVER AT NIGHT${sep()}CHANGE IT IN SETTINGS ANY TIME</p>
+          <div class="btn-row">
+            <button class="btn btn-white" data-a="no">NO THANKS</button>
+            <button class="btn btn-go btn-lg" data-a="yes">REMIND ME</button>
+          </div>
+        </div>
+      </div>`, 'gift-screen');
+    let busy = false;
+    const end = (go: () => void) => () => {
+      if (busy) return;
+      busy = true;
+      go();
+    };
+    const no = end(() => {
+      h.no();
+      h.done();
+    });
+    $(d, '[data-a=no]').addEventListener('click', no);
+    $(d, '[data-a=yes]').addEventListener('click', end(() => void h.yes().then((on) => {
+      h.done();
+      this.toast(on ? 'REMINDERS ON' : 'YOUR PHONE SAID NO. TURN THEM ON IN ITS SETTINGS');
+    })));
+    this.listenKey((e) => {
+      if (e.code === 'Escape') no();
     });
   }
 

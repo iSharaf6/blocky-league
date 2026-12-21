@@ -598,9 +598,10 @@ describe('the daily sweep and the rewarded ads', () => {
     for (const place of AD_PLACES) expect(adsLeft(back, place, DAY)).toBe(0);
     // The free daily gems are one of them.
     const t = defaultSave();
-    expect(claimDailyGems(t, DAY)).toBe(GEM_REWARDS.dailyAd);
+    // (Twice a day in the apps, as on the web.)
+    for (let i = 0; i < APP_AD_CAPS.gem; i++) expect(claimDailyGems(t, DAY)).toBe(GEM_REWARDS.dailyAd);
     expect(claimDailyGems(t, DAY)).toBe(0);
-    expect(gems(t)).toBe(WELCOME_GEMS + GEM_REWARDS.dailyAd);
+    expect(gems(t)).toBe(WELCOME_GEMS + APP_AD_CAPS.gem * GEM_REWARDS.dailyAd);
     // On a portal the offer comes round PORTAL_GEM_OFFERS times a day: one ad a reward, the same cap rules, and a
     // date set back reopens nothing.
     const p = defaultSave();

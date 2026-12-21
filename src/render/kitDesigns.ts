@@ -374,6 +374,59 @@ const D: KitDesign[] = [
     sleeve: (_x, v, z) => (v === 1 || (v === 2 && z === 0) ? 0xd2772e : 0xf3e2b6),
     collar: { style: 'crew', c: 0x6e4a2e }, cuff: 0xd2772e, stripe: 0xd2772e, sock: [0xf3e2b6, 0xd2772e],
   },
+  // ---- The three big sets of the shop (meta/shop.ts BUNDLES).
+  // DINO: rust hide with amber scales in offset rows, a pale belly in plates down the front and on to the shorts, and
+  // a row of golden spikes up a darker back, from the shorts to the collar. (Rust, not green: green melts into the
+  // grass.)
+  {
+    id: 'dino', shirt: 0xc96a2a, shirt2: 0xf6dfae, shorts: 0x8a4318, socks: 0xc96a2a, pattern: 'plain', ink: 0xfff4d6,
+    body: (x, v, z) => {
+      // The belly: narrow at the throat, then plates four wide, each with a shadow line under it.
+      if (x === 4 && z >= 2 && z <= 5 && (v < 4 || z === 3 || z === 4)) return v % 2 === 0 ? 0xf6dfae : 0xdcb676;
+      if (x === 0) return z === 3 || z === 4 ? (v % 2 === 0 ? 0xffc23a : 0x5e2a10) : z === 0 || z === 7 ? (v % 2 === 0 ? 0xf0a03c : 0xc96a2a) : 0x8a3e16;
+      const u = x === 4 ? z : x + (z === 0 ? 0 : 1);
+      return [0xf0a03c, 0xc96a2a, 0x9c4a1a, 0xc96a2a][(u + v * 2) % 4];
+    },
+    sleeve: (x, v, z) => [0xf0a03c, 0xc96a2a, 0x9c4a1a][(x + v + z) % 3],
+    shortsCell: (x, y, z) => {
+      if (x === 4 && z >= 2 && z <= 5) return y === 1 ? 0xdcb676 : 0xf6dfae;
+      if (x === 0 && z >= 3 && z <= 4) return y === 0 ? 0xffc23a : 0x5e2a10;
+      return (x + y + z) % 3 === 0 ? 0xc96a2a : 0x8a4318;
+    },
+    cuff: 0xf6dfae, sock: [0xc96a2a, 0xf6dfae],
+  },
+  // DEEP SEA: ink dark water, the light of the surface on the shoulders, and one big pink jellyfish trailing its
+  // tentacles down the chest, with sparks of plankton all round it (they glow at night).
+  {
+    id: 'deepsea', shirt: 0x0f5a60, shirt2: 0x7ff0e0, shorts: 0x0a3a40, socks: 0x0f5a60, pattern: 'plain', ink: 0xb8fff2,
+    body: (x, v, z) => {
+      if (v === 4) return (z + x) % 2 === 0 ? 0x3cc0c4 : 0xa8f4ec;
+      const ch = x === 4 ? ['.T.T.T.p', 'pT.T.T..', '.JJJJJ..', '..JhJ.p.'][v][z] : x === 0 && z === 7 && v % 2 === 1 ? 'p' : '.';
+      const c = { J: 0xff5ccf, h: 0xffb0ec, T: 0xbe7aff, p: 0x4ff0dc }[ch];
+      return c === undefined ? (v === 0 ? 0x0b4a50 : v === 3 ? 0x147078 : 0x0f5a60) : [c, FX.glow];
+    },
+    sleeve: (x, v, z) => (v === 2 ? (x % 2 === 0 ? 0x3cc0c4 : 0xa8f4ec) : x === 1 && z === 1 ? [0xff5ccf, FX.glow] : 0x0f5a60),
+    cuff: [0x4ff0dc, FX.glow], stripe: [0x4ff0dc, FX.glow], sock: [0x0f5a60, [0xff5ccf, FX.glow]],
+  },
+  // CANDY: a pink and cream swirl winding up and round him like a stick of rock, icing sleeves covered in sprinkles,
+  // wafer shorts and a cherry red collar.
+  {
+    id: 'candy', shirt: 0xff86c0, shirt2: 0xfff0d0, shorts: 0xdc9c54, socks: 0xfff0d0, pattern: 'stripes', ink: 0x7a2a4a,
+    body: (x, v, z) => {
+      // The way round him: across the chest, along one side, across the back and home (24 cells, so the swirl meets).
+      const round = x === 4 ? z : z === 7 ? 7 + (4 - x) : x === 0 ? 12 + (7 - z) : 20 + x;
+      const k = (round + v) % 6;
+      // (Two colours and no sprinkles on the back, so the number reads.)
+      if (x > 0 && k === 4 && cellHash(z, v, x) > 0.55) return [0xffd23a, 0x5fe0c8, 0xb07cff][(v + z) % 3];
+      return k < 2 ? 0xff86c0 : k === 2 ? (x > 0 ? 0xff4a9c : 0xff86c0) : 0xfff0d0;
+    },
+    sleeve: (x, v, z) => {
+      const h = cellHash(x + 3, v, z);
+      return h > 0.5 ? [0xffd23a, 0x7ff0d8, 0xb07cff, 0xfffaf0][Math.floor(h * 40) % 4] : 0xff86c0;
+    },
+    shortsCell: (x, y, z) => ((x + y + z) % 2 === 0 ? 0xdc9c54 : 0xb87434),
+    collar: { style: 'crew', c: 0xe0284a }, cuff: 0xfff0d0, sock: [0xfff0d0, 0xff86c0],
+  },
 ];
 
 /** Every premium kit design by id (the club's own kit, 'club', is not a design: it is drawn as ever). */
@@ -434,6 +487,8 @@ export function kitDesign(id: string | undefined, base?: Kit): KitDesign | null 
 
 /** The player-look slots (core/save.ts LOOK_SLOTS), as the renderer reads them. */
 export interface LookSet {
+  /** The whole team as something else (render/squadSkins.ts). */
+  squad?: string;
   hair?: string;
   head?: string;
   arm?: string;

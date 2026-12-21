@@ -6,7 +6,7 @@ import { SIGNATURE_PALETTES } from '../signatureStyle';
 /**
  * STADIUM STYLE shows (render/stadiumStyle.ts plays them on the match's effects kit): the walkout at kick-off, the
  * show at the goal when you score, the one after a win, and the mascots' own bits (the bear's drum, the robot's
- * sparks, the dragon's fire).
+ * sparks, the dragon's fire, the T Rex's dust and roar, the shark's splash).
  *
  * THE RULE: nothing here ever lands on the playing surface. A walkout goes off behind the ad boards along the far
  * touchline, behind the two goals and off the far stand's roof; a goal show behind the goal line and the boards behind
@@ -355,6 +355,62 @@ const robotSpark: ShowFn = (K, s, a, b) => {
   }
 };
 
+/** Dry dust off a stamping foot: a low ring of puffs rolling out round it, gone in under a second. */
+const DUST = [0xe9dfc4, 0xd9cfb2, 0xc9b48c] as const;
+const dinoDust: ShowFn = (K, _s, a, b) => {
+  if (!hit(a, b, 0)) return;
+  for (let i = 0; i < 9; i++) {
+    const at = (i / 9) * Math.PI * 2 + r(-0.3, 0.3);
+    const sp = r(1.2, 2);
+    const p = K.add(SH.blob, Math.cos(at) * 0.35, r(0, 0.12), Math.sin(at) * 0.35, Math.cos(at) * sp, r(0.5, 1.3), Math.sin(at) * sp, r(0.26, 0.44), r(0.45, 0.75), DUST[i % 3]);
+    p.f |= F.PUFF;
+    p.drag = 2.8;
+  }
+};
+
+/**
+ * The T Rex's roar: three rings of sound out of its open mouth, one after another, each wider than the last (the
+ * frame's u is its facing). They stay over the touchline and are gone as the mouth shuts.
+ */
+const dinoRoar: ShowFn = (K, _s, a, b) => {
+  for (let i = 0; i < 3; i++) {
+    if (!hit(a, b, i * 0.24)) continue;
+    const ring = K.add(SH.ring, 0.2, 0, 0, 1.5, 0.35, 0, 0.55, 0.42, i % 2 ? 0xffd23a : 0xfff4dc);
+    ring.f |= F.FACE;
+    ring.gs = 3.4;
+  }
+  if (hit(a, b, 0)) K.cue('boom');
+};
+
+/** The shark's jaws snapping shut: a white clack off each corner of the grin and a note away over its head. */
+const sharkSnap: ShowFn = (K, s, a, b) => {
+  if (!hit(a, b, 0)) return;
+  const at = r(0, 1) < 0.5 ? -1 : 1;
+  for (const side of [-1, 1]) for (let i = 0; i < 2; i++) {
+    const p = K.add(SH.sparkle, 0, i * 0.25, side * 0.65, 0.6, i ? 1.6 : 0.2, side * r(1.8, 2.6), r(0.2, 0.3), 0.26, 0xffffff);
+    p.f |= F.FACE;
+    p.drag = 4;
+  }
+  const n = K.add(SH.note, -0.4, 0.9, at * r(1, 1.3), 0.2, r(2.6, 3.6), at * r(0.3, 0.9), r(0.4, 0.52), r(0.65, 0.9), pc(s, Math.floor(r(0, 4))));
+  n.f |= F.FACE | F.POP | F.SWAY;
+  n.sw = 2;
+  n.g = 2.5;
+};
+
+/** The shark coming down from a leap: a crown of water thrown up round its boots, falling straight back. */
+const SPLASH = [0x8fd8ff, 0xdff6ff, 0x4fb4f0] as const;
+const sharkSplash: ShowFn = (K, _s, a, b) => {
+  if (!hit(a, b, 0)) return;
+  for (let i = 0; i < 20; i++) {
+    const at = (i / 20) * Math.PI * 2 + r(-0.15, 0.15);
+    const out = r(0.7, 1.7);
+    const p = K.add(i % 3 ? SH.cube : SH.blob, Math.cos(at) * 0.5, 0, Math.sin(at) * 0.5, Math.cos(at) * out, r(2.6, 4.6), Math.sin(at) * out, r(0.16, 0.3), r(0.5, 0.75), SPLASH[i % 3]);
+    p.g = 11;
+    FxKit.tumble(p, 6);
+  }
+  K.cue('whoosh');
+};
+
 // ------------------------------------------------------------------ the shop's stage (a 4.8 m block; shows at k 0.3)
 
 /** The block's back edge in show units (k 0.3: 2.3 m behind the line-up). */
@@ -466,10 +522,22 @@ export const DRAGON_BREATH: StadiumShowDef = { dur: 0.8, run: dragonBreath, k: 1
 export const BEAR_DRUM: StadiumShowDef = { dur: 0.2, run: bearDrum, k: 1 };
 export const ROBOT_SPARK: StadiumShowDef = { dur: 0.2, run: robotSpark, k: 1 };
 
+/** What a mascot can set off (render/stadiumStyle.ts Mascot.onFx), and the show for each: the match and the shop's stage alike. */
+export type MascotFxKind = 'drum' | 'spark' | 'fire' | 'dust' | 'roar' | 'snap' | 'splash';
+export const MASCOT_SHOWS: { readonly [k in MascotFxKind]: StadiumShowDef } = {
+  drum: BEAR_DRUM,
+  spark: ROBOT_SPARK,
+  fire: DRAGON_BREATH,
+  dust: { dur: 0.2, run: dinoDust, k: 1 },
+  roar: { dur: 0.8, run: dinoRoar, k: 1 },
+  snap: { dur: 0.2, run: sharkSnap, k: 1 },
+  splash: { dur: 0.2, run: sharkSplash, k: 1 },
+};
+
 /** Every stadium show (the tests run each one to its end). */
 export const ALL_STADIUM_SHOWS: readonly StadiumShowDef[] = [
   ...Object.values(KICKOFF_SHOWS), ...Object.values(GOAL_SHOWS), ...Object.values(WIN_SHOWS), ...Object.values(STAGE_SHOWS),
-  DRAGON_BREATH, BEAR_DRUM, ROBOT_SPARK,
+  ...Object.values(MASCOT_SHOWS),
 ];
 
 /** The far end of the pitch (for anyone placing things relative to the shows). */

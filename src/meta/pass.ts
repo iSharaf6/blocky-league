@@ -273,6 +273,16 @@ export function buySignatureSet(save: Pick<SaveData, 'season' | 'shop' | 'progre
   for (const it of items) grantItem(save, it.cat, it.id);
   return { ok: true, price, gems: gems(save), items };
 }
+/** One missing piece of a collection for good, at GEM_PRICES.signaturePiece. */
+export function buySignaturePiece(save: Pick<SaveData, 'shop' | 'progress' | 'gems'>, id: string, i: number): GemBuyResult & { item?: ShopItem } {
+  const it = signatureSet(id)?.items[i];
+  if (!it) return { ok: false, reason: 'unknown', short: 0 };
+  if (owns(save, it.cat, it.id)) return { ok: false, reason: 'maxed', short: 0 };
+  const price = GEM_PRICES.signaturePiece;
+  if (!spendGems(save, price, `signature:${id}:${it.cat}`)) return { ok: false, reason: 'no-gems', short: price - gems(save) };
+  grantItem(save, it.cat, it.id);
+  return { ok: true, price, gems: gems(save), item: it };
+}
 /** Apply the complete identity together, preserving unrelated crest, ball, club progress and match strength. */
 export function equipSignatureSet(save: Pick<SaveData, 'shop' | 'progress' | 'settings'>, id: string): boolean {
   const set = signatureSet(id);

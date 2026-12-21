@@ -24,6 +24,7 @@ import type { Session } from '@supabase/supabase-js';
 import { normalizeFriendReceipts } from '../meta/referrals';
 import { defaultSave, levelOf, normalizeIap, normalizeProgress, normalizeSettings, normalizeShop, type SaveData } from '../core/save';
 import { inNativeApp } from './native';
+import { carryPurchases } from './iap';
 
 export interface CloudContext {
   save: SaveData;
@@ -408,12 +409,13 @@ const hasCup = (d: SaveData): boolean => d.cup !== null && d.cup !== undefined &
 /**
  * Barely started: no match played, no XP, no career, no cup (daily-gift coins don't count). Nothing a player
  * would miss, so the other side may replace it without asking. Coins alone are never compared: they go down
- * legitimately (transfers, upgrades), so "more coins" says nothing about which save is further along. A store
- * purchase is the exception: money was paid for it, so a save that holds one is never given away unasked.
+ * legitimately (transfers, upgrades), so "more coins" says nothing about which save is further along. Nor does a store
+ * purchase: it goes with the player into whichever save is kept (platform/iap.ts carryPurchases), and a new phone that has
+ * just been handed NO ADS back is still a new phone.
  */
 export function isSmall(d: SaveData): boolean {
   return !peekCareer(d) && !hasCup(d) && (d.record?.played ?? 0) === 0 && (d.progress?.xp ?? 0) === 0
-    && (d.iap?.owned?.length ?? 0) === 0 && (d.iap?.applied?.length ?? 0) === 0;
+    ;
 }
 
 /**
@@ -485,6 +487,7 @@ export interface SaveSummary {
   coins: number;
   played: number;
   career: string;
+  gems: number;
   /** ms epoch the save was last changed, or null. */
   when: number | null;
 }
@@ -499,7 +502,7 @@ export function summarize(d: SaveData, when: number | null): SaveSummary {
       ? `${name}: season ${typeof c.season.number === 'number' ? c.season.number : 1}, ${typeof c.season.matchday === 'number' ? c.season.matchday : 0} played`
       : `${name}: between seasons`;
   }
-  return { level: levelOf(d.progress?.xp ?? 0).level, coins: d.coins ?? 0, played: d.record?.played ?? 0, career, when };
+  return { level: levelOf(d.progress?.xp ?? 0).level, coins: d.coins ?? 0, played: d.record?.played ?? 0, career, gems: d.gems?.balance ?? 0, when };
 }
 
 // ------------------------------------------------------------------ marker + rows
@@ -648,6 +651,8 @@ async function push(): Promise<boolean> {
 
 function applyRow(ctx: CloudContext, row: CloudRow): void {
   unsettled = false;
+  // (What was paid for on this phone comes along, whichever save is kept.)
+  carryPurchases(ctx.save, row.data);
   ctx.reload(row.data);
   ctx.persist();
   seenUpdatedAt = ctx.save.updatedAt ?? '';
@@ -1119,6 +1124,8 @@ async function askPlayer(ctx: CloudContext, row: CloudRow): Promise<void> {
       applyRow(ctx, row);
       toast('Loaded your cloud save', 'good');
     } else {
+      carryPurchases(row.data, ctx.save);
+      ctx.persist();
       dirty = true;
       await push();
       toast("Keeping this device's save", 'good');

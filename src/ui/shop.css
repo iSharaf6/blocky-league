@@ -177,8 +177,11 @@
 .sh-set.sel { box-shadow: 0 0 0 3px var(--blue), 0 5px 0 3px var(--blue-d); transform: translateY(-2px); }
 .sh-set .sh-art { width: 84px; aspect-ratio: 4 / 3; background: rgba(255, 255, 255, 0.16); }
 .sh-set .sh-art .picon { width: 40px; height: 40px; }
-.sh-set.hero { grid-template-columns: 132px minmax(0, 1fr) auto; padding: 8px 10px 8px 8px; }
-.sh-set.hero .sh-art { width: 132px; }
+.sh-set.hero { grid-template-columns: 132px minmax(0, 1fr); row-gap: 4px; padding: 8px 10px 8px 8px; }
+.sh-set.hero .sh-art { width: 132px; grid-row: span 2; }
+/* (The week's set: its price under its name, so SHOWSTOPPERS is one word on any screen.) */
+.sh-set.hero > .sh-tag { grid-column: 2; justify-self: start; align-self: start; }
+.sh-set.hero .sh-settxt { align-self: end; }
 .sh-settxt { display: grid; gap: 4px; min-width: 0; }
 .sh-settxt b { font: 400 17px / 1.05 var(--round); letter-spacing: 0.6px; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.32); overflow-wrap: anywhere; }
 .sh-set.hero .sh-settxt b { font-size: 21px; }
@@ -217,7 +220,17 @@
 .sh-part .picon { flex: none; width: 14px; height: 14px; }
 .sh-part span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sh-part i { display: none; }
+/* (The squad skin leads its set: the whole width, in gold.) */
+.sh-part.squad { grid-column: 1 / -1; background: var(--gold, #ffd23a); color: #26262e; }
+.sh-part.squad em { font-style: normal; opacity: 0.75; }
+.sh-part.squad .picon { filter: brightness(0.2); }
 .sh-part.got { color: var(--ink); background: #8fe39a; box-shadow: 0 3px 0 var(--go-d); }
+/* A phone: a big set's looks three in a row, and the row they give up goes to the picture of them. */
+@container app (max-height: 440px) {
+  .sh-parts:has(> :nth-child(7)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sh-parts:has(> :nth-child(7)) .sh-part:not(.squad) { gap: 3px; padding: 3px 3px 2px; letter-spacing: 0; font-size: 10.5px; }
+  .sh-parts:has(> :nth-child(7)) .sh-part:not(.squad) .picon { width: 11px; height: 11px; }
+}
 
 /* The tabs: one slim row (short names on narrow screens). */
 .sh-tabs button { position: relative; white-space: nowrap; }
@@ -336,7 +349,7 @@
 .sh-art.big { width: 60%; background: none; }
 .sh-img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .sh-px { width: 72%; height: auto; display: block; }
-.sh-tile.poor .sh-art { filter: grayscale(0.75) brightness(0.92); }
+/* (What he is saving for is shown in full colour: only its price is greyed.) */
 .sh-tag {
   display: inline-flex;
   align-items: center;
@@ -437,7 +450,7 @@
 .btn.sh-act.poor { filter: grayscale(0.7); opacity: 0.8; }
 .btn.sh-act.nope { animation: tile-nope 0.32s ease-in-out; }
 .sh-was { opacity: 0.6; font-size: 0.75em; letter-spacing: 1px; }
-.sh-short { margin: 0; font: 400 14px / 1.2 var(--round); color: var(--red-d); text-align: center; letter-spacing: 0.4px; }
+.sh-short { margin: 2px 0 0; font: 400 14px / 1.2 var(--round); color: var(--red-d); text-align: center; letter-spacing: 0.4px; }
 .sh-short.free { color: var(--go-d); }
 .sh-short.pass { color: #b81f6c; }
 /* LARGE text: a themed set's six parts, its button and SAVE line need the room, so its blurb steps aside and the
@@ -860,7 +873,7 @@
   .sh-chip, .sh-seg button { min-height: 32px; padding: 3px 8px 2px; font-size: max(10px, var(--fs-floor, 0px)); }
   .sh-set { grid-template-columns: 70px minmax(0, 1fr) auto; gap: 6px; padding: 5px 6px 5px 5px; }
   .sh-set .sh-art { width: 70px; }
-  .sh-set.hero { grid-template-columns: 104px minmax(0, 1fr) auto; }
+  .sh-set.hero { grid-template-columns: 104px minmax(0, 1fr); }
   .sh-set.hero .sh-art { width: 104px; }
   .sh-settxt b { font-size: 15px; }
   .sh-set.hero .sh-settxt b { font-size: 18px; }

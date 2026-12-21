@@ -38,6 +38,7 @@ import {
 } from './staff';
 import { addMoment, isDerby, storyTag } from './story';
 import { simStats } from './stats';
+import { localDay } from '../core/day';
 
 const grow = (p: PlayerDef) => p as GrowPlayer;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -275,14 +276,28 @@ export interface SimResult {
   scorers: string[];
 }
 
+/**
+ * Sims a day. There was no end to them: a season at the top paid some 5,000 coins for eleven taps, a regular player's whole
+ * day. Playing is never limited, and pays double.
+ */
+export const SIMS_A_DAY = 3;
+export const SIMS_DONE = 'NO SIMS LEFT TODAY';
+
+/** Sims left on local `day` (a clock set back gives none new). */
+export function simsLeft(state: Pick<CareerState, 'sims'>, day: string = localDay()): number {
+  const s = state.sims;
+  if (!s || typeof s.day !== 'string' || !Number.isFinite(s.n) || day > s.day) return SIMS_A_DAY;
+  return Math.max(0, SIMS_A_DAY - s.n);
+}
+
 /** Why the next match can't be simulated (a short line), or null when it can. */
-export function simBlock(state: CareerState): string | null {
+export function simBlock(state: CareerState, day: string = localDay()): string | null {
   if (!isOpen(state, 'sim')) return 'OPENS AFTER A FEW MATCHES';
   const nm = nextMatch(state);
   if (!nm) return 'NO MATCH';
   if (nm.competition !== 'league') return 'CUP TIES ARE PLAYED';
   if (isBigMatch(state, nm) || storyTag(state, nm)) return 'TOO BIG TO SIM';
-  return null;
+  return simsLeft(state, day) > 0 ? null : SIMS_DONE;
 }
 
 /**
@@ -290,8 +305,8 @@ export function simBlock(state: CareerState): string | null {
  * (your eleven as it stands, morale and all, against theirs), seeded by the fixture. The table, the week and the
  * record book move on exactly as if it had been played; it pays SIM_PAY of the coins. Null when it can't be simmed.
  */
-export function simMatch(state: CareerState, wallet: Wallet): SimResult | null {
-  if (simBlock(state)) return null;
+export function simMatch(state: CareerState, wallet: Wallet, day: string = localDay()): SimResult | null {
+  if (simBlock(state, day)) return null;
   const nm = nextMatch(state);
   const season = state.season;
   const club = state.club;
@@ -321,6 +336,8 @@ export function simMatch(state: CareerState, wallet: Wallet): SimResult | null {
   // Who else played, the assists, the cards and the ratings (a seeded stream of its own: the score and scorers above stay as they were).
   const made = simStats(club.squad, scorers.map((p) => p.id), my, their, new Rng(hashString(`${season.seed}|simstats|${nm.md}`)));
   afterMatch(state, { played: made.played, scorers: scorers.map((p) => p.id), my, their, vs: nm.rival.name, stats: made.stats });
+  const left = simsLeft(state, day);
+  state.sims = { day: state.sims && state.sims.day > day ? state.sims.day : day, n: SIMS_A_DAY - left + 1 };
   const coins = Math.round(groundBonus(state, matchReward(division, stadium, my, their), nm.userHome, division).coins * SIM_PAY);
   wallet.coins += coins;
   return { my, their, coins, rival: nm.rival, scorers: scorers.map((p) => p.name) };

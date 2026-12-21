@@ -8,6 +8,10 @@ import type { Kit, Look, PlayerDef } from '../sim/types';
 import { designOf, paintArm, paintLeg, paintTorso, type KitDesign, type StyledKit } from './kitDesigns';
 import { armbandCell, bootCell, gloveCell, headgearGeometry, isHeadgear, paintHair, shadesGeometry, wristCell } from './looks';
 import { cssHex, HAIR, SKIN, shade } from './palette';
+import {
+  squadArm, squadHead, squadHide, squadKeepsBoots, squadKeepsHeadgear, squadKeepsShades, squadKey, squadLeg, squadSkinOf, squadTorso, squadVariant,
+  type SquadPart, type SquadSkinId, type SquadVariant,
+} from './squadSkins';
 import { meshVoxels, VoxelGrid } from './voxel';
 
 export const VU = 0.075; // metres per character voxel
@@ -183,6 +187,27 @@ export function charMaterialFor(geo: THREE.BufferGeometry): THREE.MeshLambertMat
   return geo.getAttribute('aFx') ? kitFxMaterial : charMaterial;
 }
 
+/**
+ * The kit material the way a man drawn part by part wears it (a substitution, the corner camera, the coin toss). On the
+ * pitch everyone is one piece, which is another shader: so once anybody has worn it, every man made in plain colours
+ * after him (the referee, the side camera's own people) carries a speck of it that is never shown. render/warm.ts draws
+ * the hidden things too, so the shader is ready before the match, not built the first time a robot comes to the touchline.
+ */
+let kitFxWorn = false;
+let speckGeo: THREE.BufferGeometry | null = null;
+function kitFxSpeck(): THREE.Mesh {
+  if (!speckGeo) {
+    speckGeo = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'color']) speckGeo.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+    speckGeo.setIndex([0, 1, 2]);
+    speckGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.01);
+  }
+  const m = new THREE.Mesh(speckGeo, kitFxMaterial);
+  m.visible = false;
+  m.matrixAutoUpdate = false;
+  return m;
+}
+
 /** How strongly the glowing kit parts light up (0 by day, about 0.35 at sunset, 1 in a night match). */
 export function setKitGlow(k: number): void {
   kfxGlow.value = Math.max(0, Math.min(1.5, k));
@@ -325,6 +350,41 @@ function outfitFor(kit: Kit, keeper: boolean): Outfit {
 
 function buildTorso(o: Outfit, number: number): THREE.BufferGeometry {
   return meshVoxels(torsoGrid(o, number), { scale: VU, pivot: [TORSO_D / 2, 0, TORSO_W / 2] });
+}
+
+/** A squad skin's part (render/squadSkins.ts) as a mesh, turning about the same joint as the part it stands in for. */
+function meshPart(p: SquadPart, x: number, y: number, z: number): THREE.BufferGeometry {
+  return meshVoxels(p.g, { scale: VU, pivot: [p.o[0] + x, p.o[1] + y, p.o[2] + z] });
+}
+
+/** A man in his side's squad skin, or null when it wears none: which skin, and what makes him unlike the next man. */
+interface SquadMan {
+  skin: SquadSkinId;
+  v: SquadVariant;
+  /** Has a headgear look on over it (the captain, and only the few that fit: squadKeepsHeadgear). */
+  hatted: boolean;
+}
+
+function squadManOf(def: Pick<PlayerDef, 'id' | 'number'>, kit: Kit): SquadMan | null {
+  const style = kit as StyledKit;
+  const skin = squadSkinOf(style.looks?.squad);
+  if (!skin) return null;
+  const head = style.captain === def.id ? style.looks?.head : undefined;
+  return { skin, v: squadVariant(def), hatted: !!head && isHeadgear(head) && squadKeepsHeadgear(skin, head) };
+}
+
+/** The six parts of a man in a squad skin, as voxels: his kit's own torso, arms and legs with the skin over them. */
+function squadParts(m: SquadMan, o: Outfit, def: Pick<PlayerDef, 'number' | 'look'>, hairLook?: string) {
+  const { skin, v } = m;
+  const hide = squadHide(skin, v);
+  // (No gloves on a claw, a fin or a robot's grip: a keeper's sleeves run to the cuff and his hands are the skin's.)
+  const bare: Outfit = { ...o, gloves: null, gloveLook: undefined, bootLook: squadKeepsBoots(skin) ? o.bootLook : undefined };
+  return {
+    head: () => squadHead(skin, v, { shirt: o.shirt }, () => ({ g: headGrid(def.look, hairLook), o: [2, 0, 2] }), m.hatted),
+    torso: () => squadTorso(skin, v, torsoGrid(o, def.number)),
+    arm: (side: -1 | 1, band?: string) => squadArm(skin, v, side, armGrid(bare, hide, band)),
+    leg: (side: -1 | 1) => squadLeg(skin, v, side, legGrid(bare, hide, hide), !!bare.bootLook),
+  };
 }
 
 /** The torso's voxels (shirt, shorts, number, badge), as buildTorso meshes them. */
@@ -476,9 +536,10 @@ function hairLookFor(def: Pick<PlayerDef, 'id'>, kit: Kit): string | undefined {
 }
 
 /** The top of his hair, in model voxels from his boots (the Footballer stands this tall before CHAR_SCALE). */
-export function footballerTopVoxels(def: Pick<PlayerDef, 'id' | 'look'>, kit: Kit): number {
-  const g = headGrid(def.look, hairLookFor(def, kit));
-  for (let y = g.ny - 1; y >= 0; y--) for (let z = 0; z < g.nz; z++) for (let x = 0; x < g.nx; x++) if (g.filled(x, y, z)) return LEG_H + TORSO_H + y + 1;
+export function footballerTopVoxels(def: Pick<PlayerDef, 'id' | 'look' | 'number'>, kit: Kit): number {
+  const man = squadManOf(def, kit);
+  const { g, o }: SquadPart = man ? squadParts(man, outfitFor(kit, false), def, hairLookFor(def, kit)).head() : { g: headGrid(def.look, hairLookFor(def, kit)), o: [2, 0, 2] };
+  for (let y = g.ny - 1; y >= 0; y--) for (let z = 0; z < g.nz; z++) for (let x = 0; x < g.nx; x++) if (g.filled(x, y, z)) return LEG_H + TORSO_H + y - o[1] + 1;
   return LEG_H + TORSO_H + HEAD;
 }
 
@@ -515,21 +576,29 @@ export function paintFootballerFront(
       }
     }
   };
+  // (In a squad skin he is painted in it: the same voxels, each part from its own corner.)
+  const man = squadManOf(def, kit);
+  const sq = man && squadParts(man, o, def, hairLookFor(def, kit));
+  const plain = (grid: VoxelGrid): SquadPart => ({ g: grid, o: [0, 0, 0] });
+  const put = (p: SquadPart, y0: number, z0: number) => part(p.g, y0 - p.o[1], z0 - p.o[2]);
   // The arms first (the head and the shoulders are in front of them), each turned up about its shoulder.
-  const arms: [VoxelGrid, number, number][] = [[armGrid(o, skin, band, wrist), -ARM_Z, Math.PI - lift], [armGrid(o, skin, undefined, wrist), ARM_Z, -(Math.PI - lift)]];
+  const arms: [SquadPart, number, number][] = [
+    [sq ? sq.arm(-1, band) : plain(armGrid(o, skin, band, wrist)), -ARM_Z, Math.PI - lift],
+    [sq ? sq.arm(1) : plain(armGrid(o, skin, undefined, wrist)), ARM_Z, -(Math.PI - lift)],
+  ];
   for (const [grid, z, rot] of arms) {
     g.save();
     g.translate(z, SHOULDER_Y);
     // (The rig turns the arm about his forward axis by `rot`; on this flipped canvas that is a turn of -rot.)
     g.rotate(-rot);
-    part(grid, -ARM_L, -1);
+    put(grid, -ARM_L, -1);
     g.restore();
   }
   const leg = legGrid(o, skin, def.look.boots);
-  part(leg, 0, -LEG_Z - 1.5);
-  part(leg, 0, LEG_Z - 1.5);
-  part(torsoGrid(o, def.number), LEG_H, -TORSO_W / 2);
-  part(headGrid(def.look, hairLookFor(def, kit)), LEG_H + TORSO_H, -(HEAD / 2 + 2));
+  put(sq ? sq.leg(-1) : plain(leg), 0, -LEG_Z - 1.5);
+  put(sq ? sq.leg(1) : plain(leg), 0, LEG_Z - 1.5);
+  put(sq ? sq.torso() : plain(torsoGrid(o, def.number)), LEG_H, -TORSO_W / 2);
+  put(sq ? sq.head() : { g: headGrid(def.look, hairLookFor(def, kit)), o: [2, 0, 2] }, LEG_H + TORSO_H, -HEAD / 2);
   g.restore();
 }
 
@@ -782,6 +851,10 @@ export class Footballer {
   /** His own headgear look and his celebration shades (render/looks.ts), if the side wears them. */
   private headgear: THREE.Mesh | null = null;
   private shades: THREE.Mesh | null = null;
+  /** The squad skin the whole side wears (render/squadSkins.ts), if any. */
+  readonly squadSkin: SquadSkinId | null;
+  /** How far a squad skin's head stands over a normal man's (m, at scale 1): a shark's fin, an antenna. */
+  readonly topUp: number;
   /** Hit flash: drawn white while set (see setFlash). */
   private flashing = false;
   /** Casts a dynamic shadow (see setCastShadow: the shadow budget on the lower settings). */
@@ -829,12 +902,29 @@ export class Footballer {
     const band = this.isCaptain && !keeper ? looks!.arm : undefined;
     const wrist = this.isCaptain && !keeper ? looks!.head : undefined;
     const kitKey = `${o.shirt}-${o.shirt2}-${o.pattern}-${o.shorts}-${o.socks}-${o.gloves}${o.design ? `-${o.design.id}` : ''}${o.bootLook ? `-b${o.bootLook}` : ''}${o.gloveLook ? `-g${o.gloveLook}` : ''}`;
-    const torsoG = cached(`t-${kitKey}-${def.number}`, () => buildTorso(o, def.number));
-    const armG = cached(`a-${kitKey}-${skin}${wrist && wristCell(wrist, 0, 0) ? `-w${wrist}` : ''}`, () => buildArm(o, skin, undefined, wrist));
-    const armLG = band ? cached(`a-${kitKey}-${skin}-c${band}-w${wrist ?? ''}`, () => buildArm(o, skin, band, wrist)) : armG;
-    const legG = cached(`l-${kitKey}-${skin}-${def.look.boots}`, () => buildLeg(o, skin, def.look.boots));
-    const headG = cached(`h-${JSON.stringify(def.look)}${hairLook ? `-${hairLook}` : ''}`, () => buildHead(def.look, hairLook));
-    this.worn = [...new Set([torsoG, armG, armLG, legG, headG])];
+    const man = squadManOf(def, kit);
+    this.squadSkin = man ? man.skin : null;
+    this.topUp = man ? Math.max(0, footballerTopVoxels(def, kit) * VU * CHAR_SCALE - CHAR_H) : 0;
+    let torsoG: THREE.BufferGeometry, headG: THREE.BufferGeometry, armG: THREE.BufferGeometry, armLG: THREE.BufferGeometry, legG: THREE.BufferGeometry, legLG: THREE.BufferGeometry;
+    if (man) {
+      // The whole side in a squad skin: the same six parts on the same joints, each with a left and a right of its own.
+      const sq = squadParts(man, o, def, hairLook);
+      const key = squadKey(man.skin, man.v);
+      const own = man.skin === 'squadgold' ? `-${JSON.stringify(def.look)}-${hairLook ?? ''}` : '';
+      torsoG = cached(`t-${key}-${kitKey}-${def.number}`, () => meshPart(sq.torso(), TORSO_D / 2, 0, TORSO_W / 2));
+      headG = cached(`h-${key}-${o.shirt}${own}${man.hatted ? '-hat' : ''}`, () => meshPart(sq.head(), HEAD / 2, 0, HEAD / 2));
+      armLG = cached(`a-${key}-${kitKey}-L${band ?? ''}`, () => meshPart(sq.arm(-1, band), 1.5, ARM_L, 1));
+      armG = cached(`a-${key}-${kitKey}-R`, () => meshPart(sq.arm(1), 1.5, ARM_L, 1));
+      legLG = cached(`l-${key}-${kitKey}-L`, () => meshPart(sq.leg(-1), 1, LEG_H, 1.5));
+      legG = cached(`l-${key}-${kitKey}-R`, () => meshPart(sq.leg(1), 1, LEG_H, 1.5));
+    } else {
+      torsoG = cached(`t-${kitKey}-${def.number}`, () => buildTorso(o, def.number));
+      armG = cached(`a-${kitKey}-${skin}${wrist && wristCell(wrist, 0, 0) ? `-w${wrist}` : ''}`, () => buildArm(o, skin, undefined, wrist));
+      armLG = band ? cached(`a-${kitKey}-${skin}-c${band}-w${wrist ?? ''}`, () => buildArm(o, skin, band, wrist)) : armG;
+      legLG = legG = cached(`l-${kitKey}-${skin}-${def.look.boots}`, () => buildLeg(o, skin, def.look.boots));
+      headG = cached(`h-${JSON.stringify(def.look)}${hairLook ? `-${hairLook}` : ''}`, () => buildHead(def.look, hairLook));
+    }
+    this.worn = [...new Set([torsoG, armG, armLG, legG, legLG, headG])];
     for (const g of this.worn) geoWorn.set(g, (geoWorn.get(g) ?? 0) + 1);
 
     const mk = (g: THREE.BufferGeometry) => {
@@ -847,12 +937,13 @@ export class Footballer {
     this.head = mk(headG);
     this.armL = mk(armLG);
     this.armR = mk(armG);
-    this.legL = mk(legG);
+    this.legL = mk(legLG);
     this.legR = mk(legG);
     this.limbs = [this.armL, this.armR, this.legL, this.legR];
     this.parts = [this.torso, this.head, this.armL, this.armR, this.legL, this.legR];
-    // The captain's headgear and everyone's celebration shades: small meshes on the head (render/looks.ts).
-    const hg = this.isCaptain && looks?.head && isHeadgear(looks.head) ? headgearGeometry(looks.head, VU) : null;
+    // The captain's headgear and everyone's celebration shades: small meshes on the head (render/looks.ts). In a squad
+    // skin only what fits over it stays on (render/squadSkins.ts says which).
+    const hg = this.isCaptain && looks?.head && isHeadgear(looks.head) && (!man || man.hatted) ? headgearGeometry(looks.head, VU) : null;
     if (hg) {
       this.headgear = mk(hg);
       // (A hair look's own cells can sit where the headgear's do, a crown over a premium cut: drawn 2% proud of the head
@@ -861,7 +952,7 @@ export class Footballer {
       this.head.add(this.headgear);
       this.parts.push(this.headgear);
     }
-    const sg = looks?.shades ? shadesGeometry(looks.shades, VU) : null;
+    const sg = looks?.shades && (!man || squadKeepsShades(man.skin)) ? shadesGeometry(looks.shades, VU) : null;
     if (sg) {
       this.shades = mk(sg);
       this.shades.castShadow = false;
@@ -871,6 +962,8 @@ export class Footballer {
     }
     this.baseMats = this.parts.map((m) => m.material as THREE.MeshLambertMaterial);
     this.kitFx = this.baseMats.includes(kitFxMaterial);
+    if (this.kitFx) kitFxWorn = true;
+    else if (kitFxWorn) this.group.add(kitFxSpeck());
 
     this.group.add(this.body);
     this.group.scale.setScalar(CHAR_SCALE);
@@ -1855,9 +1948,12 @@ export class Footballer {
     return { body: this.body, torso: this.torso, head: this.head, armL: this.armL, armR: this.armR, legL: this.legL, legR: this.legR };
   }
 
-  /** He wears his own headgear look (the captain): a roaming copy would only double it. */
+  /**
+   * He wears his own headgear look (the captain), or a squad skin with a head of its own: a roaming copy would only
+   * double the one and sink into the other.
+   */
   get hasHeadgear(): boolean {
-    return this.headgear !== null;
+    return this.headgear !== null || this.squadSkin !== null;
   }
 
   dispose(): void {
@@ -1886,6 +1982,8 @@ export const BALL_SKINS = [
   'classic', 'retro', 'blaze', 'ice', 'neon', 'gold', 'diamond', 'beach', 'melon', 'hoops', 'eight', 'moon', 'disco', 'planet', 'winter',
   // Club Pass awards (meta/passAwards.ts; core/save.ts AWARD_BALL_IDS).
   'puffer', 'ladybird', 'yarn', 'peppermint', 'robo', 'monster',
+  // The shop's own (core/save.ts SHOP_BALL_IDS).
+  'dinoegg', 'pearl', 'donut',
 ] as const;
 export type BallSkin = (typeof BALL_SKINS)[number];
 
@@ -1953,6 +2051,10 @@ const PUFF_SPINES = unitDirs([
 const LADY_SPOTS = unitDirs([[0.1, 0.8, 0.55], [0.1, 0.8, -0.55], [-0.55, 0.55, 0.5], [-0.55, 0.55, -0.5], [-0.9, 0.3, 0.25], [-0.9, 0.3, -0.25], [0.3, 0.1, 0.95], [0.3, 0.1, -0.95]]);
 const YARN_PATCH = unitDirs([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1], [-1, 1, 1], [1, -1, 1]]);
 const YARN_WIND = unitDirs([[0, 1, 0.3], [0.3, 0, 1], [1, 0.3, 0], [1, -1, 0], [1, 0, 1], [0, 1, 1]]);
+const EGG_SPOTS = unitDirs([
+  [0.5, 0.8, 0.5], [0.3, 0.85, -0.6], [-0.4, 0.95, 0.1], [-0.7, 0.45, 0.65], [-0.8, 0.4, -0.55], [0.15, 0.4, 0.95], [0, 0.35, -1], [-1, 0.1, 0.05],
+  [0.6, -0.65, 0.6], [0.55, -0.75, -0.5], [-0.2, -0.6, 0.85], [-0.3, -0.55, -0.85], [-0.75, -0.65, 0.1], [0.1, -1, 0.05],
+]);
 /** The yarn's loose end (cell centres in the 14-cell grid: half steps from its middle). */
 const YARN_END: ReadonlySet<string> = new Set(['4.5,-2.5,0.5', '5.5,-2.5,0.5', '5.5,-3.5,0.5', '6.5,-3.5,0.5', '6.5,-4.5,0.5', '6.5,-5.5,0.5', '5.5,-6.5,0.5']);
 
@@ -2229,6 +2331,61 @@ export const BALL_LOOK: { readonly [k in BallSkin]: BallLook } = {
       if (Math.max(uy * 0.9 + uz * 0.44, uy * 0.9 - uz * 0.44) > 0.985 && d <= r + 1.9) return d > r + 1.1 ? 0xfff0b0 : 0xffd23a;
       if (d > r + 0.95 || ux > 0.55) return null;
       return cellHash(x, y, z) > 0.52 ? (cellHash(z, x, y) < 0.4 ? 0x6a3cd6 : 0xa47cff) : null;
+    },
+  },
+  // ---- The shop's own (core/save.ts SHOP_BALL_IDS), one in each of the big sets.
+  // Dino egg: a cream egg with brown spots, taller at the top than a ball. A jagged crack runs right round it and gapes
+  // open at the front, and a baby dinosaur is peeking out: two big eyes, and its snout over the edge of the shell.
+  dinoegg: {
+    n: 12, pad: 2, paint: (ux, uy, uz, _d, r, x, y, z) => {
+      const slim = 1 + Math.max(0, y) * 0.02;
+      const e = Math.hypot(x * slim, y > 0 ? y / 1.25 : y, z * slim);
+      const lon = Math.atan2(z, x);
+      const az = Math.abs(z);
+      // The snout, right out over the shell, a nostril either side.
+      if (x > 3 && az < 2 && y > -2 && y < 0 && e < r + 1.1) return y > -1 && az > 1 && e > r - 0.3 ? 0x1f5a2c : 0x8be070;
+      // The crack: both its edges are the same zigzag, a cell apart round the back and five at the front.
+      const gape = Math.max(0, Math.cos(lon)) ** 2.4;
+      const zig = [-1, 0, 1, 0][((Math.round(lon * 6.4) % 4) + 4) % 4];
+      const lo = -1.4 + zig * (gape > 0.4 ? 0.6 : 1);
+      const hi = Math.max(-0.4 + zig + 4.4 * gape, x > 0 && az < 3 ? 2.6 : -9);
+      if (y > lo && y < hi) {
+        if (gape < 0.12) return e > r - 0.05 ? null : 0x4a2a16;
+        if (e > r - 0.75) return null;
+        // His face: green in the dark of the shell, black eyes with a glint.
+        if (az > 4 || y > 2 || x < 2) return 0x3a2012;
+        if (az > 1 && az < 3 && y > 0) return y > 1 && (z < -2 || (z > 0 && z < 2)) ? 0xffffff : 0x15151a;
+        return 0x5cc452;
+      }
+      if (e > r - 0.05) return null;
+      return EGG_SPOTS.some(([a, b, c]) => ux * a + uy * b + uz * c > 0.972) ? 0xb98550 : 0xfff2d8;
+    },
+  },
+  // Pearl: a big pearl, pink sliding into lilac into aqua with a bright shine on it, sat in a coral scallop shell that
+  // stands up behind it: ribs fanning out from the hinge underneath to a pale, wavy lip.
+  pearl: {
+    n: 10, pad: 2, paint: (ux, uy, uz, d, r) => {
+      if (d <= r - 0.05) {
+        // Rings of colour round the shine, the way a pearl shows them.
+        const t = ux * 0.5 + uy * 0.7 + uz * 0.51;
+        return t > 0.92 ? 0xffffff : t > 0.5 ? 0xf6f0fc : t > 0.05 ? 0xfadbea : t > -0.4 ? 0xded6fa : 0xc2ecec;
+      }
+      const rib = Math.cos(Math.atan2(uz, ux) * 8);
+      const lip = -0.02 - 0.64 * ux + 0.1 * rib;
+      if (uy > lip || d > r + (rib > -0.2 ? 1.5 : 0.95)) return null;
+      return uy > lip - 0.19 ? 0xffe8dc : rib > -0.2 ? 0xff9080 : 0xd9545a;
+    },
+  },
+  // Donut: a fat ring, the hole right through it from side to side (so it rolls like a wheel, the hole to the camera),
+  // golden dough round the outside and pink icing dripping over both faces, covered in sprinkles.
+  donut: {
+    n: 12, pad: 0, paint: (_ux, _uy, _uz, _d, _r, x, y, z) => {
+      const rho = Math.hypot(x, y);
+      const iced = Math.abs(z) > 1.35 + 0.8 * Math.sin(Math.atan2(y, x) * 7 + (z > 0 ? 0 : 1.6));
+      if (((rho - 4.1) / (iced ? 1.98 : 1.9)) ** 2 + (z / (iced ? 3.4 : 2.9)) ** 2 > 1) return null;
+      const h = cellHash(x, y, z);
+      if (!iced) return h < 0.2 ? 0xc47a30 : 0xe6a04a;
+      return h < 0.17 ? [0xffe14a, 0xffffff, 0x6ff0d4, 0xa070ff][Math.floor(h * 200) % 4] : 0xff6eb4;
     },
   },
 };

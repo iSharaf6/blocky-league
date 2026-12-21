@@ -1064,7 +1064,7 @@ function clubHub(app: AppContext, st: CareerState, club: ClubState, tab0: ClubTa
             title: `FINISH THE ${what} NOW?`, text: 'IT OPENS FOR YOUR NEXT HOME MATCH', price: finishBuildCost(st), have: gems(app.save), yes: 'FINISH',
             free: `OR PLAY ${b.left} ${b.left === 1 ? 'MATCHDAY' : 'MATCHDAYS'} AND IT OPENS BY ITSELF`,
             getGems: iap.storefront
-              ? () => openShop(app, { tab: 'coins', section: 'gems', backLabel: 'MY CLUB', onBack: () => openClub(app, { tab: 'stadium' }) })
+              ? () => openShop(app, { tab: 'coins', section: 'gems', backLabel: 'MY CLUB', onBack: () => openClub(app, { tab: 'stadium', onBack: back, backLabel }) })
               : undefined,
             onYes: () => {
               if (!finishBuildNow(st, app.save)) return;

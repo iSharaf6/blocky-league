@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AWARD_BALL_IDS, AWARD_CELEBRATION_IDS, AWARD_DECOR_IDS, AWARD_GOAL_FX_IDS, AWARD_KIT_IDS, AWARD_LOOK_IDS, AWARD_TRAIL_IDS, BALL_LOOK_IDS,
-  BALL_SKIN_IDS, CELEBRATION_IDS, CELEBRATION_LOOK_IDS, DECOR_IDS, DECOR_SLOT_OF, EVENT_BALL_IDS, GOAL_FX_IDS, KIT_IDS, LOOK_IDS, LOOK_SLOT_OF,
+  BALL_SKIN_IDS, CELEBRATION_IDS, CELEBRATION_LOOK_IDS, SHOP_CELEBRATION_IDS, DECOR_IDS, DECOR_SLOT_OF, EVENT_BALL_IDS, GOAL_FX_IDS, KIT_IDS, LOOK_IDS, LOOK_SLOT_OF,
   PASS_IDS, TRAIL_IDS, defaultSave, normalizeSettings,
 } from '../src/core/save';
 import { isBannedStripe, isBlueRedPair, isBlueish, isRedish } from '../src/core/noStripeClash';
@@ -196,7 +196,8 @@ describe('the forty pass awards', () => {
     tail(KIT_IDS, AWARD_KIT_IDS, 'pass12');
     tail(LOOK_IDS, AWARD_LOOK_IDS, 'pass12');
     tail(BALL_LOOK_IDS, AWARD_BALL_IDS, EVENT_BALL_IDS[EVENT_BALL_IDS.length - 1]);
-    tail(CELEBRATION_LOOK_IDS, AWARD_CELEBRATION_IDS, CELEBRATION_IDS[CELEBRATION_IDS.length - 1]);
+    // (The shop's own celebrations stand between the ladder's and these: saves keep ids, never places.)
+    tail<string>(CELEBRATION_LOOK_IDS, AWARD_CELEBRATION_IDS, SHOP_CELEBRATION_IDS[SHOP_CELEBRATION_IDS.length - 1]);
     expect(DECOR_IDS.slice(-AWARD_DECOR_IDS.length)).toEqual([...AWARD_DECOR_IDS]);
     // The unlock ladder's balls and the ladder's celebrations are untouched (they end where they always did).
     expect(BALL_SKIN_IDS[BALL_SKIN_IDS.length - 1]).toBe('diamond');

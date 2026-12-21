@@ -29,7 +29,7 @@ import { isDerby, storyTag } from '../meta/story';
 import { fanAttendance, pendingEvent } from '../meta/events';
 import { syncNetwork } from '../meta/premium';
 import { unseenReports } from '../meta/staff';
-import { UNLOCKS, isOpen, rivalFire, simBlock, simMatch } from '../meta/week';
+import { SIMS_DONE, UNLOCKS, isOpen, rivalFire, simBlock, simMatch } from '../meta/week';
 import type { MatchResult } from '../game/matchSession';
 import { buzz } from '../platform/haptics';
 import { clubTabHtml, compFinishText, compsHtml, matchFacts, playMoments, recapHtml, seasonStripHtml } from './forever';
@@ -291,7 +291,9 @@ function leagueCard(app: AppContext, st: CareerState, nm: NextMatch, table: Tabl
     : `<p class="mc-pay">WIN +${fmt(pay.win)}${sep()}DRAW +${fmt(pay.draw)}${sep()}LOSS +${fmt(pay.loss)}${sep()}GOAL +${pay.goal}</p>`;
   // SIM THIS MATCH (meta/week.ts): an ordinary league match settled in one tap for half the coins. Derbies,
   // deciders and cup ties are always played, so the button is only there when it can be used.
-  const sim = simBlock(st) ? '' : '<button class="btn gl-sim" data-a="sim" aria-label="Sim this match: the result now, for half the coins">SIM<small>HALF COINS</small></button>';
+  const why = simBlock(st);
+  const sim = why === SIMS_DONE ? '<button class="btn gl-sim" disabled aria-label="No sims left today">SIM<small>BACK TOMORROW</small></button>'
+    : why ? '' : '<button class="btn gl-sim" data-a="sim" aria-label="Sim this match: the result now, for half the coins">SIM<small>HALF COINS</small></button>';
   return `<section class="mc-next cr-next">
       <div class="mc-nexttop">
         ${chip}

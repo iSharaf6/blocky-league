@@ -24,7 +24,7 @@
 import { IAP_APPLIED_MAX, type SaveData } from '../core/save';
 import { addGems } from '../meta/gems';
 import { activatePass, passActive, passTarget } from '../meta/pass';
-import { BUNDLES, creditCoins, grantItem, iapOf, itemKey, owns, type ShopCat } from '../meta/shop';
+import { BUNDLES, creditCoins, grantItem, iapOf, itemKey, owns, shopItem, type ShopCat } from '../meta/shop';
 import { inNativeApp } from './native';
 import { watchPurchaseRejections, type PurchaseRejection } from './purchaseEvents';
 
@@ -67,10 +67,12 @@ export const PRODUCT_PASS = 'bl.pass';
 export const PRODUCT_DOUBLER = 'bl.doubler';
 export const PRODUCT_PRO = 'bl.pro';
 
+/** Gems in with every themed set: without them the $4.99 gem pack swapped for more coins than most sets cost. */
+const SET_GEMS = 300;
 /** A themed set's parts, straight from the shop's own list, so what is sold for money is what the shop shows. */
 const setParts = (id: string): IapEntry['items'] => BUNDLES.find((b) => b.id === id)?.parts ?? [];
-const themedSet = (set: string, title: string): IapEntry => ({
-  id: `bl.set.${set}`, kind: 'non-consumable', title, coins: 0, gems: 0, bonusPct: 0, items: setParts(set), set, usd: 4.99,
+const themedSet = (set: string, title: string, usd = 6.99, gems = SET_GEMS): IapEntry => ({
+  id: `bl.set.${set}`, kind: 'non-consumable', title, coins: 0, gems, bonusPct: 0, items: setParts(set), set, usd,
 });
 
 /**
@@ -79,7 +81,7 @@ const themedSet = (set: string, title: string): IapEntry => ({
  * is two replays, or five finished builds, or about 1,500 coins: a real head start, never a wall.
  * The one-time offers are worth more than their price on purpose and say so with real numbers: the Starter Pack
  * (the first purchase) and the PRO bundle (NO ADS, the Coin Doubler and 600 gems: $13.97 of products for $9.99).
- * The themed sets are looks only (six parts each, listed on the card), and every part can also be earned with coins.
+ * The themed sets are a squad skin (the whole team), six more looks (listed on the card) and 300 gems, and every part can also be earned with coins.
  */
 export const CATALOGUE: readonly IapEntry[] = [
   { id: 'bl.gems.100', kind: 'consumable', title: '100 Gems', coins: 0, gems: 100, bonusPct: 0, items: [], usd: 0.99 },
@@ -87,7 +89,7 @@ export const CATALOGUE: readonly IapEntry[] = [
   { id: 'bl.gems.500', kind: 'consumable', title: '500 Gems', coins: 0, gems: 500, bonusPct: 20, items: [], usd: 4.99, tag: 'POPULAR' },
   { id: 'bl.gems.1000', kind: 'consumable', title: '1000 Gems', coins: 0, gems: 1000, bonusPct: 30, items: [], usd: 9.99 },
   { id: 'bl.gems.2000', kind: 'consumable', title: '2000 Gems', coins: 0, gems: 2000, bonusPct: 50, items: [], usd: 19.99, tag: 'BEST VALUE' },
-  { id: PRODUCT_STARTER, kind: 'non-consumable', title: 'Starter Pack', coins: 2000, gems: 150, bonusPct: 0, items: [{ cat: 'ball', id: 'gold' }], usd: 1.99 },
+  { id: PRODUCT_STARTER, kind: 'non-consumable', title: 'Starter Pack', coins: 2000, gems: 300, bonusPct: 0, items: [{ cat: 'ball', id: 'gold' }], usd: 1.99 },
   { id: PRODUCT_NOADS, kind: 'non-consumable', title: 'No Ads', coins: 0, gems: 0, bonusPct: 0, items: [], noAds: true, usd: 3.99 },
   { id: PRODUCT_PASS, kind: 'consumable', title: 'Club Pass', coins: 0, gems: 0, bonusPct: 0, items: [], pass: true, usd: 3.99 },
   { id: PRODUCT_DOUBLER, kind: 'non-consumable', title: 'Coin Doubler', coins: 0, gems: 0, bonusPct: 0, items: [], doubler: true, usd: 4.99 },
@@ -95,6 +97,12 @@ export const CATALOGUE: readonly IapEntry[] = [
   themedSet('champion', 'Champion Set'),
   themedSet('galaxy', 'Galaxy Set'),
   themedSet('neon', 'Neon Nights Set'),
+  // (The phone apps' own: meta/shop.ts PHONE_SETS.)
+  themedSet('dino', 'Dino Set'),
+  themedSet('deepsea', 'Deep Sea Set'),
+  themedSet('candy', 'Candy Set'),
+  // (Four celebrations, no gems.)
+  themedSet('showstopper', 'Showstoppers', 4.99, 0),
 ];
 
 /** A gem pack (not the pass or a one-time offer): the first buy of each pays double (FIRST_BUY_MULT, IapState.firsts). */
@@ -182,6 +190,9 @@ export interface IapRestoreResult {
   restored: string[];
 }
 
+/** How long an unanswered Club Pass order is waited for (a family's approval takes a day at most). */
+export const PASS_WAIT_MS = 48 * 3600_000;
+
 export type DeliverResult = 'applied' | 'duplicate' | 'unknown' | 'unbound' | 'unsaved';
 
 /** Purchases can touch every wallet/entitlement track. Keep the save object held by the app on rollback. */
@@ -220,9 +231,44 @@ export function proOffered(save: Pick<SaveData, 'iap'>): boolean {
   return !owned.includes(PRODUCT_PRO) && !owned.includes(PRODUCT_NOADS) && !owned.includes(PRODUCT_DOUBLER);
 }
 
-/** A themed set is offered while the player has none of its parts: nobody pays again for a look he already owns. */
+/** A themed set is on sale until the player has more of its parts than this. */
+export const SET_MAX_OWNED = 2;
+
+/**
+ * A themed set is offered while most of it is new to the player. The odd part comes to everyone (a gold ball at level 12, a
+ * neon one at 8), and used to take the whole set off the shelf for good. A part he has is paid for in coins instead, at
+ * its full shop price (setCredit), so nobody pays twice for a look: the card says so.
+ */
 export function setOffered(save: SaveData, e: Pick<IapEntry, 'items'>): boolean {
-  return e.items.length > 0 && e.items.every((it) => !owns(save, it.cat, it.id));
+  return e.items.length > 0 && e.items.filter((it) => owns(save, it.cat, it.id)).length <= SET_MAX_OWNED;
+}
+
+/** The parts of a set the player has already, and the coins he gets for them. */
+export function setCredit(save: SaveData, e: Pick<IapEntry, 'items'>): { have: number; coins: number } {
+  const have = e.items.filter((it) => owns(save, it.cat, it.id));
+  return { have: have.length, coins: have.reduce((n, it) => n + (shopItem(it.cat, it.id)?.price ?? 0), 0) };
+}
+
+/**
+ * One save takes another's place (the cloud's, or this phone's over it): whatever was paid for in the one that goes and
+ * never reached the one that stays is paid out there, once. Gems spent since are not given back.
+ */
+export function carryPurchases(from: Pick<SaveData, 'iap'>, into: SaveData, now: Date = new Date()): void {
+  const old = iapOf(from);
+  const st = iapOf(into);
+  const passOn = passActive(from as SaveData, now);
+  for (const key of old.applied) {
+    const cut = key.lastIndexOf('|');
+    const entry = cut > 0 ? entryOf(key.slice(cut + 1)) : undefined;
+    // (A pass was for its own season: carried only while that one is on.)
+    if (!entry || st.applied.includes(key) || (entry.pass && !passOn)) continue;
+    const tx = key.slice(0, cut);
+    applyPurchase(into, entry, tx, tx.startsWith('owned:'));
+  }
+  for (const id of old.owned) {
+    const entry = entryOf(id);
+    if (entry && !st.owned.includes(id)) applyPurchase(into, entry, `owned:${id}`, true);
+  }
 }
 
 /** What the PRO bundle's parts cost bought one by one, in US dollars (the card's "worth" line; tests pin the saving). */
@@ -253,7 +299,8 @@ export function applyPurchase(save: SaveData, entry: IapEntry, txId: string, res
   if (st.applied.includes(key)) return null;
   if (entry.kind === 'non-consumable' && st.owned.includes(entry.id)) return null;
   const back = restored && entry.kind === 'non-consumable';
-  const coins = back ? 0 : coinsOf(entry);
+  // (A set: the shop price of every part he had, before the rest are handed over.)
+  const coins = back ? 0 : coinsOf(entry) + (entry.set ? setCredit(save, entry).coins : 0);
   let gems = back ? 0 : gemsOf(entry);
   // The first buy of each gem pack pays double, once ever per pack (the save remembers which were bought).
   let firstBonus = 0;
@@ -302,6 +349,8 @@ export interface CdvTransaction {
   transactionId?: string;
   products: { id: string }[];
   state?: string;
+  /** Google Play: finished by an earlier run of the app. */
+  isAcknowledged?: boolean;
   finish(): Promise<void>;
   verify?(): Promise<unknown>;
 }
@@ -322,6 +371,8 @@ export interface CdvStore {
   when(): CdvWhen;
   get(id: string, platform?: string): CdvProduct | undefined;
   owned?(id: string): boolean;
+  localReceipts?: unknown[];
+  verifiedReceipts?: unknown[];
   restorePurchases(): Promise<CdvError | undefined>;
   defaultPlatform(): string;
   error(cb: (e: CdvError) => void): void;
@@ -358,6 +409,12 @@ const PENDING_MS = 60_000;
 const RESTORE_SETTLE_MS = 1500;
 const CANCELLED = 6777006; // CdvPurchase.ErrorCode.PAYMENT_CANCELLED in v13 (read from the global when it has it)
 
+/** Resolves at once with a line, else when one comes. */
+function online(): Promise<void> {
+  if (typeof navigator === 'undefined' || navigator.onLine !== false || typeof window === 'undefined') return Promise.resolve();
+  return new Promise((r) => window.addEventListener('online', () => r(), { once: true }));
+}
+
 class NativeStore implements Provider {
   ready = false;
   private platform = '';
@@ -374,12 +431,24 @@ class NativeStore implements Provider {
     }))));
     store.when().approved((t) => void this.approved(t));
     store.error((e) => this.failed(e));
+    // (Started with no line, the plugin waits for an answer that never comes, and sold nothing until the app was opened again.)
+    await online();
     const errors = await store.initialize([this.platform]);
     // A store that could not load at all (offline, no Play services): the shop shows no packs. Per-product
     // problems (an id not set up yet) just leave that product out of prices().
     if (errors.length && !this.prices().length) throw new Error(errors[0]?.message ?? 'store unavailable');
     this.ready = true;
-    this.syncOwned();
+    // (Nothing is handed over from `owned` here: the approvals that follow say which are new. Asked first, it answered yes to
+    // a purchase the app had been closed on, which was then taken for a restored one: PRO without its 600 gems.)
+    setTimeout(() => {
+      if (this.platform === Platform.GOOGLE_PLAY && !this.lists(PRODUCT_PASS)) this.rejectOrder(PRODUCT_PASS);
+    }, RESTORE_SETTLE_MS * 2);
+  }
+
+  /** Whether the store has any purchase of `id` on its books, paid or waiting. */
+  private lists(id: string): boolean {
+    const all = [...(this.cdv.store.localReceipts ?? []), ...(this.cdv.store.verifiedReceipts ?? [])] as { transactions?: { products: { id: string }[] }[]; id?: string }[];
+    return all.some((r) => (r.transactions ?? []).some((t) => t.products.some((p) => p.id === id)));
   }
 
   /** The store approved a payment: pay it out, save, and only then finish it (finishing consumes or acknowledges it). */
@@ -387,7 +456,8 @@ class NativeStore implements Provider {
     const txId = t.transactionId || `anon:${t.products.map((p) => p.id).join('+')}:${Date.now()}`;
     let finish = t.products.length > 0;
     for (const p of t.products) {
-      const r = this.deliver(p.id, txId, false);
+      // (Acknowledged already: paid out by this app before, and back after a reinstall.)
+      const r = this.deliver(p.id, txId, entryOf(p.id)?.kind === 'non-consumable' && t.isAcknowledged === true);
       // An id we don't sell, or no save to pay into yet: leave it unfinished, the store brings it back next launch.
       if (r !== 'applied' && r !== 'duplicate') finish = false;
       else this.waiters.get(p.id)?.('ok');
@@ -452,8 +522,8 @@ class NativeStore implements Provider {
   async restore(): Promise<boolean> {
     const err = await this.cdv.store.restorePurchases().catch((e: unknown) => ({ code: 0, message: String(e) }));
     if (err) return false;
-    this.syncOwned();
     await new Promise<void>((r) => setTimeout(r, RESTORE_SETTLE_MS));
+    this.syncOwned();
     return true;
   }
 
@@ -562,6 +632,18 @@ export class Iap {
   /** Point the store at the running save (main.ts holds the one save object; a reload swaps its contents in place). */
   bind(ctx: { save: SaveData; persist: () => boolean | void }): void {
     this.ctx = ctx;
+    this.dropStalePass();
+  }
+
+  /**
+   * An order the store never spoke of again (the app closed with the payment sheet up) kept the Club Pass from ever being
+   * bought: let go after PASS_WAIT_MS. Approved later still, it pays the season open then, or is kept for the next.
+   */
+  private dropStalePass(): void {
+    const st = this.ctx?.save.iap;
+    if (!st?.pendingPass) return;
+    if (!st.pendingAt || st.pendingAt > Date.now()) st.pendingAt = Date.now();
+    else if (Date.now() - st.pendingAt > PASS_WAIT_MS) this.clearPendingPass();
   }
 
   /** Pick the provider and load the store. Never throws; slow stores don't hold anything up (the shop reads `available` when opened). */
@@ -729,6 +811,7 @@ export class Iap {
     const state = iapOf(this.ctx.save);
     if (e.pass) {
       state.pendingPass = passTarget(this.ctx.save);
+      state.pendingAt = Date.now();
       let stored = false;
       try {
         const result = this.ctx.persist();

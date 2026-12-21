@@ -3,12 +3,12 @@ import { Rng } from '../src/core/rng';
 import { defaultSave, advanceDaily, dailyChallenges, dailyFor, levelOf, matchXp, nextStreak, matchStars, type MatchSummary } from '../src/core/save';
 import { standardCoinReward, matchCoinPayout, skillGoalCoins } from '../src/meta/matchEconomy';
 import { calendarToday, claimCalendar, advanceWeekly, claimSweep, claimDailyGems, CALENDAR, AD_CAPS, weeklyLoopGems } from '../src/meta/loops';
-import { addGems, gems, GEM_PRICES, GEM_REWARDS, COIN_OFFERS } from '../src/meta/gems';
+import { addGems, gems, GEM_PRICES, GEM_REWARDS, SEASON_GEMS, PASS_GEMS, COIN_OFFERS } from '../src/meta/gems';
 import { syncAchievementGems } from '../src/meta/gemSources';
 import { recordMatchMeta, claimMastery } from '../src/meta/mastery';
 import { claimAllSeason, seasonOf, seasonTier, selectJourney, tierXp, SEASON_THEMES, defaultSeason, AWARD_TIERS, CYCLE_DAYS, SEASON_TIERS, armBoost, matchAdvance } from '../src/meta/season';
 import { syncSeasonGems, passTotals, tickPassSeason, activatePass, PASS_TRACK_GEMS, FREE_TRACK_GEMS } from '../src/meta/pass';
-import { shopItems, rollPack, earnTokens, scoutTokens, FREE_AD_COINS, FREE_AD_DAILY_CAP } from '../src/meta/shop';
+import { shopItems, rollPack, earnTokens, scoutTokens, freeAdCoins, FREE_AD_COINS, FREE_AD_DAILY_CAP } from '../src/meta/shop';
 import { quickSaleValue } from '../src/meta/market';
 import { STAFF, COMMERCIAL_HOME } from '../src/meta/staff';
 import { PARTS } from '../src/meta/ground';
@@ -230,9 +230,9 @@ export function modelPassSeasons(profile: Profile, seasons = 3, seed = 6102026, 
   const start = new Date(2026, 11, 1, 12);
   save.season = defaultSeason(start);
   tickPassSeason(save, start);
-  type Row = { n: number; tier: number; coins: number; gems: number; awards: number; tier30Day: number | null; awardDay: number | null; xp: number[] };
+  type Row = { n: number; tier: number; coins: number; gems: number; journeyGems: number; awards: number; tier30Day: number | null; awardDay: number | null; xp: number[] };
   const out: Row[] = [];
-  const fresh = (n: number): Row => ({ n, tier: 0, coins: 0, gems: 0, awards: 0, tier30Day: null, awardDay: null, xp: [] });
+  const fresh = (n: number): Row => ({ n, tier: 0, coins: 0, gems: 0, journeyGems: 0, awards: 0, tier30Day: null, awardDay: null, xp: [] });
   let row = fresh(0);
   for (let day = 0; day < seasons * CYCLE_DAYS; day++) {
     const date = new Date(start.getTime() + day * 86_400_000);
@@ -259,9 +259,13 @@ export function modelPassSeasons(profile: Profile, seasons = 3, seed = 6102026, 
       const coins = claimAllSeason(season) + claimAllPass(save).coins;
       const gemsBefore = gems(save);
       syncSeasonGems(save);
-      row.coins += coins; row.gems += gems(save) - gemsBefore;
       const c = season.cycle!;
       row.tier = seasonTier(c.xp);
+      // (The season's own two tracks. XP past its last tier fills the old Journeys, each paying its free track once ever:
+      // counted by themselves, and held to their own bar, journey-gems.)
+      const own = [SEASON_GEMS, PASS_GEMS].reduce((n, t) => n + Object.entries(t).reduce((k, [tier, g]) => k + (Number(tier) <= row.tier ? g : 0), 0), 0);
+      row.journeyGems += gems(save) - gemsBefore - (own - row.gems);
+      row.coins += coins; row.gems = own;
       row.awards = AWARD_TIERS.filter(t => c.passClaimed.includes(t)).length;
       if (row.tier >= SEASON_TIERS && row.tier30Day === null) row.tier30Day = day - c.n * CYCLE_DAYS + 1;
       if (row.tier >= AWARD_TIERS[0] && row.awardDay === null) row.awardDay = day - c.n * CYCLE_DAYS + 1;
@@ -727,7 +731,7 @@ export function modelCareer(profile: CareerProfile, horizon = CAREER_HORIZON, se
       cin.adGift += sheetAd; sheetMax = Math.max(sheetMax, sheetAd);
       if (profile.ads) {
         for (let n = caps.gem; n > 0; n--) { const b = gems(save); claimDailyGems(save, key, caps); if (gems(save) > b) { gin.ads += gems(save) - b; ads.gems++; } }
-        for (let n = FREE_AD_DAILY_CAP; n > 0; n--) if (gain('adCoins', () => claimFreeAd(save, key)) > 0) ads.coins++;
+        for (let n = FREE_AD_DAILY_CAP; n > 0; n--) if (gain('adCoins', () => claimFreeAd(save, key, profile.portal ? FREE_AD_COINS : freeAdCoins(st.season?.division ?? BOTTOM_DIVISION))) > 0) ads.coins++;
       }
       const motd = motdOf(save, key);
       if (motd && side.chance(profile.motd)) {
@@ -1079,6 +1083,7 @@ export function buildCareerModel(shared: ReturnType<typeof modelProfile>[], come
     C('card-budget', 'Wages', 'A collector who signs every better card: the wage drain against what his league matchdays bring, worst season', 'Under 5% (a card obeys the wage budget)', '<=', 0.05, collectorDrain, 'share', `Before, a card signed past the wage budget and the drain reached ${Math.round(BEFORE_V8.checks['card-budget'] * 100)}% of his league matchday income. Now the card waits until a player is let go, or is sold.`),
     C('relegated-exit', 'Wages', 'Relegated with a full squad of the division above: the most players a club must sell to be back under its wage budget, any division, a park pitch', `${SQUAD_MAX - SQUAD_MIN} at most (the squad never goes under ${SQUAD_MIN})`, '<=', SQUAD_MAX - SQUAD_MIN, Math.max(...divisions.map(d => d.relegatedSales)), 'players', `By division: ${divisions.filter(d => d.stadium === 0 && d.division > 1).map(d => `${d.league} ${d.relegatedSales}`).join(', ')}. Every sale is a quick sale that pays 45% of his value at once; nothing is charged for selling. A player bought for a fee gives back 45% of the fee.`),
     C('pass-gems', 'Club Pass', 'Gems one 30-day pass season pays a pass holder on both tracks (claimed to the top), against the price of the next season\'s pass, regular and keen', 'Under a third (a season never pays for the next pass)', '<=', 1 / 3, passGemsMax / GEM_PRICES.clubPass, 'share', `${passGemsMax} gems a season against ${GEM_PRICES.clubPass}: the pass track's ${PASS_TRACK_GEMS} and the free track's ${FREE_TRACK_GEMS}. Its coins: ${passTotals('cycle-0').coins.toLocaleString('en-US')} on the pass track (a Journey's ${passTotals('2026-10').coins.toLocaleString('en-US')} and the coins of three tiers whose looks the season has no place for) and the free track's as a Journey's.`),
+    C('journey-gems', 'Club Pass', 'Gems all twelve old Journeys pay on their free tracks, once ever, now that a finished season\'s XP goes to them, against the price of one pass', 'Under one pass, ever', '<=', 1, SEASON_THEMES.length * FREE_TRACK_GEMS / GEM_PRICES.clubPass, 'share', `${SEASON_THEMES.length * FREE_TRACK_GEMS} gems in all; a keen player\'s first three seasons take in ${passKeen.seasons.map(x => x.journeyGems).join(', ')}`),
     C('pass-finish', 'Club Pass', 'Days a regular player (3 matches a day) needs for tier 30 of a 30-day pass season, slowest of three seasons', 'Inside the season (30 days)', '<=', CYCLE_DAYS, passFinish, 'days', `Days to the first PASS AWARD (tier ${AWARD_TIERS[0]}): regular ${firstAward(passRegular)}, casual ${firstAward(passCasual)}, keen ${firstAward(passKeen)}. After tier 30 an old Journey takes the XP if the player picks one.`),
     C('pass-casual', 'Club Pass', 'Tier a casual player (2 matches, 4 days a week, no ads) reaches in a 30-day season, lowest of three', `At least the first PASS AWARD (tier ${AWARD_TIERS[0]})`, '>=', AWARD_TIERS[0], passCasualTier, 'tier', `Seasons: ${passCasual.seasons.map(x => x.tier).join(', ')}; with every PASS BOOST: ${passCasualBoost.seasons.map(x => x.tier).join(', ')}.`),
     C('pass-boost', 'Ads', 'A casual player who takes every PASS BOOST (3 rewarded ads a day) against one who takes none: days to the first PASS AWARD', 'Twice as fast at most', '<=', 2, passBoostRatio, 'ratio', `Day ${firstAward(passCasual)} without, day ${firstAward(passCasualBoost)} with. A boost doubles one match's pass XP, never coins or gems, and never the level.`),

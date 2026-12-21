@@ -8,7 +8,7 @@ import { BALL_R } from '../sim/constants';
 import type { Kit, PlayerDef, TeamDef } from '../sim/types';
 import { CelebrationRig } from './celebration';
 import {
-  CHAR_H, Footballer, PSTATE, VU, ballSkinOf, buildBallGeometry, charMaterial, charMaterialFor, isSharedCharMaterial, seeThroughMaterial, screenCharK, setCharacterFill, setCharacterHemiFill, setKitGlow,
+  CHAR_H, CHAR_SCALE, Footballer, PSTATE, VU, ballSkinOf, buildBallGeometry, charMaterial, charMaterialFor, isSharedCharMaterial, seeThroughMaterial, screenCharK, setCharacterFill, setCharacterHemiFill, setKitGlow,
   type PoseInput,
 } from './characters';
 import type { StyledKit } from './kitDesigns';
@@ -40,6 +40,8 @@ const RING_IDX = Array.from({ length: 22 }, (_, i) => i).filter((i) => i !== 0 &
 /** Night: camera-side fill light on the footballers (light units; see characters.setCharacterFill). */
 const NIGHT_CHAR_FILL = 0.6;
 /** Sunset: neutral sky fill on the footballers, so kits and skin stay true under the orange key. */
+/** A celebration's lens this near the scorer (m) is a close shot (clearCelebration); further off it is still the wide. */
+const CELEB_CLOSE = 24;
 const SUNSET_CHAR_HEMI = 0.35;
 /** Team ring under every outfield player (AI v AI): radii (m, before the draw scale) and opacity. */
 const TEAM_RING_IN = 0.4;
@@ -397,6 +399,10 @@ export class MatchView {
     ghostWarm.visible = false;
     this.group.add(ghostWarm);
     this.marks = new IncidentMarks(this.group);
+    // (What a showpiece celebration brings on: hidden until it is played, in the human side's colours.)
+    const own = humanSide === 0 || humanSide === 1 ? humanSide : 0;
+    this.celeb.props.dress(kits[own].shirt, kits[own].shirt2, teams[own].short);
+    this.group.add(this.celeb.props.group);
     // A soft blob keeps the ball readable when high in the air.
     const blob = new THREE.Mesh(
       new THREE.CircleGeometry(0.3, 16).rotateX(-Math.PI / 2),
@@ -670,13 +676,14 @@ export class MatchView {
     }
 
     // The choreographed celebration takes over the scoring side's positions and poses (nothing in a replay).
+    this.charK = screenCharK();
+    this.celeb.size = CHAR_SCALE * this.charK;
     this.celeb.apply(f, dt, this.camPos.x, this.camPos.z);
     // A staged shot (the line-up, a substitution, the man of the match: game/showcase.ts) places and poses its cast
     // in the DRAWN frame only: the sim, its frames and the replays never see it.
     this.frameHook?.(f, dt);
 
     const pose = this.pose;
-    this.charK = screenCharK();
     for (let i = 0; i < 22; i++) {
       const o = i * PF;
       const fb = this.players[i];
@@ -712,6 +719,8 @@ export class MatchView {
       pose.dt = dt;
       fb.pose(pose, time + i * 0.37);
     }
+    // (A showpiece celebration has its own poses, on top of those.)
+    this.celeb.dress(this.players, dt);
     if (this.ringsOn) this.updateTeamRings();
     if (this.shadowBudget !== null) this.updateShadowBudget();
 
@@ -746,7 +755,7 @@ export class MatchView {
       const o = active * PF;
       this.marker.position.set(f[o], 0, f[o + 1]);
       this.markerRing.rotation.y = -f[o + 3];
-      const top = this.headTop;
+      const top = this.headTop + this.players[active].topUp * this.charK;
       this.arrow.position.y = top + 0.5 + f[o + 2] + Math.abs(Math.sin(time * 5)) * 0.18;
       this.nameTag.position.y = top + 1.3 + f[o + 2];
       if (active !== this.nameFor) this.drawName(active);
@@ -960,6 +969,7 @@ export class MatchView {
     r.facing += wrapAngle(faceTo - r.facing) * Math.min(1, dt * 6);
     r.phase = (r.phase + (sp * dt) / 2.1) % 1;
     r.signal = Math.max(0, r.signal - dt);
+    this.celeb.giveWay(r, dt);
     g.position.set(r.x, 0, r.z);
     g.rotation.y = -r.facing;
     this.referee.scaleK = this.charK;
@@ -1170,9 +1180,40 @@ export class MatchView {
     return this.marks ??= new IncidentMarks(this.group);
   }
 
+  /**
+   * A celebration filmed close: whoever is not in it and stands in the picture between the lens and the scorer goes
+   * right out of it (eased over ~0.15 s, at once on a cut), the referee too. The rig walks them out of the way
+   * (celebration.ts makeRoom), but a cut to a close-up can land the lens in front of a man who has not moved yet.
+   */
+  clearCelebration(cam: THREE.PerspectiveCamera, dt: number, snap: boolean): void {
+    const cast = this.celeb.cast;
+    const hero = cast[0];
+    if (hero === undefined) return;
+    cam.updateMatrixWorld();
+    const f = this.frame;
+    const e = cam.matrixWorld.elements;
+    const wide = Math.tan((cam.fov / 2) * (Math.PI / 180)) * cam.aspect;
+    const far = Math.hypot(f[hero * PF] - e[12], f[hero * PF + 1] - e[14]);
+    const show = (fb: Footballer, x: number, z: number): void => {
+      const dx = x - e[12];
+      const dz = z - e[14];
+      const depth = -(dx * e[8] + dz * e[10]);
+      const side = Math.abs(dx * e[0] + dz * e[2]);
+      const out = far < CELEB_CLOSE && depth > -1 && depth < far * 0.8 && side < Math.max(0, depth) * wide + 1.2;
+      const a = out ? 0 : 1;
+      if (fb.opacity !== a) fb.setOpacity(snap || dt <= 0 ? a : Math.abs(a - fb.opacity) < 0.06 ? a : fb.opacity + (a - fb.opacity) * Math.min(1, dt * 9));
+    };
+    for (let i = 0; i < 22; i++) {
+      if (!cast.includes(i)) show(this.players[i], f[i * PF], f[i * PF + 1]);
+      else if (this.players[i].opacity < 1) this.players[i].setOpacity(1);
+    }
+    show(this.referee, this.referee.group.position.x, this.referee.group.position.z);
+  }
+
   /** Everyone solid again (the low camera has cut away). */
   clearFades(): void {
     this.fadeLatch.clear();
+    if (this.referee.opacity < 1) this.referee.setOpacity(1);
     for (const fb of this.players) if (fb.opacity < 1) fb.setOpacity(1);
   }
 
@@ -1375,7 +1416,7 @@ export class MatchView {
       // Lit white (and bigger) for the charging pass's lock-on, or as much as the pass preview has faded in.
       const w = aimed ? 1 : this.previewW[i];
       const s = hide ? 0 : k * (aimed ? 1.3 : 1 + PREVIEW_PIP_K * w);
-      this.m4.compose(this.v3.set(f[o], top + f[o + 2] + (aimed ? 0 : 0.12 * w * k), f[o + 1]), cam.quaternion, this.s3.set(s, s, s));
+      this.m4.compose(this.v3.set(f[o], top + this.players[i].topUp * k + f[o + 2] + (aimed ? 0 : 0.12 * w * k), f[o + 1]), cam.quaternion, this.s3.set(s, s, s));
       fill.setMatrixAt(n, this.m4);
       edge.setMatrixAt(n, this.m4);
       fill.getColorAt(n, this.tmpC);
@@ -1745,6 +1786,7 @@ export class MatchView {
   dispose(): void {
     this.marks?.dispose();
     this.marks = null;
+    this.celeb.dispose();
     const shared = isSharedCharMaterial;
     const keep = new Set<object>();
     for (const f of [...this.players, this.referee]) f.group.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g) keep.add(g); });

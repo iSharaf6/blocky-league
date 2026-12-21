@@ -18,7 +18,7 @@ import {
   earnedTitles, masteryLook, syncMasteryRewards, wornTitleDetails, tierReward, trackProgress, wearTitle, wornTitle, type MasteryState, type MasteryTrack,
 } from '../meta/mastery';
 import {
-  AWARD_TIERS, BOOST_DAILY, PASS_BIG_COINS, SEASON_TIERS, activeTrack, armBoost, boostArmed, boostLeft, claimCarry, claimSeasonTier, cycleLabel,
+  spillJourney, xpCounts, AWARD_TIERS, BOOST_DAILY, PASS_BIG_COINS, SEASON_TIERS, activeTrack, armBoost, boostArmed, boostLeft, claimCarry, claimSeasonTier, cycleLabel,
   passDaysLeft, passReward, seasonOf, journeyList, selectCycle, selectJourney, seasonName, seasonProgress, seasonReward, seasonTheme, seasonTier,
   type JourneyProgress, type SeasonState,
 } from '../meta/season';
@@ -405,7 +405,8 @@ function seasonHtml(app: AppContext): string {
   const p = seasonProgress(track);
   const days = onCycle ? passDaysLeft(s) : 0;
   const pct = p.need ? (p.into / p.need) * 100 : 100;
-  const done = onCycle ? 'COMPLETE. A NEW SEASON SOON' : 'COMPLETE. SELECT ANOTHER TRACK';
+  const next = onCycle ? journeyList(s).find((j) => j.key === spillJourney(s)) : undefined;
+  const done = next ? `COMPLETE. XP NOW GOES TO ${esc(next.name.toUpperCase())}` : onCycle ? 'COMPLETE. A NEW SEASON SOON' : 'COMPLETE. SELECT ANOTHER TRACK';
   const bar = `<div class="bd-bar big" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="Selected track XP"><i style="width:${pct.toFixed(1)}%"></i><span>${p.need ? `${fmt(p.into)} / ${fmt(p.need)} XP` : done}</span></div>`;
   const chips = [
     s.carry ? `<button class="bd-chip" data-a="carry">LAST SEASON<b><i class="bd-coin"></i>${fmt(s.carry.coins)}</b><em>CLAIM</em></button>` : '',
@@ -447,6 +448,7 @@ function seasonHtml(app: AppContext): string {
  */
 function boostHtml(s: SeasonState): string {
   if (boostArmed(s)) return `<span class="bd-boost on" role="status">${pixelIcon('bolt', '#26262e', 1.4)}BOOST READY<small>NEXT MATCH X2</small></span>`;
+  if (!xpCounts(s)) return '';
   const left = boostLeft(s, localDay());
   if (left <= 0) return `<span class="bd-boost done">${pixelIcon('bolt', '#8a8578', 1.4)}BOOSTS<small>BACK TOMORROW</small></span>`;
   if (!ads.rewardedAvailable) return ads.adBlocked ? `<span class="bd-boost done">${ADBLOCKER_NOTE}</span>` : '';

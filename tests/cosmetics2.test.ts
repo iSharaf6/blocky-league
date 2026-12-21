@@ -164,6 +164,8 @@ describe('player looks', () => {
     for (const id of LOOK_IDS) {
       const slot = LOOK_SLOT_OF[id];
       expect(shopItem('look', id)?.slot, id).toBe(slot);
+      // (The whole man, not a piece on him: tests/squadSkins.test.ts.)
+      if (slot === 'squad') continue;
       if (slot === 'hair') {
         let n = 0;
         expect(paintHair(id, () => n++, 0x4a2a16), id).toBe(true);
@@ -309,8 +311,12 @@ describe('stadium style', () => {
 
 describe('themed sets (bundles)', () => {
   it('six parts each, every part on sale alone, a kit, a ball, a trail and a goal explosion in every one', () => {
-    for (const b of BUNDLES) {
-      expect(b.parts).toHaveLength(6);
+    // (The Showstoppers are four celebrations; the six sets sold for money carry a squad skin besides their six looks.)
+    expect(BUNDLES.find((b) => b.id === 'showstopper')!.parts.every((p) => p.cat === 'celebration')).toBe(true);
+    for (const b of BUNDLES.filter((x) => x.id !== 'showstopper')) {
+      const squad = b.parts.filter((p) => shopItem(p.cat, p.id)?.slot === 'squad').length;
+      expect(b.parts).toHaveLength(6 + squad);
+      expect(squad).toBeLessThanOrEqual(1);
       for (const p of b.parts) {
         const it = shopItem(p.cat, p.id);
         expect(it, `${b.id} ${p.cat}:${p.id}`).toBeDefined();

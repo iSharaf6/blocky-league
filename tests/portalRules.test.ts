@@ -58,9 +58,11 @@ describe('interstitials: only at a kick-off, and never for a new player', () => 
 
   it('is asked at two natural breaks only: before a kick-off and at half time (no menu, tab or screen change asks for an ad)', () => {
     const src = [...['src/main.ts'], ...['club', 'shop', 'menus', 'career', 'cup', 'market', 'moments', 'run', 'badges', 'glory'].map((f) => `src/ui/${f}.ts`)].map(source).join('\n');
-    expect(src.match(/ads\.midgame\(/g)).toHaveLength(2);
+    // (A third is the phone apps' own, on the way out of full time and never into a match: Google Play's rule.)
+    expect(src.match(/ads\.midgame\(/g)).toHaveLength(3);
+    expect(between(source('src/main.ts'), "// The apps' other break, after the score", '} else go();')).toContain('if (APP && breakDue({');
     const kickoff = between(source('src/main.ts'), 'async function startMatch(', 'demo?.dispose();');
-    expect(kickoff).toContain('if (breakDue({');
+    expect(kickoff).toContain('if (!APP && breakDue({');
     expect(kickoff).toContain("await ads.midgame(req.scenario ? 'moment' : 'match');");
     // The half-time break (2026-10-14): asked once a match, in the half-time handler, behind its own rule, and the
     // half-time screen comes up after it whether an ad played or not.
@@ -371,7 +373,7 @@ describe('a rewarded offer reads the same everywhere', () => {
     for (const off of ['disabled>${adIcon()}${escHtml(h.adNote())}', 'disabled>${adIcon()}${escHtml(adOff)}', 'disabled>${adIcon()}${escHtml(o.adNote)}']) expect(menus).toContain(off);
     expect(menus.match(/this\.toast\(NO_AD_TEXT\)/g)).toHaveLength(3);
     // FREE COINS, FREE GEMS and the NEW DEAL (ui/shop.ts).
-    expect(shop).toContain('`${adIcon()}+${FREE_AD_COINS}`');
+    expect(shop).toContain('`${adIcon()}+${adCoins()}`');
     expect(shop).toContain('`${adIcon()}+${GEM_REWARDS.dailyAd}`');
     expect(shop).toContain('`WATCH AN AD${sep()}${left} LEFT TODAY`');
     expect(shop).toContain('<span>NEW (AD)</span>');
@@ -397,7 +399,7 @@ describe('a rewarded offer reads the same everywhere', () => {
     // Full time: the bonus is added only after a true, and nothing leaves the screen while the ad is in flight.
     const ft = between(main, 'menus.fulltime(r.match, kits, humanSide, reward,', '}, r.ratings, {');
     expect(ft).toContain('if (!ok || !sameRewardSave()) return false;');
-    expect(ft.match(/if \(doubling\) return;/g)).toHaveLength(2);
+    expect(ft.match(/if \(doubling \|\| leaving\) return;/g)).toHaveLength(2);
     const ftUi = between(source('src/ui/menus.ts'), "const dbl = d.querySelector<HTMLButtonElement>('[data-a=double]');", 'this.wireClip(d, extra.clip);');
     expect(ftUi).toContain('const held = [dbl, nextBtn, rematchBtn]');
     expect(ftUi).toContain('if (adBusy || dbl.disabled) return;');

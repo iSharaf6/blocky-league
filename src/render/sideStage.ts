@@ -544,13 +544,14 @@ export class SideStage implements SidePicture {
   }
 
   /** Where the corner box is on the canvas (CSS px, measured now and then: the layout moves it, not the frame). */
-  private measure(r: THREE.WebGLRenderer): void {
+  private measure(): void {
     const b = this.box;
     const el = this.frameEl;
     b.ok = false;
     if (!el || el.hidden) return;
     const rect = el.rect();
-    const cv = r.domElement.getBoundingClientRect();
+    // (The element on the page: in the iPhone app what is drawn on is not one, platform/ownClock.ts.)
+    const cv = this.world.canvas.getBoundingClientRect();
     if (rect.width < 8 || rect.height < 8 || cv.width < 8) return;
     const k = this.size.x / cv.width;
     b.w = rect.width * k;
@@ -570,7 +571,7 @@ export class SideStage implements SidePicture {
     if (!c.full) {
       if (--this.measureIn <= 0) {
         this.measureIn = 12;
-        this.measure(r);
+        this.measure();
       }
       const b = this.box;
       if (!b.ok) return;

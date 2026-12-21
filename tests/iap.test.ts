@@ -4,13 +4,13 @@ import { localDay } from '../src/core/day';
 import { selectJourney } from '../src/meta/season';
 import { buyPassWithGems, passActive } from '../src/meta/pass';
 import { WELCOME_GEMS, gems } from '../src/meta/gems';
-import { grantItem, owns, FREE_AD_COINS, FREE_AD_DAILY_CAP, claimFreeAd, freeAdsLeft } from '../src/meta/shop';
+import { bundleOf, bundlePrice, grantItem, owns, shopItem, FREE_AD_COINS, FREE_AD_DAILY_CAP, claimFreeAd, freeAdsLeft } from '../src/meta/shop';
 import { gemPackBadge } from '../src/ui/storeOffers';
 import type { PurchaseRejection } from '../src/platform/purchaseEvents';
 import { Ads } from '../src/platform/ads';
 import { isSmall, normalizeCloud } from '../src/platform/cloud';
 import {
-  CATALOGUE, FIRST_BUY_MULT, MAX_PRICE_USD, PRODUCT_DOUBLER, PRODUCT_NOADS, PRODUCT_PASS, PRODUCT_PRO, PRODUCT_STARTER, Iap, setOffered, adFree, applyPurchase, coinDoubler,
+  CATALOGUE, FIRST_BUY_MULT, MAX_PRICE_USD, PRODUCT_DOUBLER, PRODUCT_NOADS, PRODUCT_PASS, PRODUCT_PRO, PRODUCT_STARTER, Iap, setCredit, carryPurchases, PASS_WAIT_MS, setOffered, adFree, applyPurchase, coinDoubler,
   coinsOf, entryOf, gemsOf, isGemPack, proOffered, proWorthUsd,
   type CdvPurchaseGlobal, type CdvTransaction, type IapGrant,
 } from '../src/platform/iap';
@@ -54,14 +54,14 @@ afterEach(() => {
 // ------------------------------------------------------------------ the catalogue and the economy
 
 describe('catalogue and economy', () => {
-  it('sells the thirteen products under their stable ids, bonuses included (economy v3: money buys gems, never coins)', () => {
+  it('sells the seventeen products under their stable ids, bonuses included (economy v3: money buys gems, never coins)', () => {
     expect(CATALOGUE.map((e) => e.id)).toEqual([
       'bl.gems.100', 'bl.gems.300', 'bl.gems.500', 'bl.gems.1000', 'bl.gems.2000', 'bl.starter', 'bl.noads', 'bl.pass', 'bl.doubler', 'bl.pro',
-      'bl.set.champion', 'bl.set.galaxy', 'bl.set.neon',
+      'bl.set.champion', 'bl.set.galaxy', 'bl.set.neon', 'bl.set.dino', 'bl.set.deepsea', 'bl.set.candy', 'bl.set.showstopper',
     ]);
     expect(CATALOGUE.map((e) => e.kind)).toEqual([
       'consumable', 'consumable', 'consumable', 'consumable', 'consumable', 'non-consumable', 'non-consumable', 'consumable', 'non-consumable', 'non-consumable',
-      'non-consumable', 'non-consumable', 'non-consumable',
+      'non-consumable', 'non-consumable', 'non-consumable', 'non-consumable', 'non-consumable', 'non-consumable', 'non-consumable',
     ]);
     expect(CATALOGUE.filter(isGemPack).map(gemsOf)).toEqual([100, 330, 600, 1300, 3000]);
     // No pack sells coins: coins come from playing, or from swapping gems at a shown rate (meta/gems.ts COIN_OFFERS).
@@ -71,7 +71,7 @@ describe('catalogue and economy', () => {
     expect(isGemPack(entryOf(PRODUCT_PASS)!)).toBe(false);
     expect(entryOf(PRODUCT_DOUBLER)!.doubler).toBe(true);
     expect(coinsOf(entryOf(PRODUCT_STARTER)!)).toBe(2000);
-    expect(gemsOf(entryOf(PRODUCT_STARTER)!)).toBe(150);
+    expect(gemsOf(entryOf(PRODUCT_STARTER)!)).toBe(300);
     expect(entryOf(PRODUCT_STARTER)!.items).toEqual([{ cat: 'ball', id: 'gold' }]);
     expect(entryOf(PRODUCT_NOADS)!.noAds).toBe(true);
   });
@@ -198,7 +198,7 @@ describe('the Starter Pack', () => {
     expect(save.shop!.owned).not.toContain('ball:gold');
     expect(await iap.buy(PRODUCT_STARTER)).toBe('ok');
     expect(save.coins).toBe(start + 2000);
-    expect(gems(save)).toBe(WELCOME_GEMS + 150);
+    expect(gems(save)).toBe(WELCOME_GEMS + 300);
     expect(save.shop!.owned).toContain('ball:gold');
     expect(owns(save, 'ball', 'gold')).toBe(true);
     expect(save.iap!.owned).toEqual([PRODUCT_STARTER]);
@@ -209,7 +209,7 @@ describe('the Starter Pack', () => {
     // A restore brings it back under a new transaction id: still paid once.
     expect(iap.deliver(PRODUCT_STARTER, 'another-id', true)).toBe('duplicate');
     expect(save.coins).toBe(start + 2000);
-    expect(gems(save)).toBe(WELCOME_GEMS + 150);
+    expect(gems(save)).toBe(WELCOME_GEMS + 300);
   });
 });
 
@@ -302,7 +302,7 @@ describe('restore purchases', () => {
     expect(gems(fresh)).toBe(WELCOME_GEMS);
     // (The 1000 pack's first buy paid double; the Starter Pack its coins and gems.)
     expect(save.coins).toBe(defaultSave().coins + 2000);
-    expect(gems(save)).toBe(WELCOME_GEMS + 1300 * FIRST_BUY_MULT + 150);
+    expect(gems(save)).toBe(WELCOME_GEMS + 1300 * FIRST_BUY_MULT + 300);
   });
 
   it('reports a store that cannot be reached, and nothing without one', async () => {
@@ -368,14 +368,14 @@ describe('providers', () => {
 
 // ------------------------------------------------------------------ the native store (a stand-in for cordova-plugin-purchase)
 
-function fakeCdv(opts: { owned?: string[]; cancel?: boolean } = {}) {
+function fakeCdv(opts: { owned?: string[]; cancel?: boolean; platform?: string; receipts?: string[] } = {}) {
   let approved: ((t: CdvTransaction) => void) | null = null;
   const finishes: ReturnType<typeof vi.fn>[] = [];
   const owned = new Set(opts.owned ?? []);
-  const tx = (id: string, transactionId: string): CdvTransaction => {
+  const tx = (id: string, transactionId: string, isAcknowledged?: boolean): CdvTransaction => {
     const finish = vi.fn(async () => {});
     finishes.push(finish);
-    return { transactionId, products: [{ id }], finish };
+    return { transactionId, products: [{ id }], finish, isAcknowledged };
   };
   const when = { approved: (cb: (t: CdvTransaction) => void) => { approved = cb; return when; }, verified: () => when, finished: () => when };
   const store = {
@@ -400,7 +400,8 @@ function fakeCdv(opts: { owned?: string[]; cancel?: boolean } = {}) {
       for (const id of owned) approved?.(tx(id, `restored-${id}`));
       return undefined;
     }),
-    defaultPlatform: () => 'ios-appstore',
+    defaultPlatform: () => opts.platform ?? 'ios-appstore',
+    localReceipts: (opts.receipts ?? []).map((id) => ({ transactions: [{ products: [{ id }] }] })),
     error: vi.fn(),
   };
   const global: CdvPurchaseGlobal = {
@@ -409,7 +410,7 @@ function fakeCdv(opts: { owned?: string[]; cancel?: boolean } = {}) {
     Platform: { APPLE_APPSTORE: 'ios-appstore', GOOGLE_PLAY: 'android-playstore' },
     ErrorCode: { PAYMENT_CANCELLED: 6777006 },
   };
-  return { global, store, finishes, redeliver: (id: string, transactionId: string) => approved?.(tx(id, transactionId)) };
+  return { global, store, finishes, redeliver: (id: string, transactionId: string, acknowledged?: boolean) => approved?.(tx(id, transactionId, acknowledged)) };
 }
 
 async function nativeStore(cdv: ReturnType<typeof fakeCdv>) {
@@ -491,14 +492,78 @@ describe('the native store', () => {
     vi.useFakeTimers();
     const cdv = fakeCdv({ owned: [PRODUCT_STARTER, PRODUCT_NOADS] });
     const { iap, save } = await nativeStore(cdv);
-    // (init already handed over what the store listed as owned.)
-    expect(adFree(save)).toBe(true);
-    expect(owns(save, 'ball', 'gold')).toBe(true);
-    expect(save.coins).toBe(defaultSave().coins);
+    // (Not at launch: `owned` is true of a purchase the app was closed on too, and would take it for a restored one.)
+    expect(adFree(save)).toBe(false);
     const p = iap.restore();
     await vi.advanceTimersByTimeAsync(2000);
-    expect(await p).toEqual({ ok: true, restored: [] });
+    const r = await p;
+    expect([r.ok, [...r.restored].sort()]).toEqual([true, [PRODUCT_NOADS, PRODUCT_STARTER].sort()]);
+    expect(adFree(save)).toBe(true);
+    expect(owns(save, 'ball', 'gold')).toBe(true);
+    const twice = iap.restore();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await twice).toEqual({ ok: true, restored: [] });
     expect(save.coins).toBe(defaultSave().coins);
+  });
+});
+
+describe('a purchase the app was closed on', () => {
+  it('is paid out whole when the store brings it back: PRO with its 600 gems, though the store calls it owned already', async () => {
+    const cdv = fakeCdv({ owned: [PRODUCT_PRO] });
+    const { iap, save } = await nativeStore(cdv);
+    const had = gems(save);
+    expect(adFree(save)).toBe(false);
+    cdv.redeliver(PRODUCT_PRO, 'GPA.1', false);
+    await Promise.resolve();
+    expect([adFree(save), gems(save) - had]).toEqual([true, 600]);
+    expect(cdv.finishes.at(-1)).toHaveBeenCalledTimes(1);
+    expect(iap.owns(PRODUCT_PRO)).toBe(true);
+  });
+
+  it('is only handed back, with no gems again, when an earlier run of the app had finished it (Google Play, reinstalled)', async () => {
+    const cdv = fakeCdv({ owned: [PRODUCT_PRO], platform: 'android-playstore' });
+    const { save } = await nativeStore(cdv);
+    const had = gems(save);
+    cdv.redeliver(PRODUCT_PRO, 'GPA.1', true);
+    await Promise.resolve();
+    expect([adFree(save), gems(save) - had]).toEqual([true, 0]);
+  });
+
+  it('does not lock the Club Pass: an order the store has nothing of is let go', async () => {
+    for (const [platform, receipts, waits] of [['android-playstore', [], false], ['android-playstore', [PRODUCT_PASS], true], ['ios-appstore', [], true]] as const) {
+      vi.useFakeTimers();
+      const cdv = fakeCdv({ platform, receipts: [...receipts] });
+      const { iap, save, persist } = await nativeStore(cdv);
+      save.iap!.pendingPass = 'cycle-0';
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(!!save.iap!.pendingPass, `${platform} ${receipts.length}`).toBe(waits);
+      if (!waits) continue;
+      // Still unanswered two days on, at the next launch: let go whatever the platform.
+      iap.bind({ save, persist });
+      expect(save.iap!.pendingPass).toBe('cycle-0');
+      vi.setSystemTime(Date.now() + PASS_WAIT_MS + 1000);
+      iap.bind({ save, persist });
+      expect(save.iap!.pendingPass).toBeUndefined();
+      vi.useRealTimers();
+    }
+    vi.useRealTimers();
+  });
+
+  it('opened with no line, the store starts when one comes (it used to stay shut until the app was opened again)', async () => {
+    const cdv = fakeCdv();
+    vi.stubEnv('DEV', false);
+    vi.stubGlobal('location', { search: '' });
+    let up = () => {};
+    vi.stubGlobal('navigator', { onLine: false });
+    vi.stubGlobal('window', { CdvPurchase: cdv.global, addEventListener: (_: string, fn: () => void) => { up = fn; } });
+    const iap = new Iap();
+    iap.bind({ save: defaultSave(), persist: vi.fn(() => true) });
+    const started = iap.init();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(cdv.store.initialize).not.toHaveBeenCalled();
+    up();
+    await started;
+    expect(iap.available).toBe(true);
   });
 });
 
@@ -599,14 +664,26 @@ describe('saves', () => {
     expect(broken.iap).toEqual({ owned: [], applied: [], freeAds: { day: '', count: 0 }, firsts: [], welcome: false });
   });
 
-  it('with a purchase are never "barely started" for cloud sync, so they are not given away unasked', () => {
+  it('a purchase does not make a new phone\'s empty save a real one: it goes along into the save that is kept', () => {
     const save = defaultSave();
     expect(isSmall(save)).toBe(true);
-    save.iap!.owned.push(PRODUCT_NOADS);
-    expect(isSmall(save)).toBe(false);
-    const coinsOnly = defaultSave();
-    coinsOnly.iap!.applied.push('tx-1|bl.gems.100');
-    expect(isSmall(coinsOnly)).toBe(false);
+    applyPurchase(save, entryOf(PRODUCT_PRO)!, 'tx-pro');
+    applyPurchase(save, entryOf('bl.gems.100')!, 'tx-1');
+    expect(isSmall(save)).toBe(true);
+    // Into an older save from the cloud: PRO, its gems and the pack's, once.
+    const cloud = defaultSave();
+    const had = gems(cloud);
+    carryPurchases(save, cloud);
+    expect(adFree(cloud)).toBe(true);
+    expect(gems(cloud)).toBe(had + 600 + 200);
+    carryPurchases(save, cloud);
+    expect(gems(cloud)).toBe(had + 600 + 200);
+    // Restored here (its gems were paid on the first phone): owned there too, with no gems again.
+    const back = defaultSave();
+    applyPurchase(back, entryOf(PRODUCT_PRO)!, `owned:${PRODUCT_PRO}`, true);
+    const other = defaultSave();
+    carryPurchases(back, other);
+    expect([adFree(other), gems(other)]).toEqual([true, had]);
   });
 });
 
@@ -641,22 +718,39 @@ describe('the shelf in the app', () => {
     expect(save.coins).toBe(defaultSave().coins);
   });
 
-  it('a themed set: six looks for one price, only while none of them is owned, back on a restore', () => {
+  it('a themed set: a squad skin, six looks and gems for one price, on sale while most of it is new, back on a restore', () => {
     for (const e of CATALOGUE.filter((x) => x.set)) {
-      expect(e.items, e.id).toHaveLength(6);
+      const show = e.id === 'bl.set.showstopper';
+      const n = show ? 4 : 7;
+      expect(e.items, e.id).toHaveLength(n);
+      // (What the money is for: the whole team, in every one of them.)
+      expect(e.items.filter((it) => shopItem(it.cat, it.id)!.slot === 'squad'), e.id).toHaveLength(show ? 0 : 1);
+      // Never a worse buy than the gem pack at that price or the next one under it, swapped for coins.
+      const worth = bundlePrice(defaultSave(), bundleOf(e.set!)!);
+      expect(worth, e.id).toBeGreaterThan(10_600);
       const save = defaultSave();
       expect(setOffered(save, e)).toBe(true);
       const g = applyPurchase(save, e, 'tx1')!;
-      expect(g.items).toHaveLength(6);
-      expect([g.coins, g.gems, g.noAds]).toEqual([0, 0, false]);
+      expect(g.items).toHaveLength(n);
+      expect([g.coins, g.gems, g.noAds]).toEqual([0, show ? 0 : 300, false]);
       expect(setOffered(save, e)).toBe(false);
       expect(applyPurchase(save, e, 'tx2')).toBeNull();
-      // One part bought with coins first: it is no longer offered (he would pay for that look twice).
+      // Up to two parts his already: still offered, and their full shop price comes back in coins (nobody pays twice).
       const some = defaultSave();
-      grantItem(some, e.items[1].cat, e.items[1].id);
-      expect(setOffered(some, e)).toBe(false);
+      for (const k of [1, 2]) {
+        grantItem(some, e.items[k].cat, e.items[k].id);
+        expect(setOffered(some, e)).toBe(true);
+        expect(setCredit(some, e)).toEqual({ have: k, coins: e.items.slice(1, k + 1).reduce((t, x) => t + shopItem(x.cat, x.id)!.price, 0) });
+      }
+      const wallet = some.coins;
+      const credit = setCredit(some, e).coins;
+      expect(applyPurchase(some, e, 'tx3')!.items).toHaveLength(n - 2);
+      expect(some.coins).toBe(wallet + credit);
+      const most = defaultSave();
+      for (const k of [1, 2, 3]) grantItem(most, e.items[k].cat, e.items[k].id);
+      expect(setOffered(most, e)).toBe(false);
       // A new phone: the looks come back.
-      expect(applyPurchase(defaultSave(), e, 'owned:x', true)!.items).toHaveLength(6);
+      expect(applyPurchase(defaultSave(), e, 'owned:x', true)!.items).toHaveLength(n);
     }
   });
 
@@ -928,7 +1022,7 @@ describe('paid native save failures', () => {
       expect(cdv.finishes.at(-1)).toHaveBeenCalledTimes(1);
     }
     expect(save.coins).toBe(before.coins + 2000);
-    expect(gems(save)).toBe(gems(before) + 200 + 150);
+    expect(gems(save)).toBe(gems(before) + 200 + 300);
     expect(owns(save, 'ball', 'gold')).toBe(true);
     expect(save.iap!.firsts).toEqual(['bl.gems.100']);
     expect(grant).toHaveBeenCalledTimes(2);

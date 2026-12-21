@@ -67,6 +67,8 @@ export interface Settings {
    * FULL (the default). Older saves' true / false read as FULL / OFF.
    */
   vibration?: HapticLevel;
+  /** The phone apps: reminders on (meta/reminders.ts). Undefined = never asked. */
+  reminders?: boolean;
   /** The mode Quick Match last kicked off in (default classic; older saves lack it). */
   lastMode?: MatchMode;
   /** Keyboard and gamepad bindings (Settings > Controls > KEYS; core/input.ts reads them). Always whole once loaded. */
@@ -183,6 +185,7 @@ export function normalizeSettings(raw: unknown): Settings {
     if (typeof s[k] !== 'boolean') s[k] = CONTROL_DEFAULTS[k];
   }
   // (VIBRATION was a switch for a moment: on is FULL, off is OFF.)
+  if (typeof s.reminders !== 'boolean') s.reminders = undefined;
   const vib = s.vibration as unknown;
   s.vibration = vib === false ? 'off' : vib === 'off' || vib === 'light' || vib === 'full' ? vib : CONTROL_DEFAULTS.vibration;
   return s;
@@ -345,6 +348,8 @@ export interface IapState {
   welcome: boolean;
   /** Pass season (`cycle-N`) or Journey an unfinished Club Pass order was for; survives delayed store approval. */
   pendingPass?: string;
+  /** When that order was placed (ms): one the store never answers is let go (platform/iap.ts PASS_WAIT_MS). */
+  pendingAt?: number;
 }
 
 /** How many paid-out transaction ids a save keeps (a store re-delivers within days, never hundreds of purchases later). */
@@ -364,7 +369,7 @@ export function normalizeIap(raw: unknown): IapState {
     firsts: strings(r.firsts, /^[A-Za-z0-9._-]{1,64}$/, 50),
     welcome: r.welcome === true,
     ...(typeof r.pendingPass === 'string' && /^(?:\d{4}-(?:0[1-9]|1[0-2])|journey-(?:0[1-9]|1[0-2])|cycle-\d{1,5})$/.test(r.pendingPass)
-      ? { pendingPass: r.pendingPass } : {}),
+      ? { pendingPass: r.pendingPass, ...(num(r.pendingAt) > 0 ? { pendingAt: num(r.pendingAt) } : {}) } : {}),
   };
 }
 
@@ -967,8 +972,14 @@ export type EventBallId = (typeof EVENT_BALL_IDS)[number];
  */
 export const AWARD_BALL_IDS = ['puffer', 'ladybird', 'yarn', 'peppermint', 'robo', 'monster'] as const;
 export type AwardBallId = (typeof AWARD_BALL_IDS)[number];
-/** Every ball look a save can wear: the ladder's, the events' and the pass awards'. */
-export const BALL_LOOK_IDS = [...BALL_SKIN_IDS, ...EVENT_BALL_IDS, ...AWARD_BALL_IDS] as const;
+/**
+ * Balls sold in the SHOP only (no level earns them): the Dino, Deep Sea and Candy sets' (meta/shop.ts BUNDLES). Saved and
+ * owned: never rename or drop one; new ones go at the end.
+ */
+export const SHOP_BALL_IDS = ['dinoegg', 'pearl', 'donut'] as const;
+export type ShopBallId = (typeof SHOP_BALL_IDS)[number];
+/** Every ball look a save can wear: the ladder's, the events', the pass awards' and the shop's own. */
+export const BALL_LOOK_IDS = [...BALL_SKIN_IDS, ...SHOP_BALL_IDS, ...EVENT_BALL_IDS, ...AWARD_BALL_IDS] as const;
 export const BALL_SKIN_LEVEL: { readonly [k in BallSkinId]: number } = {
   classic: 1, retro: 2, blaze: 4, ice: 6, neon: 8, gold: 12, beach: 15, melon: 17, hoops: 19, eight: 21, moon: 23, disco: 25, planet: 27, diamond: 30,
 };
@@ -1042,8 +1053,11 @@ export const CELEBRATION_NAMES: { readonly [k in CelebrationId]: string } = {
  */
 export const AWARD_CELEBRATION_IDS = ['bowling', 'leapfrog', 'shoulders'] as const;
 export type AwardCelebrationId = (typeof AWARD_CELEBRATION_IDS)[number];
-/** Every celebration a save can choose: the ladder's and the pass awards'. */
-export const CELEBRATION_LOOK_IDS = [...CELEBRATION_IDS, ...AWARD_CELEBRATION_IDS] as const;
+/** Celebrations sold in the SHOP only (no level earns them). Saved and owned: never rename or drop one. */
+export const SHOP_CELEBRATION_IDS = ['jetpack', 'djdrop', 'throne', 'trexride'] as const;
+export type ShopCelebrationId = (typeof SHOP_CELEBRATION_IDS)[number];
+/** Every celebration a save can choose: the ladder's, the shop's own and the pass awards'. */
+export const CELEBRATION_LOOK_IDS = [...CELEBRATION_IDS, ...SHOP_CELEBRATION_IDS, ...AWARD_CELEBRATION_IDS] as const;
 export type CelebrationLookId = (typeof CELEBRATION_LOOK_IDS)[number];
 export function celebrationUnlocked(id: CelebrationId, level: number): boolean {
   return level >= CELEBRATION_LEVEL[id];
@@ -1076,12 +1090,12 @@ export type AwardLookId = (typeof AWARD_LOOK_IDS)[number];
 export type AwardDecorId = (typeof AWARD_DECOR_IDS)[number];
 export const GOAL_FX_IDS = [
   'club', 'gold', 'fire', 'ice', 'neon', 'rainbow', 'galaxy', 'diamond', 'supernova',
-  'shockwave', 'balloons', 'confetti', 'popcorn', 'pinata', 'fireworks', 'volcano', 'lightning', 'meteor', ...PASS_IDS,
+  'shockwave', 'balloons', 'confetti', 'popcorn', 'pinata', 'fireworks', 'volcano', 'lightning', 'meteor', 'trex', 'kraken', 'candyrain', ...PASS_IDS,
   ...AWARD_GOAL_FX_IDS,
 ] as const;
 export type GoalFxId = (typeof GOAL_FX_IDS)[number];
 export const TRAIL_IDS = [
-  'white', 'fire', 'ice', 'lime', 'pink', 'gold', 'rainbow', 'lightning', 'comet', 'toon', 'hearts', 'popcorn', 'notes', 'glitch', ...PASS_IDS,
+  'white', 'fire', 'ice', 'lime', 'pink', 'gold', 'rainbow', 'lightning', 'comet', 'toon', 'hearts', 'popcorn', 'notes', 'glitch', 'dinoprints', 'fishschool', 'sprinkles', ...PASS_IDS,
   ...AWARD_TRAIL_IDS,
 ] as const;
 export type TrailId = (typeof TRAIL_IDS)[number];
@@ -1095,7 +1109,7 @@ export type TrailId = (typeof TRAIL_IDS)[number];
  */
 export const KIT_IDS = [
   'club', 'zigzag', 'checker', 'camo', 'tiger', 'fade', 'retro', 'crest', 'inferno', 'bolt', 'iceking', 'holo', 'galaxy',
-  'pinstripe', 'neonglow', 'goldfoil', 'winter', ...PASS_IDS,
+  'pinstripe', 'neonglow', 'goldfoil', 'winter', 'dino', 'deepsea', 'candy', ...PASS_IDS,
   ...AWARD_KIT_IDS,
 ] as const;
 export type KitId = (typeof KIT_IDS)[number];
@@ -1105,12 +1119,16 @@ export type KitId = (typeof KIT_IDS)[number];
  * CAPTAIN (your best outfield player) and the headgear also on the man you control; boots on the whole team,
  * gloves on your keepers, shades on everyone in a goal celebration (render/looks.ts builds them).
  */
-export const LOOK_SLOTS = ['hair', 'head', 'arm', 'boots', 'gloves', 'shades'] as const;
+export const LOOK_SLOTS = ['squad', 'hair', 'head', 'arm', 'boots', 'gloves', 'shades'] as const;
 export type LookSlot = (typeof LOOK_SLOTS)[number];
 /** Saved and owned: never rename or drop one; new ones go before the pass ids. */
+/** SQUAD SKINS (render/squadSkins.ts): the whole team, keeper and all, as something else. Its kit still shows. */
+export const SQUAD_SKIN_IDS = ['squadrobot', 'squadastro', 'squadgold', 'squaddino', 'squadshark', 'squadginger'] as const;
+export type SquadSkinId = (typeof SQUAD_SKIN_IDS)[number];
 export const LOOK_IDS = [
+  ...SQUAD_SKIN_IDS,
   'bun', 'tips', 'mohawk', 'afro', 'spikes', 'flamehair',
-  'headband', 'sweatband', 'halo', 'icecrown', 'crown',
+  'headband', 'sweatband', 'halo', 'icecrown', 'crown', 'dinohood', 'diverhelm', 'icecreamhat',
   'armband', 'armrainbow', 'armgold',
   'bootneon', 'bootgold', 'bootlight',
   'glovepro', 'glovefire', 'glovegold',
@@ -1122,8 +1140,9 @@ export type LookId = (typeof LOOK_IDS)[number];
 /** The month's Club Pass look goes in this slot (January first: a bobble hat, mud stompers, a flower crown...). */
 export const PASS_LOOK_SLOT: readonly LookSlot[] = ['head', 'boots', 'head', 'shades', 'arm', 'shades', 'head', 'gloves', 'hair', 'boots', 'gloves', 'head'];
 export const LOOK_SLOT_OF: { readonly [k in LookId]: LookSlot } = {
+  squadrobot: 'squad', squadastro: 'squad', squadgold: 'squad', squaddino: 'squad', squadshark: 'squad', squadginger: 'squad',
   bun: 'hair', tips: 'hair', mohawk: 'hair', afro: 'hair', spikes: 'hair', flamehair: 'hair',
-  headband: 'head', sweatband: 'head', halo: 'head', icecrown: 'head', crown: 'head',
+  headband: 'head', sweatband: 'head', halo: 'head', icecrown: 'head', crown: 'head', dinohood: 'head', diverhelm: 'head', icecreamhat: 'head',
   armband: 'arm', armrainbow: 'arm', armgold: 'arm',
   bootneon: 'boots', bootgold: 'boots', bootlight: 'boots',
   glovepro: 'gloves', glovefire: 'gloves', glovegold: 'gloves',
@@ -1146,12 +1165,12 @@ export const PASS_ENTRY_IDS = PASS_IDS.map((id) => `kick${id}` as const);
 export const DECOR_IDS = [
   'mowchecks', 'mowdiag', 'mowcircle', 'mowcrest',
   'netclub', 'nethex', 'netrainbow', 'netglow',
-  'flagclub', 'flagcheck', 'flagfire',
+  'flagclub', 'flagcheck', 'flagfire', 'flagcandy',
   'seatname',
   'tifoflags', 'tifobig',
   'kickconfetti', 'kickfire', 'kickpyro',
   'lightclub', 'lightshow',
-  'mascotbear', 'mascotrobot', 'mascotdragon',
+  'mascotbear', 'mascotrobot', 'mascotdragon', 'mascotdino', 'mascotshark',
   ...PASS_NET_IDS, ...PASS_ENTRY_IDS,
   ...AWARD_DECOR_IDS,
 ] as const;
@@ -1159,12 +1178,12 @@ export type DecorId = (typeof DECOR_IDS)[number];
 export const DECOR_SLOT_OF: { readonly [k in DecorId]: DecorSlot } = {
   mowchecks: 'pitch', mowdiag: 'pitch', mowcircle: 'pitch', mowcrest: 'pitch',
   netclub: 'net', nethex: 'net', netrainbow: 'net', netglow: 'net',
-  flagclub: 'flags', flagcheck: 'flags', flagfire: 'flags',
+  flagclub: 'flags', flagcheck: 'flags', flagfire: 'flags', flagcandy: 'flags',
   seatname: 'seats',
   tifoflags: 'tifo', tifobig: 'tifo',
   kickconfetti: 'kickoff', kickfire: 'kickoff', kickpyro: 'kickoff',
   lightclub: 'lights', lightshow: 'lights',
-  mascotbear: 'mascot', mascotrobot: 'mascot', mascotdragon: 'mascot',
+  mascotbear: 'mascot', mascotrobot: 'mascot', mascotdragon: 'mascot', mascotdino: 'mascot', mascotshark: 'mascot',
   ...(Object.fromEntries(PASS_NET_IDS.map((id) => [id, 'net'])) as { [id in `net${PassId}`]: 'net' }),
   ...(Object.fromEntries(PASS_ENTRY_IDS.map((id) => [id, 'kickoff'])) as { [id in `kick${PassId}`]: 'kickoff' }),
   flagpinwheel: 'flags', kickballoons: 'kickoff', netweb: 'net', mowwaves: 'pitch', lightfairy: 'lights', tifobeach: 'tifo',

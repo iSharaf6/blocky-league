@@ -49,6 +49,15 @@ export const F = {
   FACEY: 8192,
   /** Keeps its length as it fades (a beam thins out rather than shortening). */
   LEN: 16384,
+  /**
+   * Drawn for this frame only (pose()): a creature's parts, which its show puts in place again every frame. It never
+   * moves or ages by itself.
+   */
+  ONCE: 32768,
+  /** Swings from side to side about the vertical (wob radians): a fish's body, and its tail the other way. */
+  WAG: 65536,
+  /** Swims after whatever the trail is coming off, turning as it turns (op 0: the runner; op 1: the ball). */
+  CHASE: 131072,
 } as const;
 
 /** What happens when a particle dies (its `die`). */
@@ -90,6 +99,8 @@ class Pool {
   readonly mesh: THREE.InstancedMesh;
   readonly ps: P[] = [];
   n = 0;
+  /** Some of these are ONCE (pose()): cleared out before the shows pose them again. */
+  posed = false;
   constructor(readonly shape: ShapeId, readonly cap: number, mat: THREE.Material) {
     this.mesh = new THREE.InstancedMesh(shapeGeometry(shape), mat, cap);
     this.mesh.frustumCulled = false;
@@ -117,6 +128,9 @@ export class Show {
   cw = 1;
   /** The lens looks down the pitch at the goal (the portrait end-on shot), not across it from the gantry. */
   endOn = false;
+  /** Which way the lens is along the ground, as a unit vector in the local frame (u, w): faces turn to it. */
+  lu = 0;
+  lw = 1;
   pal: readonly number[] = WHITE;
   /** Rate accumulators the script may use (rate()). */
   readonly acc = new Float32Array(8);
@@ -261,10 +275,27 @@ export class FxKit {
     return p;
   }
 
+  /**
+   * One part of a creature a show is moving about itself, drawn for this frame only (F.ONCE): call it every frame of
+   * the show that has time in it (dt > 0), then set its angles (aim(), rx, rz) and stretch.
+   */
+  pose(shape: ShapeId, u: number, y: number, w: number, size: number, col = 0xffffff): P {
+    const p = this.add(shape, u, y, w, 0, 0, 0, size, 1, col);
+    p.f = F.ONCE | F.KEEP;
+    this.pool(shape).posed = true;
+    return p;
+  }
+
+  /** Where the runner (0) and the ball (1) were last seen by a trail: what CHASE swims after. */
+  private leadX = new Float32Array(2);
+  private leadZ = new Float32Array(2);
+
   /** The runner (or ball) a trail is emitting from this frame (render/fx/trails.ts): where, which way, what scale. */
   lastX = 0; lastY = 0; lastZ = 0; lastFx = 1; lastFz = 0; lastK = 1;
 
-  trailAt(x: number, y: number, z: number, fx: number, fz: number, k: number): void {
+  trailAt(x: number, y: number, z: number, fx: number, fz: number, k: number, air = false): void {
+    this.leadX[air ? 1 : 0] = x;
+    this.leadZ[air ? 1 : 0] = z;
     this.lastX = x; this.lastY = y; this.lastZ = z; this.lastFx = fx; this.lastFz = fz; this.lastK = k;
     this.setFrame(x, y, z, fx, fz, k);
   }
@@ -361,6 +392,9 @@ export class FxKit {
     const along = (this.camP.x - x) * s.fx + (this.camP.z - z) * s.fz;
     s.cw = across >= 0 ? 1 : -1;
     s.endOn = Math.abs(along) > Math.abs(across);
+    const far = Math.hypot(along, across);
+    s.lu = far > 1e-3 ? along / far : 0;
+    s.lw = far > 1e-3 ? across / far : s.cw;
     s.acc.fill(0);
     s.v.fill(0);
     // The first frame runs the script's t = 0 beats at once (a = -1 µs).
@@ -406,10 +440,31 @@ export class FxKit {
     this.camP.sub(this.group.position);
     this.camR.set(1, 0, 0).applyQuaternion(this.camQ);
     this.camU.set(0, 1, 0).applyQuaternion(this.camQ);
-    if (dt > 0) for (let i = 0; i < this.shows.length; i++) if (this.shows[i].on) this.step(this.shows[i], dt);
+    if (dt > 0) {
+      for (let i = 0; i < this.pools.length; i++) {
+        const pool = this.pools[i];
+        if (pool?.posed) this.unpose(pool);
+      }
+      for (let i = 0; i < this.shows.length; i++) if (this.shows[i].on) this.step(this.shows[i], dt);
+    }
     for (let i = 0; i < this.pools.length; i++) {
       const pool = this.pools[i];
       if (pool && (pool.n > 0 || pool.mesh.count > 0)) this.updatePool(pool, dt);
+    }
+  }
+
+  /** Take last frame's ONCE particles (drawn, so past age 0) out of a pool. */
+  private unpose(pool: Pool): void {
+    pool.posed = false;
+    let i = 0;
+    while (i < pool.n) {
+      const p = pool.ps[i];
+      if (!(p.f & F.ONCE)) i++;
+      else if (p.age > 0) this.kill(pool, i, p);
+      else {
+        pool.posed = true;
+        i++;
+      }
     }
   }
 
@@ -420,7 +475,8 @@ export class FxKit {
     const mesh = pool.mesh;
     while (i < pool.n) {
       const p = pool.ps[i];
-      if (dt > 0) {
+      if (p.f & F.ONCE) p.age = 1e-3;
+      else if (dt > 0) {
         if (p.delay > 0) {
           p.delay -= dt;
           i++;
@@ -491,6 +547,21 @@ export class FxKit {
         p.vx += Math.cos(p.age * 2.7 + p.seed) * p.sw * p.k * dt;
         p.vz += Math.sin(p.age * 2.3 + p.seed * 1.3) * p.sw * p.k * dt;
       }
+      if (p.f & F.CHASE) {
+        const dx = this.leadX[p.op] - p.x, dz = this.leadZ[p.op] - p.z;
+        const sp = Math.hypot(p.vx, p.vz);
+        let a = Math.atan2(p.vx, p.vz);
+        // (Not once it is on his heels: it would only spin there.)
+        if (dx * dx + dz * dz > 0.6 * p.k * p.k) {
+          let d = Math.atan2(dx, dz) - a;
+          if (d > Math.PI) d -= Math.PI * 2;
+          else if (d < -Math.PI) d += Math.PI * 2;
+          a += Math.max(-5 * dt, Math.min(5 * dt, d));
+          p.vx = Math.sin(a) * sp;
+          p.vz = Math.cos(a) * sp;
+        }
+        p.ry = a;
+      }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
@@ -557,7 +628,7 @@ export class FxKit {
       this.e.set(p.rx, p.ry, p.rz);
       this.q.setFromEuler(this.e);
     } else {
-      this.e.set(p.rx, p.ry, p.rz + (f & F.WOB ? Math.sin(p.age * 5 + p.seed) * p.wob : 0));
+      this.e.set(p.rx, p.ry + (f & F.WAG ? Math.sin(p.age * 13 + p.seed) * p.wob : 0), p.rz + (f & F.WOB ? Math.sin(p.age * 5 + p.seed) * p.wob : 0));
       this.q.setFromEuler(this.e);
     }
     let lz = p.sz;

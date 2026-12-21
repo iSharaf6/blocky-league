@@ -34,6 +34,12 @@ export const GOAL_FX_COLORS: { readonly [k in Exclude<GoalFxId, 'club'>]: readon
   volcano: [0xff9a1f, 0xff4a1a, 0xffd23a, 0x4a2a1e],
   lightning: [0x8fe3ff, 0xfff23c, 0xffffff],
   meteor: [0xff7a1a, 0xffd23a, 0xff4a1a, 0x5a4a44],
+  // T Rex: its hide, belly and stripes, and the dust.
+  trex: [0xe0702c, 0xffe2b0, 0x9a3a18, 0xf2ead6],
+  // Kraken: its skin and suckers, and the sea.
+  kraken: [0x9a45d8, 0xe9b4f6, 0x5cc8f5, 0x2f7be8],
+  // Candy Rain: gumballs and wrappers.
+  candyrain: [0xff3c7e, 0xffd23a, 0x2fb4ff, 0x5fdc4a, 0xff8a2b, 0xb06cff],
   // Club Pass, one per season theme (January first: core/save.ts PASS_IDS, meta/season.ts SEASON_THEMES).
   pass01: [0xffffff, 0xd6f3ff, 0x5cc8f5, 0x2f7be8],
   pass02: [0xc98a5a, 0x8a5a36, 0x5a3a20, 0xf4e1c6],
@@ -82,6 +88,9 @@ export const TRAIL_COLORS: { readonly [k in TrailId]: readonly number[] } = {
   popcorn: [0xfffaf0, 0xffd23a, 0xec4a3e],
   notes: [0xff3c9e, 0x3cc8ff, 0xffd23a, 0x7ae05a, 0xb08cff],
   glitch: [0x3cf7ff, 0xff3cf0, 0xfff23c, 0xffffff],
+  dinoprints: [0x5a3a20, 0x7a5236, 0xe9dfc4],
+  fishschool: [0xff8a2b, 0xffd23a, 0x2fb4ff, 0xff7ad9],
+  sprinkles: [0xff3c7e, 0xffd23a, 0x2fb4ff, 0xffffff, 0x5fdc4a, 0xb06cff],
   // Club Pass, one per season theme (as GOAL_FX_COLORS).
   pass01: [0xffffff, 0x8fe3ff, 0x5cc8f5],
   pass02: [0xc98a5a, 0x8a5a36, 0xf4e1c6],

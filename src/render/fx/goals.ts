@@ -236,6 +236,177 @@ function splash(K: FxKit, s: Show, u: number, w: number, big: number): void {
   for (let i = 0; i < 8; i++) puff(K, u + r(-1, 1), 0.4, w + r(-1, 1), r(-1.5, 1.5), r(1, 2.5), r(-1.5, 1.5), r(0.8, 1.2), r(0.6, 0.9), i % 2 ? 0xffffff : WATER[3]);
 }
 
+/** 0 to 1 as `t` goes from `a` to `b`, easing in and out. */
+const ease = (a: number, b: number, t: number): number => {
+  const k = Math.max(0, Math.min(1, (t - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+/** The same, shooting a little past 1 and settling back (something heavy bursting up). */
+const burst = (a: number, b: number, t: number): number => {
+  const k = Math.max(0, Math.min(1, (t - a) / (b - a)));
+  return 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
+};
+
+/**
+ * T REX: its beats: up out of the ground (REX_UP), the head back, the ROAR, the jaws snapping shut, a foot stamping
+ * down (REX_STAMP), and back under (REX_DOWN). One voxel of it is REX_V m; it stands REX_U behind the goal, where the
+ * net and the boards leave it room, its heading turned a little to the lens.
+ */
+const REX_V = 0.3, REX_U = -3.7, REX_UP = 0.4, REX_ROAR = 0.62, REX_SHUT = 1.34, REX_LIFT = 1.36, REX_STAMP = 1.58, REX_DOWN = 1.95, REX_END = 2.4;
+/** Where the creature being posed stands and which way it faces (scratch: limb()). */
+const RIG = { u: 0, w: 0, du: 1, dw: 0 };
+
+/**
+ * One part of the creature at RIG: its joint `f` m ahead of where it stands, `y` up and `side` across, pitched
+ * `pitch` (nose down) and turned `yaw` off its heading. `size` as the shape is built (its longest side).
+ */
+function limb(K: FxKit, shape: (typeof SH)[keyof typeof SH], f: number, y: number, side: number, pitch: number, size: number, yaw = 0): void {
+  const p = K.pose(shape, RIG.u + RIG.du * f - RIG.dw * side, y, RIG.w + RIG.dw * f + RIG.du * side, size);
+  K.aim(p, RIG.du, 0, RIG.dw);
+  p.rx = pitch;
+  p.ry += yaw;
+}
+
+/** The T REX at `t` s into its show: every joint, posed. Where its mouth is, and which way it points, goes into REX_MOUTH. */
+const REX_MOUTH = { u: 0, y: 0, w: 0, du: 1, dy: 0, dw: 0 };
+function poseRex(K: FxKit, t: number): void {
+  const V = REX_V;
+  // Up from under the ground, and down again.
+  const root = -8.6 * (1 - burst(0.02, REX_UP, t)) - 9 * ease(REX_DOWN, REX_END, t);
+  const roar = ease(REX_ROAR - 0.04, REX_ROAR + 0.08, t) * (1 - ease(REX_SHUT - 0.12, REX_SHUT, t));
+  const back = ease(REX_UP, REX_ROAR - 0.04, t) * (1 - ease(REX_ROAR - 0.04, REX_ROAR + 0.1, t));
+  const stamp = ease(REX_LIFT, REX_STAMP - 0.06, t) * (1 - ease(REX_STAMP - 0.06, REX_STAMP, t));
+  const thud = t > REX_STAMP ? Math.exp(-(t - REX_STAMP) * 9) : 0;
+  const shake = roar * Math.sin(t * 71);
+  // The body leans back for a breath, then into the roar.
+  const lean = 0.04 - 0.26 * back + 0.12 * roar - 0.16 * stamp + 0.14 * thud + shake * 0.015;
+  const hipY = root + 8.2 * V - 0.25 * thud;
+  const c = Math.cos(lean), sn = Math.sin(lean);
+  limb(K, SH.rexbody, 0, hipY, 0, lean, 18 * V);
+  limb(K, SH.rextail, -3.4 * V * c - 1.2 * V * sn, hipY - 1.2 * V * c + 3.4 * V * sn, 0, lean * 0.4 + 0.08, 18 * V, Math.sin(t * 4.2) * 0.3 + shake * 0.03);
+  // Legs: planted, the one by the lens lifting for the stamp.
+  limb(K, SH.rexleg, 0, root + 9 * V, 3.3 * V, 0, 11 * V);
+  limb(K, SH.rexleg, 0.5 * V, root + 9 * V + stamp * 1.6, -3.3 * V, -0.5 * stamp, 11 * V);
+  // The head on its neck: thrown back for the breath, out and up for the roar, shaking.
+  const nf = 4.6 * V, ny = 11 * V;
+  const hf = nf * c + ny * sn + roar * 0.35, hy = hipY + ny * c - nf * sn;
+  const nod = 0.1 - 0.45 * back - 0.4 * roar + 0.25 * thud + shake * 0.035;
+  const turn = shake * 0.05 + Math.sin(t * 2.3) * 0.08 * (1 - roar);
+  limb(K, SH.rexhead, hf, hy, 0, nod, 14 * V, turn);
+  // The jaw hangs off the back of the skull (1 cell ahead of the neck joint, 3 below it).
+  const jf = 0.4 * V, jy = -3 * V;
+  const cn = Math.cos(nod), sd = Math.sin(nod);
+  limb(K, SH.rexjaw, hf + jf * cn + jy * sd, hy + jy * cn - jf * sd, 0, nod + 0.06 + roar * (0.95 + shake * 0.06) + back * 0.12, 12 * V, turn);
+  const m = 9 * V;
+  REX_MOUTH.u = RIG.u + RIG.du * (hf + m * cn); REX_MOUTH.w = RIG.w + RIG.dw * (hf + m * cn); REX_MOUTH.y = hy - m * sd - 3.5 * V;
+  REX_MOUTH.du = RIG.du * cn; REX_MOUTH.dw = RIG.dw * cn; REX_MOUTH.dy = -sd - 0.2;
+}
+
+/** Earth and turf thrown up from (u, w). */
+function turf(K: FxKit, u: number, w: number, n: number, up: number, out: number): void {
+  for (let i = 0; i < n; i++) {
+    const ang = Math.random() * TAU, v = out * r(0.3, 1);
+    const p = K.add(SH.cube, u + Math.cos(ang) * 0.8, 0.1, w + Math.sin(ang) * 0.8, Math.cos(ang) * v, up * r(0.55, 1), Math.sin(ang) * v, r(0.22, 0.5), r(1, 1.5), i % 3 ? FX_DIRT[i % 3] : GRASS[i % 4]);
+    p.g = 14; p.b = 0.25;
+    FxKit.tumble(p, 9);
+  }
+}
+
+/**
+ * KRAKEN: its arms: where each comes up (u, w for a lens on +w), its heading (du, dw), how long (m), how thick, when it
+ * bursts out, and whether it goes for the goal (1) or waves about (0: armAt() says where those stand).
+ */
+const ARMS = new Float32Array([
+  2.3, -2.7, -1, 0.05, 1, 1.05, 0.06, 1,
+  2.7, 0.1, -1, -0.05, 1.08, 1.15, 0, 1,
+  2.3, 2.8, -1, -0.1, 1, 1.05, 0.12, 1,
+  0.3, 5.4, -0.12, -1, 0.95, 1, 0.2, 1,
+  0.3, -5.4, -0.12, 1, 0.95, 1, 0.16, 1,
+  0, 0, 0.8, -0.6, 0.86, 0.9, 0.24, 0,
+  0, 0, 0.9, 0.44, 0.66, 0.78, 0.3, 0,
+]);
+const ARM_N = 7, ARM_SEG = 13;
+/** An arm's poses: its angle off the upright (towards its heading) at its foot, a third, two thirds up and its tip. */
+const ARM_UP = [0.05, -0.22, 0.12, -2.5] as const;
+const ARM_BACK = [-0.05, -0.5, -0.7, -2.2] as const;
+const ARM_GRIP = [0.04, 0.92, 2.05, 2.9] as const;
+/** The kraken's beats: arms drawn back, over the bar, the slam, letting go, gone. */
+const KR_BACK = 0.78, KR_OVER = 1, KR_SLAM = 1.2, KR_SINK = 2.1, KR_END = 2.75;
+
+/** Where its head comes up. */
+const KR_U = 5;
+const headW = (s: Show): number => s.cw * (s.endOn ? 0.8 : 1.9);
+/**
+ * Where arm `i` comes up (u, w). The two that wave stand beside its head as the lens sees it, clear of its face: both
+ * out on the pitch side, or one each side when the lens looks down the pitch at the goal.
+ */
+const ARM_AT = { u: 0, w: 0 };
+function armAt(s: Show, i: number): void {
+  if (i < 5) {
+    ARM_AT.u = ARMS[i * 8];
+    ARM_AT.w = ARMS[i * 8 + 1] * s.cw;
+    return;
+  }
+  const c = Math.abs(s.lw), a = -s.lu * s.cw;
+  const side = i === 6 && s.endOn ? -2.9 : 2.8, near = i === 5 ? -1.6 : s.endOn ? -0.6 : 0.8;
+  ARM_AT.u = KR_U + c * side + s.lu * near;
+  ARM_AT.w = headW(s) + a * side + s.lw * near;
+}
+
+/** Arm `i` of the KRAKEN, `t` s in: a chain of lengths, each leaning on from the one below. */
+function poseArm(K: FxKit, s: Show, i: number, t: number): void {
+  const o = i * 8;
+  const grab = ARMS[o + 7] > 0;
+  const from = ARMS[o + 6];
+  if (t < from) return;
+  armAt(s, i);
+  let u = ARM_AT.u, w = ARM_AT.w;
+  const du = ARMS[o + 2], dw = ARMS[o + 3] * s.cw, long = ARMS[o + 4], thick = ARMS[o + 5];
+  const up = burst(from, from + 0.42, t);
+  const back = grab ? ease(KR_BACK - 0.22, KR_BACK, t) : 0;
+  const grip = grab ? ease(KR_OVER - 0.12, KR_SLAM, t + (i % 3) * 0.03) : 0;
+  const sink = ease(KR_SINK, KR_END, t);
+  // (Gripping, it heaves: three pulls down on the goal.)
+  const heave = grip * Math.max(0, Math.sin((t - KR_SLAM) * 10)) * 0.16 * (1 - sink);
+  let y = -7.6 * long * (1 - up) - 6 * sink - heave * 0.6;
+  for (let j = 0; j < ARM_SEG; j++) {
+    const h = j / (ARM_SEG - 1);
+    const x = Math.min(2.999, h * 3), q = Math.floor(x), f0 = x - q, f = f0 * f0 * (3 - 2 * f0);
+    const a0 = ARM_UP[q] + (ARM_UP[q + 1] - ARM_UP[q]) * f;
+    const a1 = ARM_BACK[q] + (ARM_BACK[q + 1] - ARM_BACK[q]) * f;
+    const a2 = ARM_GRIP[q] + (ARM_GRIP[q + 1] - ARM_GRIP[q]) * f;
+    const calm = a0 + (a1 - a0) * back;
+    const th = calm + (a2 - calm) * grip + heave * h + Math.sin(t * 5.5 - h * 4.5 + i * 1.7) * 0.24 * h * (1 - grip * 0.75);
+    const ds = 0.78 * long * (1 - 0.62 * h);
+    const sn = Math.sin(th), c = Math.cos(th);
+    const mu = u + du * sn * ds * 0.5, my = y + c * ds * 0.5, mw = w + dw * sn * ds * 0.5;
+    if (my > -0.6) {
+      const size = 1.3 * thick * (1 - 0.68 * h);
+      const p = K.pose(SH.tentacle, mu, my, mw, size);
+      K.aim(p, du, 0, dw);
+      p.rx = th;
+      p.sy = (ds * 1.3) / (size * (5 / 6));
+    }
+    u += du * sn * ds; y += c * ds; w += dw * sn * ds;
+  }
+}
+
+/** Drops flung off something wet at (u, y, w). */
+function spray(K: FxKit, u: number, y: number, w: number, n: number, out: number, up: number): void {
+  for (let i = 0; i < n; i++) {
+    const ang = Math.random() * TAU, v = out * r(0.3, 1);
+    const p = K.add(SH.blob, u, y, w, Math.cos(ang) * v, up * r(0.4, 1), Math.sin(ang) * v, r(0.22, 0.42), r(0.7, 1.1), WATER[i % 4]);
+    p.g = 14; p.b = 0; p.f |= F.LAND;
+  }
+}
+
+/** CANDY RAIN: when the globe goes, and the giant lollipops that drop out of the sky and stick in the grass (u, w, size, when they land). */
+const GUM_POP = 0.78;
+const LOLLIES = [
+  [4.2, 2.6, 2.9, 1.2], [6.2, -0.8, 2.6, 1.34], [3.6, -2.6, 2.3, 1.5], [8.1, 1.8, 2.7, 1.62], [5.8, -4, 2.2, 1.8], [7.4, 4.2, 2.3, 1.95],
+] as const;
+const CHUTE_CUES = [0.24, 0.42] as const;
+
 // ------------------------------------------------------------------ the shows
 
 export const GOAL_SHOWS: { readonly [id: string]: GoalShowDef } = {
@@ -1422,6 +1593,231 @@ export const GOAL_SHOWS: { readonly [id: string]: GoalShowDef } = {
         // A little puff where it comes out.
         puff(K, mu, y, cw, 0.6, 0.3, 0, 0.6, 0.45, pc(s, 1));
         if (i % 3 === 0) K.cue('pop');
+      }
+    },
+  },
+
+  // ---------------------------------------------------------------- the big three
+
+  /** T REX: the ground behind the goal bursts open and a T Rex smashes up over the net, ROARS down the pitch, stamps and goes back under. */
+  trex: {
+    dur: 2.8, still: 1.05, stageK: 0.25, run(K, s, a, b, dt) {
+      // (The shop's lens looks into the goal and has no ground behind it: there it comes up through the goal mouth.)
+      const shop = s.k < 0.5;
+      const u = shop ? 1.6 : REX_U, w = s.cw * (shop ? 0.4 : 1.2);
+      // Its heading: out of the goal, turned so the lens has it three quarters on, all jaws.
+      const turn = Math.max(-0.65, Math.atan2(Math.abs(s.lw), s.lu) - 1.03);
+      const du = Math.cos(turn), dw = Math.sin(turn) * s.cw;
+      if (hit(a, b, 0)) {
+        turf(K, u, w, 34, 13, 6);
+        for (let i = 0; i < 12; i++) puff(K, u + r(-1.4, 1.4), 0.3, w + r(-1.8, 1.8), r(-2, 2.5), r(1.5, 4), r(-2.5, 2.5), r(0.9, 1.5), r(0.7, 1.1), DUST[i % 3]);
+        // The broken earth it stands in.
+        for (let i = 0; i < 11; i++) {
+          const ang = (i / 11) * TAU;
+          const p = K.add(SH.rock, u + Math.cos(ang) * 1.5, 0.05, w + Math.sin(ang) * 2, 0, 0, 0, r(0.7, 1.15), REX_END + r(0, 0.15), 0xffffff);
+          p.f |= F.POP | F.KEEP; p.ry = r(0, TAU); p.rx = r(-0.4, 0.4); p.delay = r(0.02, 0.12);
+        }
+        K.cue('boom');
+      }
+      if (dt > 0 && b < REX_END + 0.05) {
+        RIG.u = u; RIG.w = w; RIG.du = du; RIG.dw = dw;
+        poseRex(K, b);
+      }
+      if (hit(a, b, REX_UP - 0.06)) dustRing(K, u, w, 16, 7);
+      if (hit(a, b, REX_ROAR)) {
+        K.cue('crack');
+        K.cue('boom');
+      }
+      const M = REX_MOUTH;
+      if (b > REX_ROAR && b < REX_SHUT - 0.1 && dt > 0) {
+        // The roar you can see: rings of sound out of its mouth, dust and grass blown away down the pitch.
+        const n = K.rate(s, 0, 8, dt);
+        for (let i = 0; i < n; i++) {
+          const p = K.add(SH.ring, M.u + M.du * 0.6, M.y + M.dy * 0.6, M.w + M.dw * 0.6, M.du * 11, M.dy * 11, M.dw * 11, 1, 0.42, 0xffffff);
+          K.aim(p, M.du, M.dy, M.dw); p.gs = 6.5 * s.k;
+        }
+        const g = K.rate(s, 1, 60, dt);
+        for (let i = 0; i < g; i++) {
+          const v = r(7, 14);
+          if (i % 2) puff(K, r(0.2, 1.5), r(0.2, 0.6), w * 0.5 + r(-3.4, 3.4), v * M.du, r(0.5, 1.5), v * M.dw + r(-2, 2), r(0.45, 0.8), r(0.5, 0.8), DUST[(b * 40 | 0) % 3]);
+          else {
+            const p = K.add(SH.cube, r(0, 2), 0.1, w * 0.5 + r(-3.6, 3.6), v * M.du, r(2, 5), v * M.dw + r(-2, 2), r(0.14, 0.26), r(0.7, 1), GRASS[(b * 60 | 0) % 4]);
+            p.g = 10; p.b = 0.2;
+            FxKit.tumble(p, 12);
+          }
+        }
+      }
+      if (hit(a, b, REX_SHUT)) K.cue('pop');
+      if (hit(a, b, REX_STAMP)) {
+        // The stamp: a ring of dust, everything on the grass jumps.
+        const ring = K.add(SH.ring, u + 0.6, 0.05, w + s.cw, 0, 0, 0, 2, 0.6, 0xf2ead6);
+        ring.f |= F.FLAT; ring.gs = 26 * s.k;
+        dustRing(K, u + 0.6, w + s.cw, 20, 11);
+        turf(K, u + 0.6, w + s.cw, 18, 9, 7);
+        K.cue('boom');
+      }
+      if (b > REX_DOWN && b < REX_END) {
+        const n = K.rate(s, 2, 34, dt);
+        for (let i = 0; i < n; i++) puff(K, u + r(-1.5, 1.8), 0.3, w + r(-2.2, 2.2), r(-1.5, 2), r(1, 3), r(-2, 2), r(0.8, 1.3), r(0.6, 0.8), DUST[i % 3]);
+      }
+    },
+  },
+
+  /** KRAKEN: the box floods, great suckered arms burst up round the goal and curl over it, SLAM, heave it down and drag back under. */
+  kraken: {
+    dur: 3, still: 1.32, stageK: 0.24, run(K, s, a, b, dt) {
+      const cw = s.cw, hu = KR_U, hw = headW(s);
+      if (hit(a, b, 0)) {
+        // The sea it comes up out of.
+        const sea = K.add(SH.disc, 3.4, 0.03, cw * 0.3, 0, 0, 0, 9.6, KR_END, WATER[0]);
+        sea.sz = 0.2; sea.f |= F.FLAT | F.POP | F.KEEP;
+        const foam = K.add(SH.ring, 3.4, 0.05, cw * 0.3, 0, 0, 0, 10.7, KR_END, WATER[2]);
+        foam.sz = 0.55; foam.f |= F.FLAT | F.POP | F.KEEP;
+        for (const sd of SIDES) {
+          const p = K.add(SH.disc, 0.3, 0.02, sd * 5.4, 0, 0, 0, 2.6, KR_END, WATER[1]);
+          p.sz = 0.5; p.f |= F.FLAT | F.POP | F.KEEP;
+        }
+        K.cue('whoosh');
+      }
+      for (let i = 0; i < ARM_N; i++) {
+        const o = i * 8;
+        armAt(s, i);
+        const au = ARM_AT.u, aw = ARM_AT.w;
+        if (hit(a, b, ARMS[o + 6] + 0.05)) {
+          spray(K, au, 0.3, aw, 12, 4, 9);
+          for (let j = 0; j < 2; j++) puff(K, au, 0.4, aw, r(-1, 1), r(1, 2.5), r(-1, 1), r(0.8, 1.1), 0.6, 0xffffff);
+          if (i === 1) K.cue('boom');
+        }
+        if (dt > 0 && b < KR_END) poseArm(K, s, i, b);
+      }
+      if (dt > 0 && b > 0.2 && b < KR_END) {
+        // Its head, glaring at the lens, bobbing up between its arms.
+        const up = burst(0.22, 0.7, b), sink = ease(KR_SINK, KR_END - 0.1, b);
+        const p = K.pose(SH.kraken, hu, -3.6 * (1 - up) - 3.9 * sink - 0.15 + Math.sin(b * 6) * 0.08, hw, 3.7);
+        K.aim(p, s.lu + 0.3, 0, s.lw);
+        p.rz = Math.sin(b * 4.5) * 0.05;
+      }
+      if (hit(a, b, 0.3)) spray(K, hu, 0.3, hw, 16, 4.5, 8);
+      if (hit(a, b, KR_OVER)) K.cue('whoosh');
+      if (hit(a, b, KR_SLAM)) {
+        // The slam: water off every arm, along the bar and behind the net.
+        for (let i = 0; i < 5; i++) {
+          const bw = -3.6 + i * 1.8;
+          spray(K, r(-0.4, 0.2), 2.9, bw, 9, 6, 7);
+          spray(K, -2.6, 0.4, bw, 5, 5, 8);
+        }
+        for (let i = 0; i < 9; i++) puff(K, r(-1.5, 0.5), r(2.4, 3), r(-3.8, 3.8), r(-1, 3), r(0.5, 2.5), r(-1.5, 1.5), r(0.8, 1.2), r(0.5, 0.8), i % 2 ? 0xffffff : WATER[2]);
+        for (let i = 0; i < 2; i++) {
+          const p = K.add(SH.ring, 1.5, 0.22 + i * 0.05, 0, 0, 0, 0, 4, 0.45 + i * 0.12, i ? WATER[2] : 0xffffff);
+          p.f |= F.FLAT; p.gs = (22 - i * 7) * s.k; p.delay = i * 0.08;
+        }
+        flash(K, 0, 2.6, 0, 3, WATER[2]);
+        K.cue('boom');
+      }
+      if (b > KR_SLAM && b < KR_SINK) {
+        // Heaving: water runs off the arms and the sea boils.
+        const n = K.rate(s, 0, 46, dt);
+        for (let i = 0; i < n; i++) {
+          if (i % 2) spray(K, r(-1.5, 2), r(2, 3), r(-3.6, 3.6), 1, 2, 2);
+          else {
+            const p = K.add(SH.bubble, r(0.5, 7), 0.2, r(-4, 4) + cw * 0.3, 0, r(0.8, 1.8), 0, r(0.3, 0.6), r(0.5, 0.8), WATER[2]);
+            p.f |= F.POP; p.die = DIE.bubble;
+          }
+        }
+      }
+      if (hit(a, b, KR_SINK + 0.28)) {
+        for (let i = 0; i < 3; i++) spray(K, 2.4 + i * 0.4, 0.3, (i - 1) * 2.8, 10, 4, 9);
+        spray(K, hu, 0.3, hw, 14, 4, 9);
+        K.cue('boom');
+      }
+    },
+  },
+
+  /** CANDY RAIN: a giant gumball machine pops up in the goal, rattles and BURSTS; gumballs bounce everywhere and sweets and giant lollipops rain down. */
+  candyrain: {
+    dur: 3, still: 1.45, stageK: 0.3, run(K, s, a, b, dt) {
+      const u = 1.5, w = s.cw * 0.9, base = 2.9, globe = 2.9, gy = base * 0.84 + globe * 0.44;
+      // Its front turned to the lens.
+      const du = s.lu + 0.3, dw = s.lw;
+      if (hit(a, b, 0)) {
+        const m = K.add(SH.gumbase, u, 0, w, 0, 0, 0, base, 2.9, 0xffffff);
+        K.aim(m, du, 0, dw); m.f |= F.POP | F.KEEP;
+        // (Dust to either side only: its front is what you are meant to see.)
+        for (let i = 0; i < 8; i++) {
+          const sd = i % 2 ? 1 : -1;
+          puff(K, u - dw * sd * 1.2, 0.25, w + du * sd * 1.2, -dw * sd * r(2, 5), r(0.4, 1.2), du * sd * r(2, 5), r(0.45, 0.7), r(0.4, 0.6), DUST[i % 3]);
+        }
+        K.cue('pop');
+      }
+      // (`a`, not `b`: the match runs a show through in four long steps before kick off to build its props, and the
+      // globe has to be in one of them.)
+      if (dt > 0 && a < GUM_POP) {
+        // The globe, shaking harder and harder, the lid jumping on top of it.
+        const pop = burst(0.03, 0.24, b), k = ease(0.22, GUM_POP, b);
+        const jig = Math.sin(b * 62) * 0.09 * k, hop = Math.abs(Math.sin(b * 41)) * 0.16 * k, swell = globe * pop * (1 + 0.14 * k * k);
+        const heap = K.pose(SH.gumballs, u + jig * du, gy * pop, w + jig * dw, swell * 0.985);
+        K.aim(heap, du, 0, dw); heap.rz = jig * 0.8;
+        const glass = K.pose(SH.gumglobe, u + jig * du, gy * pop, w + jig * dw, swell);
+        K.aim(glass, du, 0, dw); glass.rz = jig * 0.8;
+        const lid = K.pose(SH.cube, u + jig * du, (gy + globe * 0.5) * pop + hop, w + jig * dw, 1.5 * pop, 0xe8283c);
+        lid.sy = 0.3; K.aim(lid, du, 0, dw); lid.rz = -jig;
+        const knob = K.pose(SH.cube, u + jig * du, (gy + globe * 0.5) * pop + hop + 0.38, w + jig * dw, 0.5 * pop, 0xe6ebf2);
+        K.aim(knob, du, 0, dw); knob.rz = -jig;
+      }
+      // Two gumballs out of the flap while it rattles.
+      for (let i = 0; i < CHUTE_CUES.length; i++) {
+        if (!hit(a, b, CHUTE_CUES[i])) continue;
+        const p = K.add(SH.gumball, u + du * 1.4, 0.6, w + dw * 1.4, du * 3, 3, dw * 3, 0.5, 2, pc(s, i));
+        p.g = 14; p.b = 0.6;
+        K.cue('coin');
+      }
+      if (hit(a, b, GUM_POP)) {
+        // BURST: glass flies, the lid goes up like a cork, and out come the gumballs.
+        flash(K, u, gy, w, 6, 0xfff0f8);
+        const ring = K.add(SH.ring, u, gy, w, 0, 0, 0, 2, 0.4, 0xffffff);
+        ring.f |= F.FACE; ring.gs = 24 * s.k;
+        const lid = K.add(SH.cube, u, gy + globe * 0.5, w, -1.5, 13, s.cw * -1.2, 1.5, 2.1, 0xe8283c);
+        lid.sy = 0.3; lid.g = 14; lid.b = 0.35; lid.wx = 7; lid.wz = 5;
+        for (let i = 0; i < 18; i++) {
+          const ang = Math.random() * TAU, v = r(4, 9);
+          const p = K.add(SH.shard, u + Math.cos(ang), gy + r(-0.8, 0.8), w + Math.sin(ang), Math.cos(ang) * v, r(2, 7), Math.sin(ang) * v, r(0.4, 0.7), r(0.8, 1.2), i % 2 ? 0xeaf8ff : 0xb8ecff);
+          p.g = 14; p.b = 0.3;
+          FxKit.tumble(p, 11);
+        }
+        for (let i = 0; i < 74; i++) {
+          const ang = Math.random() * TAU, v = r(1.5, 9);
+          const p = K.add(SH.gumball, u + Math.cos(ang) * r(0, 0.9), gy + r(-0.8, 0.9), w + Math.sin(ang) * r(0, 0.9), Math.cos(ang) * v + 2, r(3, 11), Math.sin(ang) * v, r(0.42, 0.66), r(1.7, 2.3), pc(s, i));
+          p.g = 14; p.b = 0.62;
+        }
+        K.cue('boom');
+        K.cue('pop');
+      }
+      // The rain: wrapped sweets and gumballs, bouncing where they land.
+      if (b > GUM_POP + 0.12 && b < 2.2) {
+        const n = K.rate(s, 0, 48, dt);
+        for (let i = 0; i < n; i++) {
+          const ball = Math.random() < 0.35;
+          const p = K.add(ball ? SH.gumball : SH.candy, r(-1, 9.5), r(9.5, 12), r(-6, 6), 0, -r(3, 6), 0, ball ? r(0.45, 0.62) : r(0.8, 1.1), r(1.5, 2), pick(s.pal));
+          p.g = 14; p.b = ball ? 0.6 : 0.4;
+          // (Turning as they fall but always side on: a wrapped sweet seen end on is a brick.)
+          if (!ball) { p.f |= F.FACE; p.rz = r(0, TAU); p.wz = r(-6, 6); }
+        }
+      }
+      // Giant lollipops: down out of the sky stick first, and there they stand, wobbling.
+      for (let i = 0; i < LOLLIES.length; i++) {
+        const L = LOLLIES[i], T = 0.42, land = L[3], size = L[2];
+        const lu = L[0], lw = L[1] * s.cw;
+        if (hit(a, b, land - T)) {
+          const p = K.add(SH.lolly, lu, 9 - 0.12 * size, lw, 0, -9 / T, 0, size, T, 0xffffff);
+          p.f |= F.FACEY; p.gs = HOLD;
+        }
+        if (hit(a, b, land)) {
+          const p = K.add(SH.lolly, lu, -0.12 * size, lw, 0, 0, 0, size, 2.95 - land, 0xffffff);
+          p.f |= F.FACEY | F.KEEP | F.WOB; p.wob = 0.16;
+          turf(K, lu, lw, 5, 5, 3);
+          puff(K, lu, 0.2, lw, 0, 0.6, 0, 0.6, 0.35, DUST[i % 3]);
+          if (i % 2 === 0) K.cue('pop');
+        }
       }
     },
   },

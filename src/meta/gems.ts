@@ -169,6 +169,8 @@ export const GEM_PRICES = {
   clubPass: 600,
   /** A permanent six-piece signature identity; owned pieces reduce its price proportionally. */
   signatureCollection: 600,
+  /** One piece of one, by itself (dearer than a sixth of the set). */
+  signaturePiece: 120,
   /** A new look as today's deal, instead of watching an ad. */
   dealRefresh: 15,
 } as const;
@@ -181,6 +183,7 @@ export const GEM_SINKS: { readonly [k in keyof typeof GEM_PRICES]: { what: strin
   scoutNetwork: { what: 'A Scouting Network tier', free: 'Gems earned by playing buy it; the academy brings prospects every season without it' },
   clubPass: { what: 'The Club Pass', free: 'Gems earned by playing buy it; every Journey has a free track that pays each tier anyway' },
   signatureCollection: { what: 'A complete signature identity', free: 'Gems earned by playing buy the identical permanent six-piece collection' },
+  signaturePiece: { what: 'One signature piece', free: 'Gems earned by playing buy it; its Journey gives it too' },
   dealRefresh: { what: 'A new deal today', free: 'A rewarded ad once a day; the deal changes by itself every day' },
 };
 

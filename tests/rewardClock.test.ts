@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { advanceDaily, dailyChallenges, dailyFor, defaultSave, exportSave, importSave, type MatchSummary } from '../src/core/save';
 import { gems } from '../src/meta/gems';
-import { AD_PLACES, advanceWeekly, adsLeft, calendarToday, claimCalendar, claimDailyGems, claimSweep, useAd, weeklyFor, weeklyObjectives } from '../src/meta/loops';
+import { AD_CAPS, AD_PLACES, advanceWeekly, adsLeft, calendarToday, claimCalendar, claimDailyGems, claimSweep, useAd, weeklyFor, weeklyObjectives } from '../src/meta/loops';
 
 const DAY = '2026-10-12';
 const BEFORE = '2026-10-11';
@@ -96,7 +96,7 @@ describe('reward periods move forward only', () => {
 
   it('cannot reopen any ad cap by rewinding the date, including after a save import', () => {
     let save = defaultSave();
-    expect(claimDailyGems(save, DAY)).toBe(3);
+    for (let i = 0; i < AD_CAPS.gem; i++) expect(claimDailyGems(save, DAY)).toBe(3);
     for (const place of AD_PLACES.filter((p) => p !== 'gem')) expect(useAd(save, place, DAY)).toBe(true);
     save = importSave(exportSave(save))!;
     for (const place of AD_PLACES) {
@@ -104,10 +104,11 @@ describe('reward periods move forward only', () => {
       expect(useAd(save, place, BEFORE)).toBe(false);
       expect(adsLeft(save, place, DAY)).toBe(0);
       expect(useAd(save, place, DAY)).toBe(false);
-      expect(adsLeft(save, place, AFTER)).toBe(1);
+      expect(adsLeft(save, place, AFTER)).toBe(AD_CAPS[place]);
     }
     expect(claimDailyGems(save, BEFORE)).toBe(0);
     expect(claimDailyGems(save, AFTER)).toBe(3);
-    expect(gems(save)).toBe(56);
+    // (What he started with, the day's ads, and the next day's first.)
+    expect(gems(save)).toBe(50 + 3 * (AD_CAPS.gem + 1));
   });
 });

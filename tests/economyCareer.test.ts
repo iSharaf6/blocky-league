@@ -111,7 +111,8 @@ describe('economy v7 and v8: every balance check, with the bar it is held to', (
     for (const c of model.checks) if (c.id in BEFORE_V8.checks) expect(c.before, c.id).toBe(BEFORE_V8.checks[c.id]);
     // (33, and the Winter Cup's coins since 12 December 2026: meta/winterCup.ts. 38 with the 30-day pass season's four,
     // v1.2.0: pass-gems, pass-finish, pass-casual and pass-boost.)
-    expect(model.checks).toHaveLength(38);
+    // (39 since 21 December 2026: journey-gems, when XP past a finished season's last tier began to fill the old Journeys.)
+    expect(model.checks).toHaveLength(39);
   });
 });
 

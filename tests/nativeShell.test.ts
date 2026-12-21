@@ -78,6 +78,7 @@ describe('both phones are the same game', () => {
 describe('kid safe on Android too', () => {
   it('asks for no advertising id, and for nothing but the network and the motor', () => {
     expect(manifest).toMatch(/AD_ID"\s+tools:node="remove"/);
+    expect(manifest).toMatch(/SCHEDULE_EXACT_ALARM"\s+tools:node="remove"/);
     expect([...manifest.matchAll(/uses-permission android:name="([^"]+)" \/>/g)].map((m) => m[1])).toEqual(['android.permission.INTERNET', 'android.permission.VIBRATE']);
   });
 

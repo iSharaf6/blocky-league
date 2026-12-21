@@ -191,12 +191,17 @@ export function selectJourney(s: SeasonState, key: string): boolean {
   if (fromCycle || s.cycle) s.picked = true;
   delete s.onCycle;
   if (key === passItemId(s.id)) return fromCycle;
+  swapJourney(s, key);
+  return true;
+}
+
+/** Put Journey `key` in the save's own place and the one there among the others. */
+function swapJourney(s: SeasonState, key: string): void {
   const next = journeyOf(s, key)!;
   const old = { id: s.id, xp: s.xp, claimed: [...s.claimed], pass: s.pass, passClaimed: [...s.passClaimed] };
   s.journeys![passItemId(s.id)] = old;
   delete s.journeys![key];
   Object.assign(s, { id: next.id, xp: next.xp, claimed: [...next.claimed], pass: next.pass, passClaimed: [...next.passClaimed] });
-  return true;
 }
 
 /** All shipped tracks, including untouched ones, without creating save entries while rendering the menu. */
@@ -495,12 +500,38 @@ export function rollSeason(s: SeasonState, now: Date = new Date()): boolean {
   return true;
 }
 
+const finished = (t: Pick<JourneyProgress, 'xp'> | undefined): boolean => seasonTier(t?.xp ?? 0) >= SEASON_TIERS;
+
+/** The Journey that takes the XP the finished 30-day season has no use for: his own, else the next one unfinished. */
+export function spillJourney(s: SeasonState): string | null {
+  const own = passItemId(s.id);
+  if (!finished(s)) return own;
+  return journeyList(s).find((j) => j.key !== own && j.tier < SEASON_TIERS)?.key ?? null;
+}
+
+function spill(s: SeasonState, xp: number): void {
+  const key = spillJourney(s);
+  if (!key) return;
+  // (His own Journey done and claimed: the next takes its place, so its rewards are among those CLAIM ALL takes.)
+  if (key !== passItemId(s.id) && !unclaimedTiers(s).length && !(s.pass && unclaimedPassTiers(s).length)) swapJourney(s, key);
+  journeyOf(s, key)!.xp += xp;
+}
+
+/** Whether a match's XP still earns anything: the PASS BOOST ad is not offered when it does not. */
+export function xpCounts(s: SeasonState): boolean {
+  return !finished(activeTrack(s)) || (activeTrack(s) === s.cycle && spillJourney(s) !== null);
+}
+
 /** Add XP to the selected track; returns the tiers newly reached. Dates never reset a Journey's progress. */
 export function seasonAdvance(state: SeasonState, xp: number, now: Date = new Date()): number[] {
   rollSeason(state, now);
   const track = activeTrack(state);
   const before = seasonTier(track.xp);
-  track.xp += Math.max(0, Math.floor(Number.isFinite(xp) ? xp : 0));
+  const n = Math.max(0, Math.floor(Number.isFinite(xp) ? xp : 0));
+  // (The 30-day season has 30 tiers and a regular player is through them in nine days: what is over goes to his Journey.)
+  const here = track === state.cycle ? Math.min(n, Math.max(0, tierXp(SEASON_TIERS) - track.xp)) : n;
+  track.xp += here;
+  if (n > here) spill(state, n - here);
   const after = seasonTier(track.xp);
   const out: number[] = [];
   for (let t = before + 1; t <= after; t++) out.push(t);

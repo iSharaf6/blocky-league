@@ -58,6 +58,11 @@ export function recoveredMatch(graph: StateGraph): Match {
       m.ctl.some((c, i) => !(c instanceof HumanCtl) || Object.keys(fresh.ctl[i]).some(k => !Object.hasOwn(c, k)))) {
     throw new Error('Incomplete or outdated saved match');
   }
+  // A match saved stuck: a taker was once taken off with the ball at his feet, and nobody was over it again (Match.substitute).
+  if (m.ball.owner === -1) {
+    if (m.phase === 'restart' && m.restart) m.ball.owner = m.restart.taker;
+    else if (m.phase === 'shootout' && m.shootout?.stage === 'aim') m.ball.owner = m.shootout.taker;
+  }
   return m;
 }
 

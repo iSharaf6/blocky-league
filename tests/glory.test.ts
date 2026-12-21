@@ -37,7 +37,7 @@ import {
 } from '../src/meta/staff';
 import { ICONS } from '../src/ui/pixelIcons';
 import {
-  INJURY_MAX, SIM_PAY, UNLOCKS, checkUnlocks, comingUp, isOpen, openAll, simBlock, simMatch, weekTick,
+  INJURY_MAX, SIMS_A_DAY, SIM_PAY, simsLeft, UNLOCKS, checkUnlocks, comingUp, isOpen, openAll, simBlock, simMatch, weekTick,
 } from '../src/meta/week';
 import { overall, type Kit, type PlayerDef, type PlayerStats } from '../src/sim/types';
 
@@ -1208,6 +1208,26 @@ describe('SIM THIS MATCH', () => {
     // The same fixture always sims to the same score.
     const r2 = simMatch(twin, { coins: 0 })!;
     expect([r2.my, r2.their, r2.scorers]).toEqual([r.my, r.their, r.scorers]);
+  });
+
+  it('is three a day: no farming a season in minutes, not by reopening the game, not by the clock', () => {
+    let st = seasoned(93);
+    const wallet = { coins: 0 };
+    const day = '2026-12-21';
+    let done = 0;
+    for (let i = 0; i < 12 && done < SIMS_A_DAY; i++) {
+      if (simMatch(st, wallet, day)) done++;
+      else playNext(st, wallet, 1, 0);
+      answerAll(st, wallet);
+    }
+    expect(done).toBe(3);
+    st = migrateCareer(JSON.parse(JSON.stringify(st)), 1);
+    expect(simsLeft(st, day)).toBe(0);
+    expect(simsLeft(st, '2026-12-20')).toBe(0);
+    expect(simMatch(st, wallet, day)).toBeNull();
+    // Playing is never limited, and tomorrow brings three more.
+    playNext(st, wallet, 2, 0);
+    expect(simsLeft(st, '2026-12-22')).toBe(SIMS_A_DAY);
   });
 
   it('a derby, a decider and a cup tie are always played', () => {

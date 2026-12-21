@@ -3,6 +3,25 @@
 The economy now has a reproducible time model, a review spreadsheet, and explicit boundaries between match fees,
 fixed prizes and repeatable rewards. This replaces older estimates and unverified competitor/pricing claims.
 
+## 21 December 2026: the phone apps
+
+What the apps do that the web does not, and four leaks closed everywhere. All 39 checks pass (`npm run economy:model`).
+
+| Rule | Before | After | File |
+|---|---|---|---|
+| SIM THIS MATCH | No end to it: about 5,000 coins a season for eleven taps | Three a day (`SIMS_A_DAY`); playing is never limited and pays double | `src/meta/week.ts` |
+| XP past tier 30 of the 30-day season | Lost: a regular player is through in nine days | Fills his Journey, then the next one unfinished (`spillJourney`) | `src/meta/season.ts` |
+| Signature looks | Sets of six for 600 gems only | One piece for 120 as well (`buySignaturePiece`) | `src/meta/pass.ts` |
+| FREE COINS ad, in the apps | 75 in every league | 75 at the bottom to 200 at the top (`freeAdCoins`) | `src/meta/shop.ts` |
+| FREE GEMS ad, in the apps | Once a day | Twice, as on the web | `src/meta/loops.ts` |
+| A set for money | Gone from sale once any part was owned | On sale until more than two are; those are paid back in coins (`setCredit`) | `src/platform/iap.ts` |
+
+**Only in the apps** (`PHONE_PARTS`, never listed on a portal): six squad skins (the whole team), four showpiece
+celebrations, and the Dino, Deep Sea and Candy looks. Every one costs coins too: about a month of a regular player's.
+
+**Sets for money, $6.99:** a squad skin, six looks and 300 gems, worth 15,000 coins and up at the set price against the
+10,600 the $4.99 gem pack swaps for. Showstoppers, four celebrations, $4.99.
+
 ## 16 October 2026: players cost coins (economy v8)
 
 The owner, on the two findings the last pass left open: draw scout cards against the DIVISION's level, not the
