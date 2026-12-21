@@ -6,7 +6,7 @@ import { SCENE_STYLE } from './scenePoses';
 /** Short, local match stories. These place only the drawn frame; the football simulation waits untouched. */
 export type MatchInterludeKind = 'victory' | 'debrief' | 'sportsmanship';
 export const INTERLUDE_SECONDS: Readonly<Record<MatchInterludeKind, number>> = {
-  victory: 3.4, debrief: 3.8, sportsmanship: 3,
+  victory: 2.8, debrief: 3.1, sportsmanship: 2.7,
 };
 export const INTERLUDE_SKIP_GRACE = 0.3;
 /** The covered passage between the dugouts. Its mouth is in front of the stadium's advertising boards. */

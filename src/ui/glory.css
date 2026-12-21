@@ -102,13 +102,6 @@
 .gl-cost { display: inline-flex; align-items: center; gap: 4px; font: 400 13px/1 var(--round); font-style: normal; }
 .gl-cost .sd-cost { margin-left: 0; }
 
-.gl-done { justify-items: center; text-align: center; }
-.gl-done .gl-top { justify-self: stretch; text-align: left; }
-.gl-say { font-size: 17px; }
-.gl-hint { margin: 0; padding: 4px 10px 3px; font: 400 12px/1.1 var(--round); letter-spacing: 0.5px; color: #fff; background: var(--ink); }
-.gl-done.t-good .gl-hint { background: var(--go-d); }
-.gl-done.t-bad .gl-hint { background: var(--red-d); }
-.panel .gl-ok, .gl-ok { min-width: 160px; min-height: 46px; }
 
 /* ----- a card about a player: the player card on the left (ui/playerCard.ts), the story and the answers on the right ----- */
 

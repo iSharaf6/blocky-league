@@ -21,7 +21,7 @@ import {
   accrueIncome, collectIncome, fullInText, incomeCap, incomeRate, incomeSource, incomeView, type IncomeView,
 } from '../meta/clubIncome';
 import {
-  MOTD_REWARD, claimMotd, dayAfter, giftView, homeOnly, keepPrice, markWelcomed, motdOf, nextStreakItem, noteFirstDay, startStreakDay, streakPrize,
+  MOTD_REWARD, claimMotd, dayAfter, giftView, homeOnly, keepPrice, markWelcomed, motdOf, nextStreakItem, noteFirstDay, setTryOff, startStreakDay, streakPrize,
   streakToday, streakWords, syncWelcomeWeek, tomorrowOf, tryToday, useTry, welcomeDue, welcomePrize,
   type ItemPrize, type StreakPaid, type TomorrowView, type WelcomePaid,
 } from '../meta/comeback';
@@ -64,8 +64,11 @@ export interface GiftParts {
 }
 
 export interface ComebackUi {
-  /** The hub is about to draw: hand over what is owed, bank the office, and say whether WELCOME BACK is due. */
-  hubOpening(): boolean;
+  /**
+   * The hub is about to draw: hand over what is owed, bank the office, and say whether WELCOME BACK is due. `free`: this
+   * visit has room for a sheet that opens by itself (else it waits for the next one).
+   */
+  hubOpening(free?: boolean): boolean;
   /** The hub is drawn: open the gift sheet as WELCOME BACK (the hub's own GIFT button), and say what was handed over. */
   hubOpened(welcome: boolean): void;
   /** The hub's strip ('' while the first session's campaign leads the hub). */
@@ -235,7 +238,7 @@ export function comebackUi(app: AppContext, host: ComebackHost): ComebackUi {
     return `DAY ${p.step}: ${lead}${name} IS YOURS${p.worn ? ' AND ON' : '. PUT IT ON IN THE SHOP'}`;
   };
 
-  function hubOpening(): boolean {
+  function hubOpening(free = true): boolean {
     const day = localDay();
     const now = Date.now();
     const before = JSON.stringify(save.comeback);
@@ -259,7 +262,7 @@ export function comebackUi(app: AppContext, host: ComebackHost): ComebackUi {
     if (!mark || now - mark >= BANK_EVERY_MS) accrueIncome(save, now, rate);
     if (mark && now - mark >= AWAY_MS && incomeView(save, now, rate).coins >= 1) away = true;
     if (host.momentsOpen()) motdOf(save, day);
-    const due = welcomeDue(save, day, host.started());
+    const due = free && welcomeDue(save, day, host.started());
     if (due) {
       markWelcomed(save, day);
       welcomeNow = true;
@@ -318,9 +321,12 @@ export function comebackUi(app: AppContext, host: ComebackHost): ComebackUi {
     if (!t.item) return '';
     const name = escHtml(itemName(t.item));
     if (t.used && owns(save, t.item.cat, t.item.id)) return '';
-    return t.used
-      ? card('cb-try', 'cb-try', itemArt(t.item), `YOU TRIED IT, KEEP ${n(keepPrice(save, t.item, day))}`, `<span>${name}</span>`, `You tried ${itemName(t.item)}. Keep it for ${keepPrice(save, t.item, day)} coins`)
-      : card('cb-try', 'cb-try', itemArt(t.item), `TRY TODAY<span class="cb-more">, FREE NEXT ${homeOnly(t.item) ? 'HOME ' : ''}MATCH</span>`, `<span>${name}</span>`, `Try today: ${itemName(t.item)}, free in your next ${homeOnly(t.item) ? 'home ' : ''}match`);
+    if (t.used) return card('cb-try', 'cb-try', itemArt(t.item), `YOU TRIED IT, KEEP ${n(keepPrice(save, t.item, day))}`, `<span>${name}</span>`, `You tried ${itemName(t.item)}. Keep it for ${keepPrice(save, t.item, day)} coins`);
+    // (One tap: not today, or wear it after all. It is his team.)
+    const when = homeOnly(t.item) ? 'HOME ' : '';
+    return t.off
+      ? card('cb-try off', 'cb-tryon', itemArt(t.item), 'TRY TODAY IS OFF', `<span>${name}</span><u>WEAR IT</u>`, `Try today: ${itemName(t.item)}, switched off. Wear it, free in your next ${when.toLowerCase()}match`)
+      : card('cb-try', 'cb-tryon', itemArt(t.item), when ? 'TRY AT HOME' : 'TRY TODAY', `<span>${name}</span><u>NOT TODAY</u>`, `Try today: ${itemName(t.item)}, free in your next ${when.toLowerCase()}match. Not today`);
   }
 
   function motdCard(day: string): string {
@@ -402,6 +408,24 @@ export function comebackUi(app: AppContext, host: ComebackHost): ComebackUi {
     host.gate(() => openShop(app, { tab: it.cat, pick: it.id }));
   }
 
+  /** NOT TODAY, or WEAR IT: the tile turns over where it is. */
+  function flipTry(el: HTMLButtonElement): void {
+    const day = localDay();
+    const t = tryToday(save, day);
+    if (!t.item || t.used) return;
+    setTryOff(save, day, !t.off);
+    app.persist();
+    sfx.click();
+    buzz('tap');
+    const box = document.createElement('div');
+    box.innerHTML = tryCard(day);
+    const fresh = box.firstElementChild;
+    if (!fresh) return;
+    el.className = fresh.className;
+    el.innerHTML = fresh.innerHTML;
+    el.setAttribute('aria-label', fresh.getAttribute('aria-label') ?? '');
+  }
+
   function keep(btn: HTMLButtonElement): void {
     const it = ft.tried;
     if (!it || owns(save, it.cat, it.id)) return;
@@ -440,6 +464,7 @@ export function comebackUi(app: AppContext, host: ComebackHost): ComebackUi {
     on('cb-inc', collect);
     on('cb-motd', playMotd);
     on('cb-try', seeTry);
+    on('cb-tryon', flipTry);
     on('cb-keep', keep);
     if (pop) root.addEventListener('click', () => (pop.hidden = true));
     // The office fills while the hub is up: its card keeps time (until the hub is replaced).
@@ -479,7 +504,7 @@ export function comebackUi(app: AppContext, host: ComebackHost): ComebackUi {
     const chips = [
       chip(pixelIcon('fire', '#ff9a3a', 2), st.playedToday ? `PLAY STREAK DAY ${st.days} DONE` : `PLAY STREAK DAY ${st.days}`,
         st.playedToday ? 'SEE YOU TOMORROW' : how ? escHtml(how) : `${coinDot}+${sp.coins}${gemBit(sp.gems)}${artBit(sp.item)}<u>FIRST MATCH</u>`),
-      t.item && !t.used ? chip(itemArt(t.item), 'TRY TODAY, FREE', `<u>${escHtml(itemName(t.item))}</u>`) : '',
+      t.item && !t.used && !t.off ? chip(itemArt(t.item), 'TRY TODAY, FREE', `<u>${escHtml(itemName(t.item))}</u>`) : '',
     ];
     // What the club earned while away is on the sheet when it opened by itself, and the one CLAIM takes it.
     if ((welcome || away) && v.coins >= 1) {
@@ -510,7 +535,7 @@ export function comebackUi(app: AppContext, host: ComebackHost): ComebackUi {
 
   function tryFor(): ShopItem | null {
     const t = tryToday(save, localDay());
-    return t.used ? null : t.item;
+    return t.used || t.off ? null : t.item;
   }
 
   function matchDone(tried: ShopItem | null): void {
@@ -588,7 +613,7 @@ export function comebackDev(app: AppContext): { dayLater(days?: number): void; h
     dayLater(days = 1) {
       const by = Math.max(1, Math.floor(days));
       const c = comebackOf(save);
-      for (const k of ['first', 'greeted', 'seen', 'tryOn'] as const) c[k] = back(c[k], by);
+      for (const k of ['first', 'greeted', 'seen', 'tryOn', 'tryOff'] as const) c[k] = back(c[k], by);
       c.streak.playedOn = back(c.streak.playedOn, by);
       c.streak.freeOn = back(c.streak.freeOn, by);
       c.motd.day = back(c.motd.day, by);

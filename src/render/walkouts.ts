@@ -27,6 +27,9 @@ export const isWalkout = (id: string | undefined): id is WalkoutId => id === 'ki
 /** How long each one's beat before the line-up is (s), and how much of the line-up follows it: a tap goes straight past both. */
 export const WALKOUT_S: { readonly [k in WalkoutId]: number } = { kickparachute: 3.3, kickjets: 2.7, kickdragon: 3.9 };
 export const LINEUP_AFTER = 0.76;
+/** After your goal one comes over again: how long it has been under way when the lens cuts to it, and for how long (s). */
+export const WALK_LEAD_S = 0.42;
+export const WALK_CUT_S = 1.15;
 
 const ROW_Z = -(HALF_W - 5.5);
 const TO_CAMERA = Math.PI / 2;
@@ -169,7 +172,8 @@ export function dragonMan(i: number, n: number, t: number, out: WalkMan): WalkMa
   return out;
 }
 
-type Air = { kind: 'in' | 'goal' | 'win'; t: number; gx: number };
+/** Over the ground again: in the fly-in, behind the goal you scored in, after a win, or (`over`) across a WORLD's own shot of your goal. */
+type Air = { kind: 'in' | 'goal' | 'win' | 'over'; t: number; gx: number };
 
 export class Walkout {
   readonly group = new THREE.Group();
@@ -379,6 +383,31 @@ export class Walkout {
     if (this.jets) this.startJets();
   }
 
+  /**
+   * The lens on it after your goal in the goal at x `gx`, `t` s into its flight: from the grass in front of that goal, low,
+   * up at the end of the ground it comes over, turning with it.
+   */
+  goalCut(cam: THREE.PerspectiveCamera, gx: number, t: number): void {
+    const s = Math.sign(gx) || 1;
+    const back = Math.max(1, 1.7 / cam.aspect);
+    // (Where it is now: the arrow of jets, the dragon, the middle of the stick of canopies.)
+    let ty = 9, tz = 0, px = HALF_L - 19, pz = 13, fov = 50;
+    if (this.jets) {
+      tz = Math.max(-16, Math.min(20, this.jets.position.z)) * 0.55;
+      ty = this.jetAt.y * 0.74; px = HALF_L - 14; pz = 10; fov = 50;
+    } else if (this.dragon) {
+      const b = this.dragon.body.position;
+      tz = b.z * 0.8; ty = b.y * 0.86; px = HALF_L - 20; pz = 9; fov = 46;
+    } else { ty = 14.5 - t * 2.4; pz = 9; fov = 34; }
+    cam.position.set(s * (HALF_L - (HALF_L - px) * back), 1.9, pz * back);
+    if (Math.abs(cam.fov - fov) > 1e-3) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+    }
+    cam.lookAt(s * (HALF_L + 9), ty, tz);
+    cam.updateMatrixWorld();
+  }
+
   private jetYaw = 0;
   private startJets(): void {
     const a = this.air;
@@ -386,7 +415,7 @@ export class Walkout {
     // (Where the leader is when its clock starts, and which way: along the far stand, or across behind the goal.)
     if (!a) { this.jetAt.set(0, 34, ROW_Z - 1); this.jetYaw = 0; }
     else if (a.kind === 'goal') { this.jetAt.set(a.gx * (HALF_L + 12), Math.max(20, this.roof * 0.7 + 9), 0); this.jetYaw = Math.PI / 2; }
-    else { this.jetAt.set(0, Math.max(17, this.roof + 5), -(HALF_W + 9)); this.jetYaw = 0; }
+    else { this.jetAt.set(0, Math.max(17, this.roof + (a.kind === 'over' ? 16 : 5)), -(HALF_W + 9)); this.jetYaw = 0; }
     t.fire(0, 0, 0);
     t.mesh.matrix.makeRotationY(this.jetYaw).setPosition(this.jetAt);
     t.mesh.matrixWorldNeedsUpdate = true;
@@ -522,7 +551,7 @@ export class Walkout {
         this.poseDragon(x, 9.5 + Math.sin(w) * 2.4, z, -Math.PI / 2, 0.22, a.gx * -0.25, a.t, 1.15);
       } else {
         const x = -Math.cos(w) * 44, z = -(HALF_W + 9);
-        this.poseDragon(x, Math.max(12, this.roof + 5.5) + Math.sin(w) * 2.5, z, 0, 0.12, 0.2, a.t, 1.45);
+        this.poseDragon(x, Math.max(12, this.roof + 5.5) + (a.kind === 'over' ? 7 : 0) + Math.sin(w) * 2.5, z, 0, 0.12, 0.2, a.t, a.kind === 'over' ? 1.9 : 1.45);
       }
       this.cue(0, a.t, 0, 'dragon');
       if (u > 0.3) this.breathe(0, 1.5);

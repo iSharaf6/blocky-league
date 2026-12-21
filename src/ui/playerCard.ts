@@ -93,7 +93,7 @@ export function playerCardHtml(st: CareerState, p: PlayerDef, kit: Kit, o: CardO
   const pot = ceilOf(p);
   const line = seasonLine(p, seasonOf(st));
   const inj = (p as { inj?: number }).inj ?? 0;
-  const label = `${p.name}, ${p.role}, age ${playerAge(p)}, overall ${ovr}${pot > ovr ? `, potential ${pot}` : ''}`;
+  const label = `${plainName(p.name)}, ${p.role}, age ${playerAge(p)}, overall ${ovr}${pot > ovr ? `, potential ${pot}` : ''}`;
   return `<section class="pc ${o.slim ? 'slim' : ''}" aria-label="${escHtml(label)}">
       <header class="pc-head">
         <span class="pc-face">${faceHtml(p, kit, 'md')}</span>

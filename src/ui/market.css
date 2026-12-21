@@ -739,6 +739,11 @@
   .panel .mk-offer .btn { min-height: 32px; padding: 4px 8px 3px; }
 }
 
+/* (An iPhone, 852 wide: OPEN says it, and WAGES beside it is whole again. It read WAGES 66...) */
+@container app (max-width: 880px) {
+  .mk-screen .mc-title .mk-win i { display: none; }
+}
+
 /* ----- narrower phones (iPhone SE and the like): shorter header words, slimmer chips ----- */
 
 @container app (max-width: 720px) {

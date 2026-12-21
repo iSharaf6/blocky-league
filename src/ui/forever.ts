@@ -6,10 +6,8 @@
  *   opens that part in the same pane (PROMOTE BEST PROSPECT, START AGAIN AS A LEGEND), its rows in pages.
  * - the CONTINENTAL / WORLD CLUB CUP sections of the CUPS tab.
  * - the season STORY on the summary (the recap): the board's verdict, the highlights, the legacy earned, farewells.
- * - the MOMENTS: one stamp card at a time for an objective done, a milestone, a new stand, a legacy level.
  * Rules live in meta/ (board, life, legacy, story, comps, ground); this file only draws them.
  */
-import { sfx } from '../audio/sfx';
 import { YOU, type CareerState } from '../meta/career';
 import { boardView, confidenceWord, seasonResults } from '../meta/board';
 import { COMP_FINISH, COMP_NAMES, CONT_FINAL_AFTER, CONT_GROUP_AFTER, CONT_SF_AFTER, compClub, fixtureWinner, groupTable, type Competition, type CompFixture } from '../meta/comps';
@@ -23,14 +21,12 @@ import { headlineRows, soonRows, storyRows } from './glory';
 import { honourRows } from './awards';
 import { playerAge, playerPotential, wageOf } from '../meta/market';
 import { keyStatsLine } from './playerCard';
-import { takeMoment, type StoryMoment } from '../meta/story';
+import { freshest } from '../meta/hubVisit';
 import type { MatchResult } from '../game/matchSession';
-import { buzz } from '../platform/haptics';
 import { cssHex } from '../render/palette';
 import { overall, type Side } from '../sim/types';
 import { esc, fmt } from './club';
 import { pixelIcon } from './pixelIcons';
-import { sceneActive } from './scenes';
 import { plainName } from '../core/displayName';
 import { scoreHtml, sep } from './text';
 import './forever.css';
@@ -309,7 +305,19 @@ export function compFinishText(f: number): string {
 
 // ------------------------------------------------------------------ the season STORY (the recap)
 
-/** The season's story on the summary, in pages: YOUR SEASON (the board's verdict, the highlights, the legacy), the headlines, the farewells. */
+/** The news the season ended with (an objective done and its coins, a record, a legacy level): a row each, no cards. */
+function highlightRows(st: CareerState): string[] {
+  return freshest(st.story.moments).map((m) => {
+    // (A record says what it is by itself; the others want their name: OBJECTIVE DONE, LEGACY LEVEL 2.)
+    const text = plainName(m.kind === 'record' ? m.text : `${m.title}: ${m.text}`);
+    return `<div class="fv-row fv-high k-${m.kind}">${pixelIcon(m.icon, 'currentColor', 1.6)}<b class="fv-t">${esc(text)}</b>${m.coins ? `<b class="fv-ok">+${fmt(m.coins)}</b>` : ''}</div>`;
+  });
+}
+
+/**
+ * The season's story on the summary, in pages: the HIGHLIGHTS it ended with, YOUR SEASON (the board's verdict, the
+ * numbers, the legacy), the headlines, the farewells.
+ */
 export function recapHtml(st: CareerState): string {
   const sum = st.summary;
   if (!sum) return '';
@@ -334,73 +342,7 @@ export function recapHtml(st: CareerState): string {
   const bye = (sum.retiring ?? [])
     .map((f) => `<div class="fv-row fv-legend"><span class="mc-role r-${f.role}">${f.role}</span><span class="fv-t">${esc(plainName(f.name).toUpperCase())}<small>AGE ${f.age}${sep()}${f.apps} GAMES${sep()}${f.goals} GOALS</small></span>${f.legend ? '<b class="fv-ok">LEGEND</b>' : ''}</div>`);
   const part = (name: string, rows: string[]) => rows.map((r) => r.replace(/^<(\w+)/, `<$1 data-pg-sec="${name}"`)).join('');
-  return `<div class="pgr cr-scroll cr-rows" data-key="cr-sum-story-${sum.season}" style="--pg-cols:1;--pg-h:30px;--pg-gap:5px">${part('YOUR SEASON', season)}${part('HEADLINES', headlines)}${part('FAREWELL', bye)}</div>`;
-}
-
-// ------------------------------------------------------------------ the moments (stamp cards, one at a time)
-
-const MOMENT_COLOR: Record<StoryMoment['kind'], string> = {
-  board: '#3cc15a', milestone: '#2f7be8', build: '#ff8a2a', legacy: '#8a5cf6', record: '#ec4a3e', farewell: '#26262e', trophy: '#ffd23a', academy: '#1fb3a6', rival: '#ec4a3e',
-};
-
-/**
- * Show the moments waiting in the career (oldest first) over `root`, one stamp card at a time: a tap (or Enter,
- * Escape, Space) moves on. `onEach` runs after each is taken (save it), `onDone` when the last one goes.
- */
-export function playMoments(root: HTMLElement, st: CareerState, onEach: () => void, onDone?: () => void): boolean {
-  const first = takeMoment(st);
-  if (!first) return false;
-  onEach();
-  const wrap = document.createElement('div');
-  wrap.className = 'fv-moment-wrap';
-  wrap.setAttribute('role', 'dialog');
-  wrap.setAttribute('aria-modal', 'true');
-  root.appendChild(wrap);
-  let cur: StoryMoment | null = first;
-  const show = (m: StoryMoment) => {
-    const color = MOMENT_COLOR[m.kind];
-    wrap.innerHTML = `<div class="fv-moment k-${m.kind}" style="--mc:${color}">
-        <div class="fv-mic">${pixelIcon(m.icon, m.kind === 'trophy' ? '#26262e' : '#fff', 5)}</div>
-        <b class="fv-mt">${esc(m.title)}</b>
-        <p class="fv-mx">${esc(plainName(m.text))}</p>
-        ${m.coins ? `<span class="fv-mcoins"><i></i>+${fmt(m.coins)}</span>` : ''}
-        <button class="btn btn-go fv-mgo" data-a="moment">${st.story.moments.length ? 'NEXT' : 'GREAT!'}</button>
-      </div>`;
-    if (m.coins || m.kind === 'trophy') sfx.coin();
-    else sfx.click();
-    buzz(m.kind === 'trophy' || m.kind === 'legacy' ? 'win' : 'success');
-    wrap.querySelector<HTMLButtonElement>('[data-a=moment]')?.focus({ preventScroll: true });
-  };
-  const next = () => {
-    cur = takeMoment(st);
-    onEach();
-    if (cur) show(cur);
-    else {
-      wrap.remove();
-      window.removeEventListener('keydown', key, true);
-      onDone?.();
-    }
-  };
-  const key = (e: KeyboardEvent) => {
-    // (The screen went away under the card some other way: let the keys go.)
-    if (!wrap.isConnected) {
-      window.removeEventListener('keydown', key, true);
-      return;
-    }
-    if (sceneActive()) return;
-    if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') {
-      e.preventDefault();
-      e.stopPropagation();
-      next();
-    }
-  };
-  wrap.addEventListener('click', (e) => {
-    e.stopPropagation();
-    next();
-  });
-  window.addEventListener('keydown', key, true);
-  show(cur);
-  return true;
+  return `<div class="pgr cr-scroll cr-rows" data-key="cr-sum-story-${sum.season}" style="--pg-cols:1;--pg-h:30px;--pg-gap:5px">${part('HIGHLIGHTS', highlightRows(st))}${part('YOUR SEASON', season)}${part('HEADLINES', headlines)}${part('FAREWELL', bye)}</div>`;
 }
 
 // ------------------------------------------------------------------ what a match leaves behind

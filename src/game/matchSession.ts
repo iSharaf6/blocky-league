@@ -84,7 +84,7 @@ import { SideShow, type SideFacts } from './sideShow';
 import { INTERLUDE_SECONDS, MatchInterlude, applyInterlude, interludeOrder, interludeShot, type MatchInterludeKind } from './matchInterludes';
 import { applyBookingAct } from './bookingAct';
 import {
-  BREAK_FROM_S, FULL_STORY_S, HALF_MENU_S, HalfBreak, MarkRunner, RETURN_S, TAKER_RUN_MAX, breath, outBeat, setsEveryone, takerMark,
+  BREAK_FROM_S, FULL_BIG_S, FULL_STORY_S, HALF_MENU_S, HalfBreak, MarkRunner, RETURN_S, TAKER_RUN_MAX, breath, outBeat, setsEveryone, takerMark,
 } from './stoppage';
 import { NET_GOAL_HOLD_S, NET_HALFTIME_HOLD_S } from '../net/setup';
 import { MatchTally, type PlayerRating } from './ratings';
@@ -141,6 +141,8 @@ export interface SessionOptions extends MatchConfig {
   quickSubs?: boolean;
   /** Settings > SIDE SHOWS (default on): the commentary cam and the other corner pictures (game/sideShow.ts). */
   sideShows?: boolean;
+  /** TRY TODAY (meta/comeback.ts): the name of the look worn free in this match. The plate as the teams line up says so. */
+  freeTry?: string;
 }
 
 /**
@@ -827,6 +829,8 @@ export class MatchSession {
     this.cam.setMode(this.demo ? 'menu' : lineup ? 'scene' : intro ? 'intro' : 'broadcast');
     if (intro) this.introLeft = INTRO_S;
     if (lineup) this.startLineup(opt.humanSide as Side);
+    // (No line-up today, a rematch say: the plate comes up over the kick-off.)
+    else if (opt.freeTry && !this.demo && (opt.humanSide === 0 || opt.humanSide === 1)) this.freeTryPlate(opt.humanSide, 3);
     // Stadium style (decorative layers over the home ground): the walkout goes off as the fly-in starts (its high
     // shot sees the fireworks over the stands), or soon after a kick-off without one.
     if (opt.decor && !this.demo) {
@@ -835,9 +839,12 @@ export class MatchSession {
       if (this.decor.world) this.applyTimeOfDay(opt.timeOfDay ?? 'day', opt.weather ?? 'clear');
       else this.decor.setTimeOfDay(opt.timeOfDay ?? 'day');
       this.decor.onSound = (id) => sfx.groundSound(id);
+      this.decor.onVoice = (id) => sfx.worldVoice(id);
       if (lineup && this.decor.walkout) this.startWalkout();
       this.decor.kickoffIn(lineup ? LINEUP_S + 0.15 + (this.decor.walkout?.s ?? 0) : intro ? 0.15 : 0.8);
     }
+    // (What the place itself sounds like, under the crowd: a WORLD's, or nothing.)
+    sfx.setWorldBed(this.decor?.world ? this.decor.world.id : null);
     this.firstYou = !this.demo && !!opt.firstMatch && !this.moment && (opt.humanSide === 0 || opt.humanSide === 1);
     if (!this.demo) {
       this.hud = new Hud(
@@ -1020,12 +1027,22 @@ export class MatchSession {
     if (this.decor && this.decor.walkT >= 0) return;
     const t = this.match.teams[side];
     const kit = this.opt.kits[side];
+    if (this.opt.freeTry) {
+      this.freeTryPlate(side);
+      return;
+    }
     const cap = this.match.players[this.captainIdx(side)];
     const title = side === this.match.cfg.humanSide ? this.opt.clubTitle : undefined;
     const captain = cap ? `CAPTAIN ${surname(cap.def.name).toUpperCase()}` : '';
     const line = [captain, title?.title].filter(Boolean).join(' / ');
     this.present?.showPlate('LINE UP', t.name.toUpperCase(), line, crestSvg(t.name, t.short, kit, 3), title?.color ?? cssHex(kit.shirt));
     this.hud?.setSkippable(true);
+  }
+
+  /** What your team is wearing today, and that it is only lent: nobody should wonder why he is a robot. */
+  private freeTryPlate(side: Side, seconds = 0): void {
+    const t = this.match.teams[side];
+    this.present?.showPlate("TODAY'S FREE TRY", this.opt.freeTry ?? '', 'FREE FOR THIS MATCH ONLY', crestSvg(t.name, t.short, this.opt.kits[side], 3), 'var(--yellow)', seconds);
   }
 
   /** The line-up, a frame at a time; a tap, a click or a button moves on to the fly-in. */
@@ -1475,6 +1492,11 @@ export class MatchSession {
     f.interlude = this.interlude?.kind ?? '';
     f.goalSkipped = this.replayDone;
     ss.frame(f);
+  }
+
+  /** A match whose end is worth a scene of its own: a cup tie, a derby. An ordinary one goes straight to its man of the match. */
+  private get bigEnd(): boolean {
+    return !!this.opt.knockout || this.opt.occasion === 'derby' || this.opt.occasion === 'cup';
   }
 
   /** Staged scenes round the match are for one player against the AI: never online, the demo, or a Football Moment. */
@@ -1972,7 +1994,11 @@ export class MatchSession {
       const before = m.teamPlayers(side).map((p) => p.def);
       m.aiSubs(side, 2);
       m.teamPlayers(side).forEach((p, i) => {
-        if (p.def !== before[i]) this.view.replacePlayer(p.idx, p.def, this.opt.kits[side]);
+        if (p.def === before[i]) return;
+        this.view.replacePlayer(p.idx, p.def, this.opt.kits[side]);
+        // (Made in the dressing room: the teams simply come out changed. Shown at the touchline, two of their changes took
+        // the kick-off away again for five seconds, just as its prompt had come up.)
+        if (this.wearing) this.wearing[p.idx] = p.def;
       });
     }
     // (The high shot the menu was over is where the lens comes down from.)
@@ -2444,6 +2470,8 @@ export class MatchSession {
     this.stadium.update(dt, this.time);
     // (The mascot's cutaway, under a second, may take the lens during a goal celebration only: never a replay, and
     // never a celebration filmed from its own angle, the flip or the shush, whose moment it would cut away from.)
+    // (A WORLD's locals follow the football: render/worldPets.ts. Drawn only.)
+    this.decor?.world?.play(m.ball.pos.x, m.ball.pos.z, m.phase === 'out' || m.phase === 'restart', m.restart?.x ?? m.ball.pos.x, m.restart?.z ?? m.ball.pos.z, !this.replay);
     this.decor?.update(this.paused ? 0 : dt, this.time, m.phase === 'goal' && !this.replay && focus.lockAngle === undefined, this.introLeft > 0, this.cam.focusX, this.cam.focusZ);
     // THE HOME END's tifo: up through the walkout and its cut-scene until the first kick, then lowered and gone.
     this.tifo?.frame(this.paused ? 0 : dt, this.time, this.tifo.on || this.lineupLeft > 0 || this.introLeft > 0 || (m.phase === 'kickoff' && m.clock < 0.5));
@@ -2605,7 +2633,8 @@ export class MatchSession {
     if (m.phase === 'shootout' && !this.so && this.hud) this.startShootoutView();
     if (m.phase === 'fulltime' && !this.finishFired) {
       const lift = !this.demo && !m.shootout && !this.postMatchStoryDone;
-      if (lift && !this.brk && m.phaseT > BREAK_FROM_S && m.phaseT <= FULL_STORY_S) this.startBreak('full');
+      const holdS = this.bigEnd ? FULL_BIG_S : FULL_STORY_S;
+      if (lift && !this.brk && m.phaseT > BREAK_FROM_S && m.phaseT <= holdS) this.startBreak('full');
       if (lift && this.brk) {
         this.hud?.setSkippable(true);
         if (this.brk.age > SCENE_SKIP_GRACE && this.anyPress) {
@@ -2613,20 +2642,21 @@ export class MatchSession {
           return;
         }
       }
-      if (m.phaseT <= (m.shootout ? SHOOTOUT_HOLD_S : FULL_STORY_S - early)) return;
+      if (m.phaseT <= (m.shootout ? SHOOTOUT_HOLD_S : holdS - early)) return;
       if (this.demo) {
         this.finishFired = true;
         return;
       }
-      // One story of how it ended (the win, the beaten side, a draw's handshakes), then the man of the match, then the
-      // result: each behind one wipe, and a tap at any point goes straight to the result.
+      // The man of the match, then the result, about seven seconds after the whistle. A big match (a cup tie, a derby) has
+      // one story of how it ended before him (the win, the beaten side, a draw's handshakes): eight. Each behind one wipe,
+      // and a tap at any point goes straight to the result.
       if (!this.postMatchStoryDone || !this.sportsmanshipDone) {
         this.postMatchStoryDone = this.sportsmanshipDone = true;
         const human = m.cfg.humanSide;
         const kind: MatchInterludeKind = human < 0 || m.score[0] === m.score[1] ? 'sportsmanship'
           : m.score[human as Side] > m.score[(1 - human) as Side] ? 'victory' : 'debrief';
         if (this.canStory()) {
-          this.cutVia(() => { if (!this.startMatchInterlude(kind)) this.flow(0); }, { skip: () => this.toResult() });
+          this.cutVia(() => { if (!this.bigEnd || !this.startMatchInterlude(kind)) this.flow(0); }, { skip: () => this.toResult() });
           return;
         }
       }
@@ -5239,6 +5269,7 @@ export class MatchSession {
       const mesh = o as THREE.Mesh;
       if (mesh.geometry) mesh.geometry.dispose();
     });
+    if (this.decor?.world) sfx.setWorldBed(null);
     this.decor?.dispose();
     this.fun?.dispose();
     this.gaspUi?.dispose();

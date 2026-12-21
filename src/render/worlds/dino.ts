@@ -194,12 +194,12 @@ function build(w: WorldBuild): WorldLife {
       flower(still, x + 1.6 * k, y, z + 0.6, 1.1 * k, i % 2 ? 0xff5f8a : 0xffa03a);
     }
   };
-  site.belt(4.8, 3, (x, z, low, row) => {
+  site.belt(site.level < 2 ? 5.2 : 4.8, 3, (x, z, low, row) => {
     const i = Math.floor(rng.next() * 90);
     if (low) { if (i % 2) fern(still, x, -0.1, z, 1 + rng.next() * 0.4, i); else flower(still, x, -0.1, z, 1.4, [0xff5f8a, 0xffa03a, 0xc86af0][i % 3]); }
     else plant(x, z, 1 + rng.next() * 0.3 + row * 0.14, i);
   });
-  site.scatter(96, [-190, 190, -190, 160], 8.5, (x, z, i) => { if (Math.abs(z + 92) > 13 || Math.abs(x) > 96) plant(x, z, site.low(x, z) ? 1.05 : 1.6 + rng.next() * 1.1, i); });
+  site.scatter(site.level < 3 ? 88 : 96, [-190, 190, -190, 160], 8.5, (x, z, i) => { if (Math.abs(z + 92) > 13 || Math.abs(x) > 96) plant(x, z, site.low(x, z) ? 1.05 : 1.6 + rng.next() * 1.1, i); });
   site.scatter(34, [-96, 96, 56, 116], 7, (x, z, i) => { plant(x, z, 1.5, i % 5 ? 6 : 8); });
 
   // ---- long necks: three behind the far stand, one behind the near side; legs of their own
@@ -312,16 +312,16 @@ function build(w: WorldBuild): WorldLife {
 
 const day: WorldMood = {
   skyTop: 0x3fb8e0, skyMid: 0x9fe0ea, skyBottom: 0xfff0c8, fog: 0xd8ecd8, near: 230, far: 620, hemi: 0xe4f6ff, ground: 0x8a9a5a,
-  land: [1, 1, 0.98], glow: 1, lawn: [0.86, 0.98, 0.72], stand: [1.02, 1, 0.95],
+  land: [1, 1, 0.98], glow: 1, lawn: [0.77, 0.88, 0.65], stand: [1.02, 1, 0.95],
 };
 export const DINO: WorldDef = {
   sound: 'volcano',
   moods: {
     day,
-    sunset: { ...day, heaven: [1, 0.78, 0.66], skyTop: 0x5a3a9a, skyMid: 0xff7a4a, skyBottom: 0xffc45a, fog: 0xff9a5a, land: [0.96, 0.86, 0.9], lawn: [0.94, 0.98, 0.9], stand: [1, 0.95, 0.95] },
-    night: { ...day, heaven: [0.26, 0.24, 0.4], skyTop: 0x0a1230, skyMid: 0x2a1c48, skyBottom: 0x7a2f3a, fog: 0x2c2040, hemi: 0x7a7ac0, ground: 0x3a2a2a, land: [0.2, 0.22, 0.32], glow: 1.1, lawn: [0.92, 1, 0.9] },
+    sunset: { ...day, heaven: [1, 0.78, 0.66], skyTop: 0x5a3a9a, skyMid: 0xff7a4a, skyBottom: 0xffc45a, fog: 0xff9a5a, land: [0.96, 0.86, 0.9], lawn: [0.86, 0.9, 0.83], stand: [1, 0.95, 0.95] },
+    night: { ...day, heaven: [0.26, 0.24, 0.4], skyTop: 0x0a1230, skyMid: 0x2a1c48, skyBottom: 0x7a2f3a, fog: 0x2c2040, hemi: 0x7a7ac0, ground: 0x3a2a2a, land: [0.2, 0.22, 0.32], glow: 1.1, lawn: [0.85, 0.92, 0.83] },
   },
-  motes: { n: 46, size: [0.12, 0.24], vy: [-0.8, 0.5], drift: [0.7, 0.3], wander: 1.6, colors: [0xffe98a, 0xb8f07a, 0xffc05a], alpha: 0.8, glint: true },
+  motes: { n: 54, size: [0.08, 0.15], vy: [-0.8, 0.5], drift: [0.7, 0.3], wander: 1.6, colors: [0xdcc84a, 0x9ad85a, 0xe8a03c], alpha: 0.85, glint: true },
   // (Rain in the jungle, yes; snow, never.)
   weather: (k) => (k === 'snow' || k === 'blizzard' ? 'overcast' : k),
   build,

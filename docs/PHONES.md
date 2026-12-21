@@ -36,7 +36,7 @@ Create them with **exactly** these ids in App Store Connect and in Play Console.
 | `bl.set.castle` | Non-consumable / one-time | $9.99 | Kingdom Set: a stadium world (Castle Kingdom), a team of knights, a dragon walkout, a celebration, a goal song, 300 gems |
 | `bl.set.pirate` | Non-consumable / one-time | $6.99 | Pirate Set: a team of pirates, two big celebrations, a goal song, 300 gems |
 | `bl.set.alien` | Non-consumable / one-time | $6.99 | Alien Set: a team of aliens, a big celebration, a goal song, 300 gems |
-| `bl.set.rock` | Non-consumable / one-time | $6.99 | Skeleton Rock Set: a team of skeletons, a big celebration, a goal song, 300 gems |
+| `bl.set.rock` | Non-consumable / one-time | $6.99 | Skeleton Set: a team of skeletons, a big celebration, a goal song, 300 gems |
 | `bl.set.showstopper` | Non-consumable / one-time | $4.99 | Showstoppers: four big celebrations |
 | `bl.pass` | Consumable / one-time | $3.99 | Club Pass, one 30 day season |
 | `bl.gems.100` | Consumable / one-time | $0.99 | 100 gems |

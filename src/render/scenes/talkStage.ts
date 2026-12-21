@@ -347,7 +347,8 @@ export class TalkStage extends SceneStage {
       const k = smooth(0, F.kick, t);
       this.look3(BOSS.x + 1.15, 0.85, 3.0 - 0.35 * k, BOSS.x + 0.28, 0.98, BOSS.z, 31);
     } else if (t < F.out + 0.35) {
-      this.look3(0.35, 1.25, lerp(4.5, 4.1, ramp(F.wall, F.out, t)), 0.6, 1.25, BENCH_Z, 34);
+      // (Wide enough for him as well, hopping: never half a manager at the edge of it.)
+      this.look3(-0.35, 1.3, lerp(5.0, 4.6, ramp(F.wall, F.out, t)), -0.1, 1.2, BENCH_Z, 34);
       this.shake(t, F.wall, 0.07);
       this.shake(t, F.up, 0.05);
     } else {
@@ -398,7 +399,7 @@ export class TalkStage extends SceneStage {
     if (t < C.nod - 0.1) {
       const k = smooth(0, C.nod, t);
       this.look3(BOARD.x + 1.6, 1.55, lerp(3.2, 2.7, k), BOARD.x + 0.42, 1.5, BOARD.z, 34);
-    } else this.look3(0.35, 1.3, lerp(4.5, 4.1, ramp(C.nod, C.end, t)), 0.6, 1.2, BENCH_Z, 34);
+    } else this.look3(-0.5, 1.35, lerp(5.1, 4.6, ramp(C.nod, C.end, t)), -0.32, 1.14, BENCH_Z, 34);
   }
 
   private laugh(t: number): void {
@@ -485,7 +486,8 @@ export class TalkStage extends SceneStage {
       m.apply();
     });
     if (t < L.roll) this.look3(-1.3, 1.05, 3.7, lerp(-2.3, -1.5, smooth(0, L.floor, t)), 0.95, BOSS.z, 38);
-    else this.look3(lerp(-0.7, -0.9, ramp(L.roll, L.end, t)), 1.3, lerp(5.0, 4.4, smooth(L.roll, L.end, t)), -0.55, 1.05, -1.4, 37);
+    // (Him in the bucket just left of the middle, the two on the floor right of him, and the plate in the corner nobody is in.)
+    else this.look3(lerp(-1.1, -1.5, ramp(L.roll, L.end, t)), 1.3, lerp(5.0, 4.5, smooth(L.roll, L.end, t)), lerp(-0.9, -1.3, ramp(L.roll, L.end, t)), 1.0, -1.4, 37);
     this.shake(t, L.floor, 0.06);
   }
 }

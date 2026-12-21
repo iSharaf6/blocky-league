@@ -882,17 +882,17 @@ export interface Challenge {
 /** Every daily challenge; three are drawn a day. */
 export const CHALLENGE_POOL: readonly Challenge[] = [
   { id: 'goals2', text: 'Score 2 goals', kind: 'goals', goal: 2, coins: 120 },
-  { id: 'goals3', text: 'Score a hat-trick in one match', kind: 'goalsOne', goal: 3, coins: 220 },
+  { id: 'goals3', text: 'Score 3 in one match', kind: 'goalsOne', goal: 3, coins: 220 },
   { id: 'headers2', text: 'Score 2 headers', kind: 'headers', goal: 2, coins: 180 },
   { id: 'blitzWin', text: 'Win a Blitz match', kind: 'blitzWins', goal: 1, coins: 150 },
   { id: 'passes30', text: 'Complete 30 passes', kind: 'passes', goal: 30, coins: 100 },
   { id: 'cleanWin', text: 'Win without conceding', kind: 'cleanWins', goal: 1, coins: 160 },
-  { id: 'longGoal', text: 'Score from outside the box', kind: 'longGoals', goal: 1, coins: 160 },
+  { id: 'longGoal', text: 'Score from long range', kind: 'longGoals', goal: 1, coins: 160 },
   { id: 'tackles5', text: 'Win 5 tackles', kind: 'tackles', goal: 5, coins: 100 },
   { id: 'wins2', text: 'Win 2 matches', kind: 'wins', goal: 2, coins: 170 },
   { id: 'skills3', text: 'Pull off 3 skill moves', kind: 'skills', goal: 3, coins: 120 },
   { id: 'assists2', text: 'Set up 2 goals', kind: 'assists', goal: 2, coins: 140 },
-  { id: 'powerups3', text: 'Grab 3 power-ups in Blitz', kind: 'powerups', goal: 3, coins: 120 },
+  { id: 'powerups3', text: 'Grab 3 Blitz power ups', kind: 'powerups', goal: 3, coins: 120 },
   { id: 'motm', text: 'Be Man of the Match', kind: 'motm', goal: 1, coins: 150 },
   { id: 'hardWin', text: 'Win on Hard or Legend', kind: 'hardWins', goal: 1, coins: 220 },
 ];

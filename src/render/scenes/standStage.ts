@@ -25,7 +25,8 @@ function spotOf(id: PartId, screen: { x: number; y: number } | null): Spot {
     case 'near': return { ...pitch, x: 0, z: HALF_W - 3, yaw: Math.PI, up: 3.4, back: 13 };
     case 'north': return { ...pitch, x: -(HALF_L - 5.5), z: 14, yaw: Math.PI / 2, up: 6, back: 15 };
     case 'south': return { ...pitch, x: HALF_L - 5.5, z: 14, yaw: -Math.PI / 2, up: 6, back: 15 };
-    case 'lights': return { ...pitch, x: -(HALF_L - 13), z: -(HALF_W - 8), yaw: Math.PI / 4, up: 12, back: 15 };
+    // (From where the whole mast stands clear of the end of the main stand.)
+    case 'lights': return { ...pitch, x: -(HALF_L - 4), z: -(HALF_W - 14), yaw: 0.516, up: 12, back: 15 };
     case 'screen': return { ...pitch, x: (screen?.x ?? HALF_L + 8) - 27, z: 0, yaw: -Math.PI / 2, up: Math.max(6, (screen?.y ?? 14) * 0.66), back: 13 };
     case 'store': case 'fanzone': case 'training': case 'academy': {
       const p = partSpot(id) ?? { x: 0, z: 0 };
@@ -67,7 +68,7 @@ export class StandStage extends SceneStage {
     super(look, 'night');
     const kit = club.kit;
     const trim = trimColour(kit);
-    this.ground = new SceneGround(this.scene, this.cam, club, look, { time: 'night', crowd: 1, stand: part === 'main' });
+    this.ground = new SceneGround(this.scene, this.cam, club, look, { time: 'night', crowd: 1 });
     const an = this.ground.stadium.decorAnchors();
     const at = (this.at = spotOf(part, an.screen ?? null));
     this.moveTo(at.x, at.y, at.z, at.yaw, 8);
@@ -235,9 +236,15 @@ export class StandStage extends SceneStage {
       this.shake(t, S.fall, 0.03);
     } else {
       const { up, back } = this.at;
-      const k = smooth(S.lights - 0.1, S.end, t);
-      // (They end up right of the middle: the plate has the left.)
-      this.look3(lerp(1.4, -1.3, k), lerp(1.5, 1.8, k), lerp(back - 5.5, back - 3.5, k), lerp(-0.4, -2.6, k), lerp(up * 0.86, up * 0.6, k), -7, wide ? 42 : 48);
+      const k = smooth(S.lights + 0.2, S.roar + 1.2, t);
+      if (up <= 6.5) {
+        // Up at the thing as its lights come on; then in on the people in front of it, their faces and the full stand behind
+        // them in one picture. (They end up right of the middle: the plate has the left.)
+        this.look3(lerp(1.2, -1.0, k), lerp(1.5, 1.05, k), lerp(back - 5.5, Math.min(7.2, back - 5), k), lerp(-0.4, -2.15, k), lerp(up * 0.86, Math.min(up * 0.6, 3.5), k), -7, wide ? 42 : 48);
+      } else if (up === 12) {
+        // (A mast: low at their feet, so the lamps at the top of it and the faces at the bottom are both in.)
+        this.look3(lerp(0.9, -0.9, k), 0.95, lerp(8.6, 7.0, k), lerp(-0.4, -3.1, k), lerp(4.6, 4.1, k), -7, 50);
+      } else this.look3(lerp(1.4, -1.3, k), lerp(1.5, 1.8, k), lerp(back - 5.5, back - 3.5, k), lerp(-0.4, -2.6, k), lerp(up * 0.86, up * 0.6, k), -7, wide ? 42 : 48);
       this.shake(t, S.roar, 0.05);
     }
   }

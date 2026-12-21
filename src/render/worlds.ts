@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { WorldVoice } from '../audio/worldSound';
 import { crestFor, crestPixels } from '../core/crest';
 import { stripeSafeSecond } from '../core/noStripeClash';
 import { Rng } from '../core/rng';
@@ -8,7 +9,10 @@ import { mix } from './palette';
 import type { DecorAnchors } from './stadiumStyle';
 import type { TimeOfDay } from './world';
 import { Motes, Shape, glowMaterial, litMaterial, sheerMaterial, type Burst, type WorldClock } from './worldKit';
-import { siteOf, type GroundSound, type WorldDef, type WorldLife, type WorldMood, type WorldShot } from './worldSite';
+import { LAWNS, WorldLawn } from './worldLawn';
+import { PET_OF, WorldPets } from './worldPets';
+import { siteOf, type GroundSound, type WorldBuild, type WorldDef, type WorldLife, type WorldMood, type WorldShot } from './worldSite';
+import { dressInside } from './worldTrim';
 import { CANDY } from './worlds/candy';
 import { CASTLE } from './worlds/castle';
 import { DINO } from './worlds/dino';
@@ -75,6 +79,10 @@ export class WorldScene {
   private readonly frees: { dispose(): void }[] = [];
   private readonly bursts: Burst[] = [];
   private readonly life: WorldLife;
+  /** Its turf, and whoever's shadow goes over it: what a match in this world looks like while the ball is in play. */
+  readonly lawn: WorldLawn | null;
+  /** The locals along the edge of the pitch, who follow the ball (one draw). */
+  readonly pets: WorldPets | null;
   private readonly motes: Motes;
   private readonly lit: THREE.MeshLambertMaterial[] = [];
   private readonly shine: THREE.MeshBasicMaterial[] = [];
@@ -83,8 +91,9 @@ export class WorldScene {
   /** How far the weather has greyed its sky (0..1). */
   private grey = 0;
   private snowing = false;
-  /** Triangles and draws, for the tests. */
+  /** Triangles and draws, for the tests; and how many of them dress the inside of the ground. */
   readonly tris: number;
+  readonly inside: number;
   private readonly shot: WorldShot = { px: 0, py: 0, pz: 0, tx: 0, ty: 0, tz: 0, fov: 40 };
   private readonly dir = new THREE.Vector3();
   private readonly aim = new THREE.Vector3();
@@ -100,7 +109,7 @@ export class WorldScene {
     const parts = { still: new Shape(), live: new Shape(true), glow: new Shape(true), sky: new Shape(true), beam: new Shape(true, true) };
     const shirt2 = stripeSafeSecond(style.shirt, style.shirt2);
     const crest = crestPixels(style.crest ?? crestFor(style.name ?? '', style.short.slice(0, 3), { shirt: style.shirt, shirt2: style.shirt2 }), style.short, style.name ?? '');
-    this.life = this.def.build({
+    const site: WorldBuild = {
       parts, site: siteOf(a, rng), club: { shirt: style.shirt, shirt2, crest }, rng, clock: this.clock, anchors: a,
       own: (o) => {
         this.group.add(o);
@@ -112,7 +121,12 @@ export class WorldScene {
         this.group.add(b.mesh);
         return b;
       },
-    });
+    };
+    this.life = this.def.build(site);
+    // (Inside the ground: the tops of the boards, the big screen, the visitors among the fans.)
+    const bare = parts.still.tris + parts.live.tris + parts.glow.tris + parts.beam.tris;
+    dressInside(id, site);
+    this.inside = parts.still.tris + parts.live.tris + parts.glow.tris + parts.beam.tris - bare;
     let tris = 0;
     const put = (s: Shape, m: THREE.Material, order = 0): void => {
       this.mats.push(m);
@@ -127,6 +141,7 @@ export class WorldScene {
       mesh.renderOrder = order;
       this.group.add(mesh);
     };
+    for (const s of [parts.still, parts.live, parts.glow]) s.unseen();
     const land = litMaterial(this.clock, false);
     const live = litMaterial(this.clock, true);
     const glow = glowMaterial(this.clock);
@@ -138,6 +153,10 @@ export class WorldScene {
     this.heaven = glowMaterial(this.clock, true);
     put(parts.sky, this.heaven);
     put(parts.beam, sheerMaterial(this.clock, true), 5);
+    // (Drawn by the lawn's own material: not one draw or triangle more. The shop's model of a ground has none.)
+    this.lawn = a.mats && LAWNS[id] ? new WorldLawn(id, LAWNS[id], a.mats.lawn) : null;
+    this.pets = a.mats && PET_OF[id] ? new WorldPets(PET_OF[id], style.shirt, shirt2, this.clock) : null;
+    if (this.pets) a.group.add(this.pets.mesh);
     this.motes = new Motes(this.def.motes, this.clock);
     this.group.add(this.motes.mesh);
     for (const o of this.group.children) if (!parts.still.empty && (o as THREE.Mesh).isMesh && !this.geos.includes((o as THREE.Mesh).geometry)) tris += ((o as THREE.Mesh).geometry.index?.count ?? 0) / 3;
@@ -177,6 +196,8 @@ export class WorldScene {
       }
     }
     this.life.mood?.(tod, m.glow);
+    this.lawn?.setTimeOfDay(tod);
+    this.pets?.setTimeOfDay(tod === 'night');
   }
 
   /** Its sky as it is now: this time of day's, greyer under rain or snow. */
@@ -203,8 +224,21 @@ export class WorldScene {
   }
   private due = -1;
   private dueX = 0;
+  /** Somebody has come over, or one of the locals has had a moment: the match gives it a voice (audio/sfx.ts worldVoice). */
+  set onVoice(f: (id: WorldVoice) => void) {
+    if (this.lawn) this.lawn.onPass = f;
+    if (this.pets) this.pets.onAct = f;
+  }
   /** Its answer has begun: the match gives it its sound. */
   onSound: ((id: GroundSound) => void) | null = null;
+
+  /**
+   * The match this frame, for whoever lives along the pitch: the ball, whether it is dead and where it will be put down,
+   * and whether this is live (a replay changes nothing).
+   */
+  play(x: number, z: number, dead: boolean, sx: number, sz: number, live: boolean): void {
+    this.pets?.play(x, z, dead, sx, sz, live);
+  }
 
   /** One frame. `party`: the ground is celebrating; `x`, `z`: where the lens looks. */
   update(dt: number, party: boolean, x: number, z: number): void {
@@ -216,6 +250,8 @@ export class WorldScene {
       this.onSound?.(this.def.sound);
     }
     this.motes.follow(x, z);
+    this.lawn?.update(dt, x, z);
+    this.pets?.update(dt, x, z, u.uParty.value);
     for (const b of this.bursts) b.update(dt);
     this.life.update?.(dt, u.uT.value, u.uParty.value);
   }
@@ -263,5 +299,7 @@ export class WorldScene {
     for (const b of this.bursts) b.dispose();
     for (const f of this.frees) f.dispose();
     this.motes.dispose();
+    this.lawn?.dispose();
+    this.pets?.dispose();
   }
 }

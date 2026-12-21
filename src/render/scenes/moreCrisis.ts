@@ -29,10 +29,13 @@ const BOY = { x: 0.2, z: 0.4 };
 /** Where they sit: a row along the back wall; then where they stand for the hands; then where they jump. */
 const SEATS: readonly { x: number; f: number }[] = [{ x: -1.9, f: 0.16 }, { x: -0.85, f: 0.06 }, { x: 0.2, f: 0 }, { x: 1.25, f: -0.06 }, { x: 2.3, f: -0.16 }];
 const RING: readonly { x: number; z: number; f: number; up: number }[] = [
-  { x: -0.9, z: 0.05, f: 1.8, up: -2.35 }, { x: -0.86, z: -0.84, f: 1.0, up: -1.45 }, { x: 0.62, z: -1.24, f: -0.42, up: 1.0 }, { x: 1.26, z: -0.8, f: -1.1, up: 1.85 }, { x: 1.36, z: 0.12, f: -1.8, up: 2.7 },
+  // (A horseshoe, open to the lens: every face, every hand and the bucket in one picture, and nobody's back.)
+  { x: -1.42, z: -0.42, f: 1.1, up: -2.35 }, { x: -0.68, z: -1.08, f: 0.5, up: -1.45 }, { x: 1.06, z: -1.08, f: -0.5, up: 1.0 }, { x: 1.84, z: -0.5, f: -1.05, up: 1.85 }, { x: 2.16, z: 0.36, f: -1.25, up: 2.7 },
 ];
 const BOSS0 = { x: -2.95, z: -0.35 };
-const BUCKET = { x: 1.95, z: 0.75 };
+/** Where the manager's hand goes in from: the back of the horseshoe, facing us, right by the leak. */
+const BOSS1 = { x: 0.2, z: -1.36 };
+const BUCKET = { x: 1.1, z: 0.34 };
 
 export class CrisisStage extends MoreStage {
   private readonly team: Man[] = [];
@@ -159,7 +162,7 @@ export class CrisisStage extends MoreStage {
     this.fuse();
     const bits: Bit[] = [];
     bits.push(...this.confetti(70, X.hup + 0.08, 0, 1.6, -0.2, 5, [c1, trim, GOLD, 0xffffff], 5.2));
-    for (let i = 0; i < 10; i++) bits.push(bit({ t0: X.plink, life: 0.45, x: -0.12, y: 1.5, z: -0.85, vx: (this.rnd() - 0.5) * 2.4, vy: 0.8 + this.rnd() * 1.4, vz: this.rnd() * 1.6, size: 0.06, color: 0x9fe0ff, floor: 0 }));
+    for (let i = 0; i < 10; i++) bits.push(bit({ t0: X.plink, life: 0.45, x: BOSS1.x, y: 1.5, z: BOSS1.z + 0.42, vx: (this.rnd() - 0.5) * 2.4, vy: 0.8 + this.rnd() * 1.4, vz: this.rnd() * 1.6, size: 0.06, color: 0x9fe0ff, floor: 0 }));
     this.bits(bits);
   }
 
@@ -189,7 +192,8 @@ export class CrisisStage extends MoreStage {
 
     // ---- the drips: one in the bucket, and one on the manager
     const fallS = 0.62;
-    const beats: readonly number[] = [X.drip1, X.drip1 + 1.1];
+    // (One more into the bucket as the hands go in, so everybody knows where the next one is going. It is not.)
+    const beats: readonly number[] = [X.drip1, X.drip1 + 1.1, X.hands + 0.12];
     let shown = false;
     let rip = 9;
     for (const at of beats) {
@@ -218,12 +222,15 @@ export class CrisisStage extends MoreStage {
       arm(a, true, 1.3 * out, 0.02, 0.12);
       arm(a, false, 0.1, 0.2);
       lean(a, 0.16 * out);
-      mf = lerp(1.15, 0.42, smooth(X.lift + 0.3, X.hands, t));
+      mf = lerp(1.15, 0.0, smooth(X.lift + 0.3, X.hands, t));
       if (stand > 0 && stand < 1) { stride(b, stand * 2.2, 0.35); arm(b, true, a[17], 0.02, 0.12); blend(a, a, b, 0.8); }
     }
     const nose = X.plink;
     const wet = bump(nose, 0.5, t);
-    if (wet > 0) { head(a, 0.25 * wet, 0, 0.12 * Math.sin(t * 40) * wet); }
+    // (He looks up at the hole over the bucket, waiting for it. Wrong hole.)
+    const wait = smooth(X.hands + 0.2, X.hands + 0.4, t) * (1 - smooth(nose - 0.02, nose + 0.05, t));
+    if (wait > 0) head(a, -0.12 * wait, 0.32 * wait);
+    if (wet > 0) { head(a, 0.12 * wet, 0, 0.12 * Math.sin(t * 40) * wet); }
     const dip = smooth(X.hup - 0.42, X.hup - 0.12, t) * (1 - smooth(X.hup - 0.06, X.hup + 0.05, t));
     const up = easeOut(X.hup - 0.06, X.hup + 0.14, t);
     const huddle = (p: Float32Array, i: number): number => {
@@ -236,7 +243,7 @@ export class CrisisStage extends MoreStage {
     };
     const my = huddle(a, 1);
     m.p.set(a);
-    m.put(lerp(lerp(bx0, -0.26, stand), -0.6, up), lerp(bz0, -1.26, stand), lerp(mf, 0.05, up), my);
+    m.put(lerp(lerp(bx0, BOSS1.x, stand), -0.6, up), lerp(bz0, BOSS1.z, stand), lerp(mf, 0.05, up), my);
     m.face(t < X.back ? 'sad' : t < nose ? 'happy' : t < nose + 0.42 ? 'shock' : up > 0 ? 'joy' : 'happy');
     m.apply();
     // (The drip that finds him.)
@@ -245,7 +252,7 @@ export class CrisisStage extends MoreStage {
       this.onHead(m, 4.9, 3.6, 0, v);
       shown = true;
       this.drop.position.set(v.x, u2 < 0 ? 3.56 : Math.max(v.y, 3.56 - (3.56 - v.y) * (u2 / 0.5) ** 2), v.z);
-      this.drop.scale.setScalar(u2 < 0 ? 1.2 * (1 + u2 / 0.5) : 1.2);
+      this.drop.scale.setScalar(u2 < 0 ? 1.7 * (1 + u2 / 0.5) : 1.7);
     }
     this.drop.visible = shown;
     this.ripple.visible = rip < 0.4;
@@ -274,7 +281,7 @@ export class CrisisStage extends MoreStage {
         stride(b, go * 0.9, 0.3);
         if (go >= 1) idle(b, t, i);
         const right = Math.sin(r.f) > 0 ? true : false;
-        arm(b, right, 1.42 * smooth(0.5, 1, go) + 0.03 * Math.sin(t * 9 + i), 0.02, 0.05);
+        arm(b, right, 1.62 * smooth(0.5, 1, go) + 0.03 * Math.sin(t * 9 + i), 0.02, 0.05);
         arm(b, !right, 0.15, 0.2);
         lean(b, 0.26 * smooth(0.5, 1, go));
         head(b, 0.0, 0);
@@ -315,13 +322,14 @@ export class CrisisStage extends MoreStage {
       arm(b, false, 1.7 * smooth(0.7, 1, join), 0.02, 0.1);
       head(b, -0.24);
       blend(a, a, b, down_);
-      cx = lerp(BOY.x, 0.86, smooth(0, 1, join));
-      cz = lerp(BOY.z, 0.72, smooth(0, 1, join));
+      cx = lerp(BOY.x, -0.84, smooth(0, 1, join));
+      cz = lerp(BOY.z, 0.42, smooth(0, 1, join));
       cy = 0.05 * (1 - down_);
-      cf = lerp(Math.PI, Math.PI + 0.5, smooth(0.4, 1, join));
+      // (In on the end of the line, side on, so you can see him look up at them all.)
+      cf = lerp(Math.PI, Math.PI - 1.75, smooth(0.4, 1, join));
     }
     const y = join >= 1 ? huddle(a, 2) : 0;
-    if (up > 0) { cf = lerp(Math.PI + 0.5, Math.PI * 2, up); cx = lerp(0.86, 0.2, up); }
+    if (up > 0) { cf = lerp(Math.PI - 1.75, 0, up); cx = lerp(-0.84, 0.2, up); }
     c.p.set(a);
     c.put(cx, cz, cf, cy + y * 1.15);
     c.at.visible = t > X.door - 0.2;
@@ -358,10 +366,10 @@ export class CrisisStage extends MoreStage {
       const k = smooth(X.back, X.lift + 0.3, t);
       this.look3(lerp(0.35, 0.2, k), 1.42, lerp(3.3, 3.0, k), 0.2, 1.05, -1.8, wide ? 38 : 45);
     } else {
-      // In at the gap in the ring for the hands; back and low as they go up.
+      // Over the open end of the horseshoe for the hands, the leak and his nose; back and low as they go up.
       const k = smooth(X.lift + 0.3, X.hands + 0.5, t);
       const l = smooth(X.hup - 0.3, X.hup + 0.12, t);
-      this.look3(lerp(lerp(0.0, -0.12, k), 0.2, l), lerp(lerp(1.6, 1.62, k), 1.05, l), lerp(lerp(4.2, 3.4, k), 5.2, l), lerp(lerp(0.2, 0.24, k), 0.22, l), lerp(lerp(1.15, 1.06, k), 1.36, l), lerp(-0.4, -0.5, l), lerp(wide ? 36 : 42, wide ? 36 : 43, l));
+      this.look3(lerp(lerp(0.25, 0.3, k), 0.2, l), lerp(lerp(1.7, 2.02, k), 1.05, l), lerp(lerp(4.3, 4.35, k), 5.2, l), lerp(lerp(0.2, 0.32, k), 0.22, l), lerp(lerp(1.15, 1.12, k), 1.36, l), lerp(-0.5, -0.5, l), lerp(wide ? 36 : 42, wide ? 36 : 43, l));
       this.shake(t, X.hup, 0.05);
     }
   }

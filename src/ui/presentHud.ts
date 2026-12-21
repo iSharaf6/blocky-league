@@ -64,6 +64,7 @@ export class PresentHud {
   private readonly callIcon: HTMLElement;
   private readonly callTitle: HTMLElement;
   private readonly callLine: HTMLElement;
+  private plateLeft = 0;
   private callLeft = 0;
   private readonly score: HTMLDivElement;
 
@@ -204,9 +205,10 @@ export class PresentHud {
 
   /**
    * The lower-third plate: a small tag over a title and one line. `art`: markup for its left end (a crest); `accent`:
-   * a CSS colour for the stripe (the club's shirt).
+   * a CSS colour for the stripe (the club's shirt). `seconds`: it goes by itself after that (0: when it is told to).
    */
-  showPlate(tag: string, title: string, line = '', art = '', accent = ''): void {
+  showPlate(tag: string, title: string, line = '', art = '', accent = '', seconds = 0): void {
+    this.plateLeft = seconds;
     this.plateTag.textContent = tag;
     this.plateTitle.textContent = title;
     this.plateSub.textContent = line;
@@ -220,6 +222,7 @@ export class PresentHud {
   }
 
   hidePlate(): void {
+    this.plateLeft = 0;
     this.plate.classList.remove('on');
   }
 
@@ -230,6 +233,7 @@ export class PresentHud {
   update(dt: number): void {
     if (this.chantLeft > 0 && (this.chantLeft -= dt) <= 0) this.chant.classList.remove('on');
     if (this.callLeft > 0 && (this.callLeft -= dt) <= 0) this.endCall();
+    if (this.plateLeft > 0 && (this.plateLeft -= dt) <= 0) this.hidePlate();
   }
 
   dispose(): void {

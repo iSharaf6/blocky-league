@@ -1,21 +1,27 @@
 import * as THREE from 'three';
 import { bounce, bump, easeIn, easeOut, lerp, ramp, smooth } from '../../game/scenes/core';
-import { SOLD as S } from '../../game/scenes/scripts';
+import { SOLD as S, type Farewell } from '../../game/scenes/scripts';
 import type { PlayerDef } from '../../sim/types';
 import {
   CREAM, GOLD, GOLD_L, INK, Man, SceneStage, arm, arms, bit, blend, cheerPose, clapPose, despairPose, fanKit, fanLook, fitText, head, hip, idle, inkOn, lean, legs, newPose, person,
   rest, sackBoxes, stride, wavePose, type Bit, type StageLook,
 } from '../sceneStage';
+import { VU } from '../characters';
 import { shade } from '../palette';
 import { trimColour } from '../unveilStage';
+import type { BoxBuilder } from '../voxel';
 import { crestOnto, surname } from './paint';
 import type { SceneClub } from './ground';
+import { treeBoxes } from './moreKit';
 import { houses } from './town';
 
 /**
  * SOLD: he comes out of the ground's gates with his suitcase, turns for a last look and a wave, and a sack of coins
- * lands beside him hard enough to spring the case open. A reserve goes with one slow clap from the one fan who came. A star
- * goes with the street full: a banner with his name, fountains of tears, and a small boy who will not let go of his leg.
+ * lands beside him hard enough to spring the case open. Who is there depends on what he did for you (game/scenes/scripts.ts
+ * farewell). A reserve: the kit man, half way through a sandwich, and a pigeon with plans for it. A regular: four of the
+ * people who watched him every week, and a clap. A star, or the captain: the street full, a banner with his name, fountains
+ * of tears, and a small boy who will not let go of his leg. The gates are your own: an old brick wall and green planks until
+ * the first stand goes up.
  */
 
 const GATE_Z = -4.4;
@@ -29,15 +35,20 @@ export class SoldStage extends SceneStage {
   private readonly loot: THREE.Mesh[] = [];
   private readonly sack: THREE.Mesh;
   private readonly doors: THREE.Mesh[] = [];
-  private readonly crowd: { m: Man; act: 'clap' | 'cry' | 'wave' | 'banner'; x: number; z: number; face: number }[] = [];
+  private readonly crowd: { m: Man; act: 'clap' | 'cry' | 'wave' | 'banner' | 'lunch'; x: number; z: number; face: number }[] = [];
   private readonly banner: THREE.Mesh | null = null;
   private readonly boy: Man | null = null;
   private readonly pigeon: THREE.Mesh | null = null;
+  private readonly sandwich: THREE.Mesh | null = null;
+  private readonly star: boolean;
+  private readonly v = new THREE.Vector3();
   private readonly a = newPose();
   private readonly b = newPose();
 
-  constructor(club: SceneClub, who: PlayerDef, private readonly star: boolean, look: StageLook) {
+  constructor(club: SceneClub, who: PlayerDef, size: Farewell, look: StageLook) {
     super(look, 'dusk');
+    const star = (this.star = size === 'star');
+    const park = club.parts ? !club.parts.main : club.level < 1;
     this.shadowAt(0, -1.5, 7);
     const kit = club.kit;
     const c1 = kit.shirt;
@@ -52,24 +63,7 @@ export class SoldStage extends SceneStage {
       for (let x = -15; x <= 15; x += 3) b.box(x, -0.05, 7, 1.5, 0.02, 0.18, 0xf2efe2);
       b.box(0, -0.06, 12.4, 40, 0.12, 2.8, 0xcfc8ba);
       b.box(0, -0.03, 3.05, 40, 0.14, 0.26, 0x9b958a);
-      // (A wall either side of the gate, the club's colour below, a cap along the top.)
-      for (const s of [-1, 1]) {
-        b.box(s * 8.1, 2.3, GATE_Z - 0.5, 13, 4.6, 1, brick);
-        b.box(s * 8.1, 0.6, GATE_Z + 0.03, 13, 1.2, 0.1, c1);
-        b.box(s * 8.1, 1.24, GATE_Z + 0.05, 13, 0.1, 0.14, trim);
-        for (const x of [2.6, 5.4, 8.2]) {
-          b.box(s * x, 2.6, GATE_Z + 0.04, 1.5, 1.7, 0.12, shade(c1, 0.8));
-          b.box(s * x, 2.6, GATE_Z + 0.09, 1.28, 1.48, 0.06, 0x3a4152);
-        }
-        b.box(s * 1.72, 2.05, GATE_Z + 0.12, 0.5, 4.1, 0.6, shade(c1, 0.92), { top: trim });
-      }
-      b.box(0, 4.75, GATE_Z - 0.4, 40, 0.3, 1.3, shade(brick, 0.86), { top: 0xf8f1e2 });
-      b.box(0, 3.55, GATE_Z - 0.4, 3.6, 2.1, 0.9, brick);
-      b.box(0, 2.66, GATE_Z + 0.08, 3.6, 0.32, 0.2, shade(c1, 0.8));
-      // (What you see through the gate: the dark, and a green glow at the end of it.)
-      b.box(0, 1.25, GATE_Z - 1.6, 3, 2.6, 0.1, 0x23303a);
-      b.box(0, 1.0, GATE_Z - 1.5, 1.3, 1.6, 0.06, 0x7fce5a);
-      b.box(0, 0.02, GATE_Z - 0.6, 2.9, 0.03, 2, 0x8f8878);
+      if (park) oldGate(b, c1, () => this.rnd()); else front(b, c1, trim, brick);
     }));
     const sign = this.picture(6.4, 0.95, 90, (g, w, h) => {
       g.fillStyle = hex(c1);
@@ -80,10 +74,17 @@ export class SoldStage extends SceneStage {
       crestOnto(g, club.crest, 8, 6, 74, h - 12);
       fitText(g, club.name.toUpperCase(), w / 2 + 38, h / 2, w - 110, h * 0.6, inkOn(c1));
     });
-    sign.position.set(0, 4.0, GATE_Z + 0.46);
+    if (park) sign.scale.setScalar(0.72);
+    sign.position.set(0, park ? 3.98 : 4.0, GATE_Z + (park ? 0.36 : 0.46));
+    sign.rotation.z = park ? -0.02 : 0;
     this.add(sign);
     for (const s of [-1, 1]) {
       const d = this.prop((b) => {
+        if (park) {
+          for (let i = 0; i < 5; i++) b.box(s * -(0.14 + i * 0.28), 1.25 - 0.05 * (i % 2), 0, 0.27, 2.5 - 0.1 * (i % 2), 0.09, i % 2 ? 0x4f8560 : 0x589269, { top: 0x86b893 });
+          for (const y of [0.5, 2.0]) b.box(s * -0.7, y, 0.07, 1.3, 0.18, 0.06, 0x3f6e4e);
+          return;
+        }
         b.box(s * -0.7, 1.25, 0, 1.4, 2.5, 0.1, 0x3b4356);
         for (const y of [0.5, 1.25, 2.0]) b.box(s * -0.7, y, 0.06, 1.16, 0.56, 0.05, 0x55607a);
       });
@@ -100,9 +101,10 @@ export class SoldStage extends SceneStage {
       for (const s of [-1, 1]) {
         b.box(s * 4.6, 1.8, 2.2, 0.12, 3.6, 0.12, 0x2f3442);
         b.box(s * 4.6, 3.7, 2.2, 0.42, 0.34, 0.42, 0xfff1b8, { top: 0x2f3442 });
-        b.box(s * 3.95, 5.4, GATE_Z - 0.2, 0.07, 1.5, 0.07, 0xe6e6e6);
-        b.box(s * 3.95 + 0.62, 5.8, GATE_Z - 0.2, 1.2, 0.66, 0.04, c1);
-        b.box(s * 3.95 + 0.62, 5.8, GATE_Z - 0.17, 1.2, 0.18, 0.05, trim);
+        const up = park ? 4.2 : 5.4;
+        b.box(s * 3.95, up, GATE_Z - 0.2, 0.07, 1.5, 0.07, 0xe6e6e6);
+        b.box(s * 3.95 + 0.62, up + 0.4, GATE_Z - 0.2, 1.2, 0.66, 0.04, c1);
+        b.box(s * 3.95 + 0.62, up + 0.4, GATE_Z - 0.17, 1.2, 0.18, 0.05, trim);
       }
     }));
 
@@ -128,7 +130,7 @@ export class SoldStage extends SceneStage {
       this.add(this.prop((b) => { b.box(0, 0.17, 0, 0.34, 0.24, 0.24, 0xffffff); b.box(0, 0.17, 0, 0.24, 0.34, 0.24, 0xffffff); b.box(0, 0.17, 0, 0.24, 0.24, 0.34, 0xffffff); b.box(0, 0.17, 0.165, 0.1, 0.1, 0.02, INK); b.box(0.165, 0.17, 0, 0.02, 0.1, 0.1, INK); b.box(0, 0.335, 0, 0.1, 0.02, 0.1, INK); })),
       this.add(this.prop((b) => { b.box(0, 0.1, 0, 0.34, 0.18, 0.24, 0xffd23a, { top: 0xffe27a }); b.box(0.1, 0.28, 0, 0.2, 0.2, 0.2, 0xffd23a, { top: 0xffe27a }); b.box(0.24, 0.26, 0, 0.1, 0.06, 0.14, 0xff8a2b); b.box(0.15, 0.31, 0.105, 0.05, 0.05, 0.02, INK); b.box(-0.2, 0.2, 0, 0.1, 0.1, 0.12, 0xffd23a); })),
     );
-    this.sack = this.add(this.prop((b) => sackBoxes(b, star ? 0.94 : 0.6)));
+    this.sack = this.add(this.prop((b) => sackBoxes(b, star ? 0.94 : size === 'regular' ? 0.74 : 0.6)));
 
     // ---- who came to see him off
     const put = (i: number, act: 'clap' | 'cry' | 'wave' | 'banner', x: number, z: number, face: number, kitI = i): Man => {
@@ -156,8 +158,25 @@ export class SoldStage extends SceneStage {
       // (On two poles, a fan to each.)
       this.banner.add(this.prop((b) => { for (const s of [-1, 1]) b.box(s * 2.2, -0.62, -0.05, 0.07, 2.2, 0.07, 0x8a5a36); }));
       this.boy = this.cast(person('leg-boy', { skin: 3, hair: 0, hairColor: 0, boots: 0xf6f4ec }), fanKit(kit, 0), false, 0.62).ready('cry');
+    } else if (size === 'regular') {
+      // (The four who are always there. A clap, a wave, and home for tea.)
+      put(0, 'clap', 2.75, -1.55, -0.8);
+      put(1, 'wave', 3.85, -2.3, -0.75);
+      put(2, 'clap', -2.7, -1.95, 0.75);
+      if (!this.low) put(3, 'clap', -3.75, -2.6, 0.7);
     } else {
-      put(0, 'clap', 2.55, -1.75, -0.85);
+      // (The kit man came out for some air. He has a sandwich.)
+      const coat = { shirt: 0x9a7b52, shirt2: 0x9a7b52, pattern: 'plain' as const, shorts: 0x9a7b52, socks: 0x4a4d58, gk: 0x9a7b52 };
+      const m = this.cast(person('kit-man', { skin: 1, hair: 5, hairColor: 5, beard: 1, boots: 0x3a2c20 }), coat, false, 0.88).ready('happy', 'shock', 'worry');
+      m.rig.head.add(this.prop((b) => {
+        b.box(0.2 * VU, 9.4 * VU, 0, 10 * VU, 1.6 * VU, 10 * VU, 0x6b6f58, { top: 0x7d8268 });
+        b.box(5.2 * VU, 8.9 * VU, 0, 2.6 * VU, 0.8 * VU, 7.6 * VU, 0x5b5f4a);
+        b.box(4.9 * VU, 2.9 * VU, 0, 0.7 * VU, 1 * VU, 4.4 * VU, 0xf2efe6);
+      }));
+      this.crowd.push({ m, act: 'lunch', x: 2.75, z: -1.2, face: -0.62 });
+      this.sandwich = this.add(this.prop((b) => {
+        b.box(0, 0.05, 0, 0.42, 0.07, 0.3, 0xf3dfb2, { top: 0xfff0cc }); b.box(0, 0.105, 0, 0.45, 0.04, 0.33, 0x6fbf4a); b.box(0, 0.145, 0, 0.43, 0.04, 0.31, 0xf08a7a); b.box(0, 0.18, 0, 0.44, 0.03, 0.32, 0xffd23a); b.box(0, 0.23, 0, 0.42, 0.07, 0.3, 0xe8c98c, { top: 0xf3dfb2 });
+      }));
       this.pigeon = this.add(this.prop((b) => {
         b.box(0, 0.16, 0, 0.3, 0.17, 0.17, 0x9aa3b5, { top: 0xb4bccb });
         b.box(0.15, 0.29, 0, 0.12, 0.14, 0.12, 0x6b7689);
@@ -181,7 +200,7 @@ export class SoldStage extends SceneStage {
         bits.push(bit({ t0: 0.25 + i * 0.14, life: 0.95, x: x + Math.sin(face) * 0.4 + dx * 0.12, y: 1.42, z: z + Math.cos(face) * 0.4 + dz * 0.12, vx: dx * out, vy: 2.1, vz: dz * out, g: 6.5, size: 0.085, color: i % 3 ? 0xa8ecff : 0xffffff, spin: 2 }));
       }
     }
-    const n = star ? (this.low ? 22 : 46) : 14;
+    const n = star ? (this.low ? 22 : 46) : size === 'regular' ? 24 : 14;
     for (let i = 0; i < n; i++) bits.push(bit({
       t0: S.land + this.rnd() * 0.05, life: 1.9, x: SACK.x, y: star ? 1.25 : 0.7, z: SACK.z, vx: (this.rnd() - 0.5) * 4.6, vy: 2.6 + this.rnd() * 3.4, vz: (this.rnd() - 0.35) * 3.6,
       size: 0.17, sz: 0.3, spin: 9, color: i % 3 ? GOLD : GOLD_L, floor: 0.03, stay: true,
@@ -257,9 +276,9 @@ export class SoldStage extends SceneStage {
     for (const { m, act, x: fx, z: fz, face } of this.crowd) {
       const hop = 0.3 * bump(S.land + 0.03, 0.34, t);
       if (act === 'clap') {
-        // (One fan, one slow clap: a clap you can count. In a crowd it is quicker.)
-        clapPose(m.p, t, fx, this.star ? 11 : 5.6);
-        m.face(this.star ? 'sad' : null);
+        // (A clap you can count. In a crowd it is quicker.)
+        clapPose(m.p, t, fx, this.star ? 11 : 7.5);
+        m.face(this.star ? 'sad' : 'happy');
       } else if (act === 'cry') {
         despairPose(this.a, t, fx);
         cheerPose(this.b, t, fx);
@@ -270,7 +289,9 @@ export class SoldStage extends SceneStage {
         m.face('cry');
       } else if (act === 'wave') {
         wavePose(m.p, t + fx, fx < 0);
-        m.face('sad');
+        m.face(this.star ? 'sad' : 'happy');
+      } else if (act === 'lunch') {
+        this.lunch(m, t);
       } else {
         rest(m.p);
         arms(m.p, 1.75, 0.05, 0.3);
@@ -299,11 +320,6 @@ export class SoldStage extends SceneStage {
       b.face('cry');
       b.apply();
     }
-    if (this.pigeon) {
-      const hopIt = smooth(S.land, S.land + 0.9, t);
-      this.pigeon.position.set(-2.1 - 2.6 * hopIt, 0.03 * Math.abs(Math.sin(t * 7)) + 3.2 * hopIt * hopIt, 0.35 - 0.6 * hopIt);
-      this.pigeon.rotation.set(0, lerp(0.35, 2.6, smooth(S.land, S.land + 0.1, t)), t > S.land ? 0.3 * Math.sin(t * 40) : 0.35 * Math.max(0, Math.sin(t * 5)) * -1);
-    }
     // ---- the cuts
     if (t < S.turn) {
       const k = smooth(0, S.turn, t);
@@ -317,11 +333,107 @@ export class SoldStage extends SceneStage {
     } else {
       const k = smooth(S.sack, S.sack + 1.4, t);
       this.faceLight(0.35);
-      this.look3(0.75, 1.15, lerp(5.6, 5.0, k), 0.05, 1.12, -0.7, this.aspect > 1.9 ? 34 : 39);
+      // (He is just right of the middle: the plate has the bottom left, and the case springs open clear of it.)
+      this.look3(0.35, 1.15, lerp(5.7, 5.25, k), lerp(0.05, -0.3, k), 1.14, -0.7, this.aspect > 1.9 ? 34 : 39);
       this.shake(t, S.land, this.star ? 0.12 : 0.05);
     }
     void bounce; void CREAM;
   }
+
+  /**
+   * The kit man and his lunch: a bite, another bite; the sack lands; the sandwich goes up; and the one who has been watching
+   * it all along goes up too, and is not seen again. A look at his hand. A shrug.
+   */
+  private lunch(m: Man, t: number): void {
+    const p = m.p, bird = this.pigeon!, food = this.sandwich!;
+    const go = S.land + 0.04, got = S.land + 0.62;
+    const bite = Math.max(0, Math.sin(t * 4.6));
+    const lost = smooth(go, go + 0.14, t);
+    const shrug = smooth(got + 0.2, got + 0.42, t);
+    idle(p, t, 4);
+    arm(p, true, lerp(lerp(1.15, 1.72, bite), 2.5, lost), 0.05, 0.42 * (1 - lost));
+    arm(p, false, 0.25, 0.2);
+    head(p, 0.06 + 0.1 * bite - 0.42 * lost, 0.12 * Math.sin(t * 1.7), 0);
+    if (shrug > 0) {
+      rest(this.b);
+      arms(this.b, 0.95, 0.95);
+      hip(this.b, 0.03);
+      head(this.b, 0.04, 0.25, 0.2);
+      blend(p, p, this.b, shrug);
+    }
+    m.face(t < go ? null : t < got + 0.3 ? 'shock' : 'worry');
+    // ---- the sandwich: in his fist; up in the air; and then in somebody's beak
+    m.at.updateMatrixWorld(true);
+    m.rig.armR.localToWorld(this.v.set(0.08, -0.42, 0));
+    this.root.worldToLocal(this.v);
+    const u = ramp(go, got, t);
+    const top = { x: 1.55, y: 1.98, z: -0.25 };
+    if (u <= 0) {
+      food.position.copy(this.v);
+      food.rotation.set(0, -0.6, 0.25);
+    } else if (u < 1) {
+      food.position.set(lerp(this.v.x, top.x, u), lerp(1.35, top.y, u) + 1.9 * u * (1 - u), lerp(this.v.z, top.z, u));
+      food.rotation.set(u * 8, -0.6, 0.25 + u * 5);
+    }
+    // ---- the pigeon: along the pavement with one eye on it; up; and away over his head with the lot
+    const walk = smooth(0.2, S.land - 0.3, t);
+    if (t < go) {
+      bird.position.set(lerp(0.75, 1.55, walk), 0.03 * Math.abs(Math.sin(t * 9)), 0.95);
+      bird.rotation.set(0, lerp(0.15, 0.75, walk), 0.42 * smooth(1.2, 1.5, t) - 0.3 * Math.max(0, Math.sin(t * 5)) * (1 - smooth(1.2, 1.5, t)));
+    } else if (u < 1) {
+      bird.position.set(lerp(1.55, top.x, u), lerp(0.05, top.y - 0.1, u * u), lerp(0.95, top.z, u));
+      bird.rotation.set(0.25 * Math.sin(t * 52), 0.9, 0.7);
+    } else {
+      // (It is a big sandwich for a small bird: he sags, and goes off with it in swoops.)
+      const w = t - got;
+      bird.position.set(top.x - 2.1 * w, top.y + 0.1 + 0.06 * Math.sin(w * 11), top.z - 0.5 * w);
+      bird.rotation.set(0.3 * Math.sin(t * 52), Math.PI + 0.25, 0.12);
+      food.position.set(bird.position.x - 0.36, bird.position.y - 0.02, bird.position.z + 0.04);
+      food.rotation.set(0, 0.2, 0.18 * Math.sin(w * 11));
+    }
+  }
+}
+
+/** The front of a ground with a stand behind it: a wall either side of the gate, the club's colour below, a cap along the top. */
+function front(b: BoxBuilder, c1: number, trim: number, brick: number): void {
+  for (const s of [-1, 1]) {
+    b.box(s * 8.1, 2.3, GATE_Z - 0.5, 13, 4.6, 1, brick);
+    b.box(s * 8.1, 0.6, GATE_Z + 0.03, 13, 1.2, 0.1, c1);
+    b.box(s * 8.1, 1.24, GATE_Z + 0.05, 13, 0.1, 0.14, trim);
+    for (const x of [2.6, 5.4, 8.2]) {
+      b.box(s * x, 2.6, GATE_Z + 0.04, 1.5, 1.7, 0.12, shade(c1, 0.8));
+      b.box(s * x, 2.6, GATE_Z + 0.09, 1.28, 1.48, 0.06, 0x3a4152);
+    }
+    b.box(s * 1.72, 2.05, GATE_Z + 0.12, 0.5, 4.1, 0.6, shade(c1, 0.92), { top: trim });
+  }
+  b.box(0, 4.75, GATE_Z - 0.4, 40, 0.3, 1.3, shade(brick, 0.86), { top: 0xf8f1e2 });
+  b.box(0, 3.55, GATE_Z - 0.4, 3.6, 2.1, 0.9, brick);
+  b.box(0, 2.66, GATE_Z + 0.08, 3.6, 0.32, 0.2, shade(c1, 0.8));
+  // (What you see through the gate: the dark, and a green glow at the end of it.)
+  b.box(0, 1.25, GATE_Z - 1.6, 3, 2.6, 0.1, 0x23303a);
+  b.box(0, 1.0, GATE_Z - 1.5, 1.3, 1.6, 0.06, 0x7fce5a);
+  b.box(0, 0.02, GATE_Z - 0.6, 2.9, 0.03, 2, 0x8f8878);
+}
+
+/** ...and before there is one: the old brick wall and its gate (the first day's), a pitch, a goal and some trees through it. */
+function oldGate(b: BoxBuilder, c1: number, rnd: () => number): void {
+  const brick = 0xc98b6b, dark = 0xb67a5c, cap = 0xe6ddca;
+  for (const s of [-1, 1]) {
+    b.box(s * 8.5, 1.7, GATE_Z - 0.3, 13, 3.4, 0.6, brick);
+    for (let i = 0; i < 36; i++) b.box(s * 8.5 - 6.2 + rnd() * 12.4, 0.25 + Math.floor(rnd() * 11) * 0.27, GATE_Z + 0.004, 0.5, 0.2, 0.02, rnd() < 0.5 ? dark : shade(brick, 1.08));
+    b.box(s * 8.5, 3.46, GATE_Z - 0.3, 13.1, 0.14, 0.76, cap);
+    for (let i = 0; i < 9; i++) if ((i * 7 + (s > 0 ? 3 : 0)) % 5 !== 1) b.box(s * 8.5 - 5.78 + i * 1.44, 0.5, GATE_Z + 0.02, 1.44, 1.0 - 0.14 * (i % 3), 0.04, c1);
+    for (let i = 0; i < 12; i++) b.box(s * 8.5 - 5.9 + i * 1.03, 0.09 + 0.05 * (i % 3), GATE_Z + 0.12, 0.2, 0.2 + 0.1 * (i % 3), 0.12, i % 2 ? 0x6fae48 : 0x86c455);
+    b.box(s * 1.74, 2.2, GATE_Z - 0.2, 0.56, 4.4, 0.8, dark, { top: cap });
+    b.box(s * 1.74, 4.48, GATE_Z - 0.2, 0.72, 0.16, 0.96, cap);
+  }
+  b.box(0, 3.98, GATE_Z + 0.28, 4.75, 0.82, 0.12, 0x6e4a28);
+  for (let i = 0; i < 12; i++) b.box(0, -0.05, GATE_Z - 0.65 - 2.4 * (i + 0.5), 60, 0.1, 2.4, i % 2 ? 0x8fce56 : 0x7dbd47);
+  b.box(0, 0.006, GATE_Z - 3, 46, 0.012, 0.14, 0xfbfbf4);
+  for (const s of [-1, 1]) b.box(s * 1.9, 1.05, GATE_Z - 20, 0.14, 2.1, 0.14, 0xffffff);
+  b.box(0, 2.12, GATE_Z - 20, 3.94, 0.14, 0.14, 0xffffff);
+  b.box(0, 0.8, GATE_Z - 24, 50, 0.1, 0.08, 0xf6f4ec); b.box(0, 0.4, GATE_Z - 24, 50, 0.1, 0.08, 0xf6f4ec);
+  for (const [x, z, k] of [[-13, -26, 1.7], [-8, -28, 2], [-3, -27, 1.6], [2.5, -28, 2.1], [8, -26, 1.7], [13, -28, 2.1], [-18, -27, 2.2], [18, -26, 1.8]] as const) treeBoxes(b, x, GATE_Z + z, k, 0x5fbf45);
 }
 
 const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;

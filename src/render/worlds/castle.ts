@@ -345,16 +345,16 @@ function build(w: WorldBuild): WorldLife {
 
 const day: WorldMood = {
   skyTop: 0x4fa8f0, skyMid: 0xa8dcfa, skyBottom: 0xf4f6e0, fog: 0xd2e8f0, near: 230, far: 620, hemi: 0xe0efff, ground: 0x8aa05a,
-  land: [1, 1, 1], glow: 1, lawn: [0.9, 1, 0.9], stand: [1, 1, 0.98],
+  land: [1, 1, 1], glow: 1, lawn: [0.84, 0.93, 0.84], stand: [1, 1, 0.98],
 };
 export const CASTLE: WorldDef = {
   sound: 'dragon',
   moods: {
     day,
-    sunset: { ...day, heaven: [1, 0.82, 0.76], skyTop: 0x6a5ad0, skyMid: 0xffa07a, skyBottom: 0xffdc9a, fog: 0xffc49a, land: [0.96, 0.9, 0.94], lawn: [1, 1, 1] },
-    night: { ...day, heaven: [0.24, 0.3, 0.5], skyTop: 0x0c1440, skyMid: 0x243a80, skyBottom: 0x5a6ab0, fog: 0x1c2c5c, hemi: 0x7a90d8, ground: 0x2a3428, land: [0.2, 0.23, 0.36], glow: 1.12, lawn: [0.95, 1, 1.05] },
+    sunset: { ...day, heaven: [1, 0.82, 0.76], skyTop: 0x6a5ad0, skyMid: 0xffa07a, skyBottom: 0xffdc9a, fog: 0xffc49a, land: [0.96, 0.9, 0.94], lawn: [0.94, 0.94, 0.94] },
+    night: { ...day, heaven: [0.24, 0.3, 0.5], skyTop: 0x0c1440, skyMid: 0x243a80, skyBottom: 0x5a6ab0, fog: 0x1c2c5c, hemi: 0x7a90d8, ground: 0x2a3428, land: [0.2, 0.23, 0.36], glow: 1.12, lawn: [0.88, 0.93, 0.98] },
   },
-  motes: { n: 40, size: [0.14, 0.24], vy: [-0.9, -0.4], drift: [1.4, 0.4], wander: 1.4, colors: [0xffd8e4, 0xffffff, 0xffc4d8], alpha: 0.85 },
+  motes: { n: 46, size: [0.1, 0.15], vy: [-0.9, -0.4], drift: [1.4, 0.4], wander: 1.4, colors: [0xf890b0, 0xf0a0bc, 0xe880a4], alpha: 0.85, stretch: 2.2 },
   weather: (k) => k,
   build,
   arrive: { px: -112, py: 50, pz: 150, tx: 8, ty: 40, tz: -76, fov: 44 },

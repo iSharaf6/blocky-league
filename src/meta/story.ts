@@ -226,7 +226,7 @@ export function storyTag(state: CareerState, nm: NextMatch | null): StoryTag | n
   // The last matchday's deciders come first: the title, promotion, survival.
   if (last) {
     if (me === 0 && myPts - pts(1) <= 3) return { tag: 'TITLE DECIDER', line: myPts - pts(1) > 0 ? 'WIN AND THE TITLE IS YOURS' : 'WIN TO LIFT THE TITLE', tone: 'gold' };
-    if (me > 0 && gapTop <= 3) return { tag: 'TITLE DECIDER', line: 'WIN AND HOPE THE LEADERS SLIP', tone: 'gold' };
+    if (me > 0 && gapTop <= 3) return { tag: 'TITLE DECIDER', line: table[0].id === nm.rival.id ? 'BEAT THE LEADERS AND CATCH THEM' : 'WIN AND HOPE THE LEADERS SLIP', tone: 'gold' };
     if (season.division > TOP_DIVISION && me <= 3 && Math.abs(pts(1) - myPts) <= 3) return { tag: 'PROMOTION DECIDER', line: me <= 1 ? 'WIN AND YOU GO UP' : 'WIN TO CHASE PROMOTION', tone: 'gold' };
     if (season.division < BOTTOM_DIVISION && me >= CLUBS_PER_DIVISION - 2 && pts(CLUBS_PER_DIVISION - 3) - myPts <= 3) return { tag: 'SURVIVAL BATTLE', line: 'WIN TO STAY UP', tone: 'danger' };
   }

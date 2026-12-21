@@ -45,6 +45,34 @@ export function rotaAllows(state: CareerState, id: string, today: number): boole
   return opt === undefined || opt > played || played - opt >= ROTA_MATCHES;
 }
 
+/**
+ * A scene has played since the club's last match, so the next kick off has had its story: no press conference and no
+ * face off on top of it (meta/press.ts pressDue asks this; the rota says it to every optional scene above).
+ */
+export function rotaBusy(state: CareerState): boolean {
+  return state.events.last[ANY] === state.events.played;
+}
+
+// ------------------------------------------------------------------ the cup draw
+
+/**
+ * Which cup round's draw you have seen (season and round in one number). meta/cup.ts decides the whole bracket on day
+ * one; until its draw is made nobody is told who it is: the FIXTURES, the CUPS tab and the hub say so (ui/cup.ts).
+ */
+const DRAWN = 'scene:drawn';
+const drawStamp = (state: CareerState, round: number): number => (state.season?.number ?? 0) * 20 + round;
+
+export function drawSeen(state: CareerState, round: number): boolean {
+  const at = state.events.last[DRAWN];
+  // (A later round's draw means the earlier ones were made. Nobody draws a final: it is whoever else came through.)
+  return round >= 2 || (at !== undefined && at >= drawStamp(state, round) && at < drawStamp(state, 0) + 20);
+}
+
+/** The draw has been made in front of you (or its scene is off, or could not play): from now on everybody knows. */
+export function markDraw(state: CareerState, round: number): void {
+  state.events.last[DRAWN] = drawStamp(state, round);
+}
+
 /** A scene has played (whichever kind). `optional`: one of those that had to ask rotaAllows first. */
 export function rotaTake(state: CareerState, id: string, today: number, optional = false): void {
   const { played, last } = state.events;

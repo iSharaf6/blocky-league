@@ -680,7 +680,7 @@ export class FanLine {
   readonly group = new THREE.Group();
   readonly u: CrowdUniforms = crowdUniforms();
 
-  constructor(stage: SceneStage, spots: readonly FanSpot[], kit: Kit, near: boolean, rnd: () => number) {
+  constructor(stage: Pick<SceneStage, 'own'>, spots: readonly FanSpot[], kit: Kit, near: boolean, rnd: () => number) {
     const n = spots.length;
     const c = new THREE.Color();
     const q = new THREE.Quaternion();

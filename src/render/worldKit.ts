@@ -42,6 +42,8 @@ export const MO = {
   blink: 11,
   /** Turns on the axis along x (a wheel driving along z, a radar on its back). */
   roll: 12,
+  /** A visitor among the fans: up by reach and down again as the wave comes by; an arm swings up by weight, about its shoulder. */
+  wave: 13,
 } as const;
 export type MoKind = keyof typeof MO;
 
@@ -64,6 +66,15 @@ const FACE: readonly { n: readonly [number, number, number]; c: readonly (readon
   { n: [0, 0, 1], c: [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]], k: 0.9 },
   { n: [0, 0, -1], c: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], k: 0.9 },
 ];
+
+/** Where a lens may be (m): over and round the pitch, and outside on the near side. */
+const SEEN_IN = [-58, 0.5, -34, 58, 60, 62] as const;
+const SEEN_OUT = [-170, 18, 56, 170, 90, 220] as const;
+/** Is a face at (x, y, z) turned towards any point of that box? */
+const facing = (b: readonly number[], x: number, y: number, z: number, nx: number, ny: number, nz: number): boolean =>
+  ((nx > 0 ? b[3] : b[0]) - x) * nx + ((ny > 0 ? b[4] : b[1]) - y) * ny + ((nz > 0 ? b[5] : b[2]) - z) * nz > 0;
+/** The motions that never turn a face round: a lean, a bob, a hop, a light. */
+const STAYS = new Set<number>([MO.sway, MO.bob, MO.pulse, MO.jump, MO.blink, MO.wave]);
 
 /** One mesh's worth of boxes, quads and voxel sculptures. */
 export class Shape {
@@ -165,7 +176,7 @@ export class Shape {
 
   /**
    * A voxel sculpture, `s` metres a cell, its `pivot` (in cells) at the origin: only the faces that show, neighbours of
-   * one colour joined along a row, the ones tucked under others a little darker.
+   * one colour joined into the biggest pieces they make, the ones tucked under others a little darker.
    */
   clay(g: VoxelGrid, s: number, pivot: readonly [number, number, number] = [g.nx / 2, 0, g.nz / 2]): this {
     const dim = [g.nx, g.ny, g.nz] as const;
@@ -177,33 +188,44 @@ export class Shape {
       // Runs go along x where they can (z on the two faces that look along x).
       const ru = ax === 0 ? 2 : 0;
       const rv = 3 - ax - ru;
-      for (let w = 0; w < dim[ax]; w++) for (let v = 0; v < dim[rv]; v++) {
-        let from = 0;
-        let val = 0;
-        for (let u = 0; u <= dim[ru]; u++) {
-          let c = 0;
-          if (u < dim[ru]) {
-            at[ax] = w; at[ru] = u; at[rv] = v;
-            c = g.get(at[0], at[1], at[2]) & 0x1ffffff;
-            if (c) {
-              const q = [at[0], at[1], at[2]];
-              q[ax] += dir;
-              if (g.filled(q[0], q[1], q[2])) c = 0;
-              else if (ax !== 1 && g.filled(q[0], q[1] + 1, q[2])) c |= 1 << 26;
-              else if (ax !== 1 && g.filled(q[0], q[1] - 1, q[2])) c |= 1 << 27;
+      for (let w = 0; w < dim[ax]; w++) {
+        // (Runs still growing from the row before: the same length, place and colour again makes one taller piece of them.)
+        let open: number[] = [];
+        for (let v = 0; v <= dim[rv]; v++) {
+          const row: number[] = [];
+          let from = 0;
+          let val = 0;
+          for (let u = 0; u <= dim[ru] && v < dim[rv]; u++) {
+            let c = 0;
+            if (u < dim[ru]) {
+              at[ax] = w; at[ru] = u; at[rv] = v;
+              c = g.get(at[0], at[1], at[2]) & 0x1ffffff;
+              if (c) {
+                const q = [at[0], at[1], at[2]];
+                q[ax] += dir;
+                if (g.filled(q[0], q[1], q[2])) c = 0;
+                else if (ax !== 1 && g.filled(q[0], q[1] + 1, q[2])) c |= 1 << 26;
+                else if (ax !== 1 && g.filled(q[0], q[1] - 1, q[2])) c |= 1 << 27;
+              }
             }
+            if (c === val) continue;
+            if (val) {
+              let v0 = v;
+              for (let k = 0; k < open.length; k += 4) if (open[k] === from && open[k + 1] === u && open[k + 2] === val) { v0 = open[k + 3]; open[k + 2] = 0; break; }
+              row.push(from, u, val, v0);
+            }
+            val = c;
+            from = u;
           }
-          if (c === val) continue;
-          if (val) this.run(F, ax, ru, rv, w, v, from, u, val, s, pivot);
-          val = c;
-          from = u;
+          for (let k = 0; k < open.length; k += 4) if (open[k + 2]) this.run(F, ax, ru, rv, w, open[k + 3], v, open[k], open[k + 1], open[k + 2], s, pivot);
+          open = row;
         }
       }
     }
     return this;
   }
 
-  private run(F: (typeof FACE)[number], ax: number, ru: number, rv: number, w: number, v: number, u0: number, u1: number, val: number, s: number, pivot: readonly [number, number, number]): void {
+  private run(F: (typeof FACE)[number], ax: number, ru: number, rv: number, w: number, v0: number, v1: number, u0: number, u1: number, val: number, s: number, pivot: readonly [number, number, number]): void {
     COL.setHex(val & 0xffffff);
     const k = F.k * (val & (1 << 26) ? 0.78 : val & (1 << 27) ? 0.9 : 1);
     const base = this.pos.length / 3;
@@ -211,10 +233,42 @@ export class Shape {
     for (const c of F.c) {
       q[ax] = w + c[ax];
       q[ru] = c[ru] ? u1 : u0;
-      q[rv] = v + c[rv];
+      q[rv] = c[rv] ? v1 : v0;
       this.vert((q[0] - pivot[0]) * s, (q[1] - pivot[1]) * s, (q[2] - pivot[2]) * s, F.n[0], F.n[1], F.n[2], COL.r * k, COL.g * k, COL.b * k);
     }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+
+  /**
+   * Leave out every face that no lens could ever see the front of: the backs of houses behind the far stand, the
+   * undersides of things on the ground. The match films from over the pitch (SEEN_IN) and, for the opening shot and a
+   * goal, from outside on the near side (SEEN_OUT); a face turned away from every point of both is only work.
+   */
+  unseen(): this {
+    const { pos, nor, idx } = this;
+    const keep: number[] = [];
+    for (let q = 0; q < idx.length; q += 6) {
+      const b = idx[q];
+      const kind = this.moving ? this.mo[b * 4] : 0;
+      // (What turns, drives or flies shows every side of itself sooner or later.)
+      if (kind && !STAYS.has(kind)) { keep.push(b); continue; }
+      let x = 0, y = 0, z = 0;
+      for (let i = 0; i < 4; i++) { x += pos[(b + i) * 3] / 4; y += pos[(b + i) * 3 + 1] / 4; z += pos[(b + i) * 3 + 2] / 4; }
+      if (this.moving) { x += this.pv[b * 4]; y += this.pv[b * 4 + 1]; z += this.pv[b * 4 + 2]; }
+      const nx = nor[b * 3], ny = nor[b * 3 + 1], nz = nor[b * 3 + 2];
+      // (The underside of something low and well away from the pitch is a sliver at best.)
+      if (ny < -0.85 && y < 2.4 && Math.max(Math.abs(x) - 58, Math.abs(z) - 36) > 6) continue;
+      if (facing(SEEN_IN, x, y, z, nx, ny, nz) || facing(SEEN_OUT, x, y, z, nx, ny, nz)) keep.push(b);
+    }
+    if (keep.length * 6 === idx.length) return this;
+    const take = (a: number[], w: number): number[] => { const o: number[] = []; for (const b of keep) for (let i = b * w; i < (b + 4) * w; i++) o.push(a[i]); return o; };
+    this.col = take(this.col, this.sheer ? 4 : 3);
+    if (this.moving) { this.mo = take(this.mo, 4); this.pv = take(this.pv, 4); }
+    this.pos = take(pos, 3);
+    this.nor = take(nor, 3);
+    this.idx = [];
+    for (let k = 0; k < keep.length; k++) this.idx.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3);
+    return this;
   }
 
   build(): THREE.BufferGeometry {
@@ -343,7 +397,9 @@ export function land(s: Shape, R: number, cell: number, h: (x: number, z: number
       const k = wall ? 1 : 0.8;
       const side = (lo: number, q: [number, number, number][], kk: number) => { if (lo < y - 0.01) s.quad(q, wc, undefined, k * kk); };
       const xa = x - hw, xb = x + hw, za = z - hw, zb = z + hw;
-      const e = H(i + 1, j), w = H(i - 1, j), f = H(i, j + 1), b = H(i, j - 1);
+      // (Where the finer piece in the middle begins, whose heights are its own: well down behind it, so no sky shows between.)
+      const to = (a: number, d: number) => (inHole(a, d) ? Math.min(H(a, d), y - 18) : H(a, d));
+      const e = to(i + 1, j), w = to(i - 1, j), f = to(i, j + 1), b = to(i, j - 1);
       side(e, [[xb, e, zb], [xb, e, za], [xb, y, za], [xb, y, zb]], 0.96);
       side(w, [[xa, w, za], [xa, w, zb], [xa, y, zb], [xa, y, za]], 0.96);
       side(f, [[xa, f, zb], [xb, f, zb], [xb, y, zb], [xa, y, zb]], 0.9);
@@ -394,6 +450,12 @@ vec3 wMove(vec3 p) {
     return p + aPv.xyz;
   }
   if (k < 11.5) return p + aPv.xyz;
+  if (k > 12.5) {
+    float h = max(smoothstep(0.62, 0.96, sin(a)), uParty * (0.55 + 0.45 * sin(uT * 9.0 + aMo.z * 5.0)));
+    p.xy = wTurn(p.xy, w * h);
+    p.y += h * aPv.w;
+    return p + aPv.xyz;
+  }
   p.yz = wTurn(p.yz, a);
   return p + aPv.xyz;
 }

@@ -3,7 +3,7 @@ import type { AppContext } from '../src/app';
 import { comebackOf } from '../src/core/comebackState';
 import { localDay } from '../src/core/day';
 import { defaultSave, type SaveData } from '../src/core/save';
-import { MOTD_REWARD, homeOnly, tryToday } from '../src/meta/comeback';
+import { MOTD_REWARD, homeOnly, setTryOff, tryToday } from '../src/meta/comeback';
 import { calendarToday, claimCalendar } from '../src/meta/loops';
 import { MOMENTS } from '../src/meta/moments';
 import { grantItem, owns } from '../src/meta/shop';
@@ -101,7 +101,7 @@ describe('WELCOME BACK opens by itself once a day, and never over the first sess
     const body = main.slice(start, end);
     expect(start).toBeGreaterThan(0);
     const unlocked = body.indexOf('menus.unlocked(');
-    const opening = body.indexOf('comeback.hubOpening()');
+    const opening = body.indexOf('comeback.hubOpening(menuVisit.free)');
     const drawn = body.indexOf('menus.main(save,');
     const opened = body.indexOf('comeback.hubOpened(welcomeBack)');
     expect(unlocked).toBeGreaterThan(0);
@@ -109,7 +109,7 @@ describe('WELCOME BACK opens by itself once a day, and never over the first sess
     expect(drawn).toBeGreaterThan(opening);
     expect(opened).toBeGreaterThan(drawn);
     // Never from the boot or title code, and never from a match.
-    expect(main.split('comeback.hubOpening()').length).toBe(2);
+    expect(main.split('comeback.hubOpening(').length).toBe(2);
     const ui = readFileSync('src/ui/comeback.ts', 'utf8');
     expect(ui).toContain(".hub-screen [data-a=gift]");
     const menus = readFileSync('src/ui/menus.ts', 'utf8');
@@ -148,7 +148,7 @@ describe('the hub strip', () => {
     const text = words(html);
     expect(text).toContain('PLAY STREAK DAY 1 +20');
     const today = tryToday(r.save, localDay()).item!;
-    expect(text).toContain(`TRY TODAY, FREE NEXT ${homeOnly(today) ? 'HOME ' : ''}MATCH ${itemName(today)}`);
+    expect(text).toContain(`${homeOnly(today) ? 'TRY AT HOME' : 'TRY TODAY'} ${itemName(today)} NOT TODAY`);
     expect(text).toContain('CLUB INCOME 16 AN HOUR FULL IN 8H 00M');
     expect(html).toContain('class="cb-fill"');
     expect(text).toContain(`MATCH OF THE DAY ${MOMENTS[0].title} +${MOTD_REWARD.coins} ${MOTD_REWARD.gems}`);
@@ -304,6 +304,17 @@ describe('full time', () => {
     expect(r.ui.tryFor()).toBeNull();
     expect(words(r.ui.hubHtml())).toContain(`YOU TRIED IT, KEEP ${it.price.toLocaleString('en-US')} ${itemName(it)}`);
     expect(owns(r.save, it.cat, it.id)).toBe(false);
+  });
+
+  it('NOT TODAY on the tile: the next match wears his own looks, and the tile offers to WEAR IT after all', () => {
+    const r = rig();
+    r.save.record.played = 3;
+    r.ui.hubOpening();
+    expect(words(r.ui.hubHtml())).toContain('NOT TODAY');
+    expect(r.ui.tryFor()).not.toBeNull();
+    setTryOff(r.save, localDay(), true);
+    expect(r.ui.tryFor()).toBeNull();
+    expect(words(r.ui.hubHtml())).toMatch(/TRY TODAY IS OFF .* WEAR IT/);
   });
 
   it('is wired into the right pane: the lines first among the extras, the strip for tomorrow the last of them (ui/pager.ts pages)', () => {

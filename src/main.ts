@@ -77,7 +77,8 @@ import { rebuildRecoveryRequest, recoveryContext } from './game/matchRecoveryReq
 import { standardCoinReward, skillGoalCoins, MAX_REWARDED_SKILL_GOALS, matchCoinPayout } from './meta/matchEconomy';
 import { maybeAskForReview } from './platform/review';
 import { homeOnly } from './meta/comeback';
-import { comebackDev, comebackUi } from './ui/comeback';
+import { HubVisit } from './meta/hubVisit';
+import { comebackDev, comebackUi, itemName } from './ui/comeback';
 import { trimSpareParts } from './render/characters';
 import { wordmarkSvg } from './ui/brand';
 import './ui/phoneHud.css';
@@ -704,6 +705,12 @@ function onboarding(): NonNullable<typeof save.onboarding> {
   return save.onboarding;
 }
 
+/**
+ * One interruption a visit to the main menu, as on the road's hub (meta/hubVisit.ts): the modes opening, the welcome offer
+ * and the gift that opens by itself never come one after the other. A visit lasts until the next match.
+ */
+const menuVisit = new HubVisit();
+
 /** What the daily gift just brought into the SHOP's reach (said once, back on the menu). */
 let giftReach: ShopItem | null = null;
 
@@ -750,7 +757,7 @@ function mainMenu(): void {
   if (save.settings.music) sfx.startMusic();
   // The first goal opened the locked modes: say so once, over the menu.
   const ob = onboarding();
-  if (ob.firstGoal && !ob.unlockSeen) {
+  if (ob.firstGoal && !ob.unlockSeen && menuVisit.take()) {
     ob.unlockSeen = true;
     persist();
     menus.unlocked(() => mainMenu());
@@ -760,7 +767,7 @@ function mainMenu(): void {
   // plainly. Never shown twice and never on a timer.
   const starter = iap.available && !iap.owns(PRODUCT_STARTER) && !iapOf(save).welcome && save.record.won >= 1
     ? iap.products().find((x) => x.id === PRODUCT_STARTER) : undefined;
-  if (starter) {
+  if (starter && menuVisit.take()) {
     iapOf(save).welcome = true;
     persist();
     const worth = starter.coins + (shopItem('ball', 'gold')?.price ?? 0);
@@ -784,7 +791,8 @@ function mainMenu(): void {
   // drills or the first match, which never come through here with the campaign still leading).
   let welcomeBack = false;
   try {
-    welcomeBack = comeback.hubOpening();
+    welcomeBack = comeback.hubOpening(menuVisit.free);
+    if (welcomeBack) menuVisit.take();
   } catch {
     // (Retention bookkeeping never breaks the menu.)
   }
@@ -1277,6 +1285,7 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
     return;
   }
   atMenu = false;
+  menuVisit.begin();
   menus.close();
   sfx.stopMusic();
   const basics = req.kind === 'basics';
@@ -1360,6 +1369,7 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
     colorblind: !!save.settings.colorblind,
     quickSubs: save.settings.quickSubs !== false,
     sideShows: save.settings.sideShows !== false,
+    freeTry: tried ? itemName(tried) : undefined,
     assist,
     startScore: req.startScore,
     keeperBoost: req.keeperBoost,

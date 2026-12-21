@@ -11,7 +11,8 @@
  *   and a longer break halves the streak instead of zeroing it (the game says what was kept). A few coins that grow
  *   for a week, a few gems on days 3, 5 and every 7th, and a catalogue item on days 7, 14 and 30.
  * - TRY TODAY: one look the player does not own (a ball, a trail, a goal explosion or a celebration), cheaper to
- *   dearer, picked from the date, worn free for one completed match a day, with KEEP IT at its shop price after.
+ *   dearer, picked from the date, worn free for one completed match a day, with KEEP IT at its shop price after. The hub
+ *   says what it is and one tap says NOT TODAY; the match says so on a plate as the teams line up.
  * - MATCH OF THE DAY: one Football Moment a local day (from the ones the player has opened), with coins and gems for
  *   completing it, once.
  * - TOMORROW: what the next local day brings, said plainly (the next gift, the next streak day, the next free try).
@@ -310,9 +311,13 @@ const isBig = (it: ShopItem): boolean => PHONE_PARTS.includes(itemKey(it.cat, it
 /** A look that only shows at your own ground: lent for a home match (a goal song plays anywhere). */
 export const homeOnly = (it: Pick<ShopItem, 'cat' | 'slot'>): boolean => it.cat === 'decor' && it.slot !== 'song';
 
+/** Matches behind you before a try is ever a big one: a new club that ran out as robots in its first league match was only confusing. */
+export const TRY_BIG_FROM = 6;
+
 /**
- * The looks not owned yet that a try can be. The small ones go cheaper to dearer; in the apps every other day is a big
- * one, a different kind each time, so a free player has played a match on the Moon and led out a team of sharks.
+ * The looks not owned yet that a try can be. The small ones go cheaper to dearer; in the apps, once you know your own
+ * team (TRY_BIG_FROM matches), every other day is a big one, a different kind each time, so a free player has played a
+ * match on the Moon and led out a team of sharks.
  */
 export function tryPool(save: CbSave): ShopItem[] {
   const free = shopItems().filter((it) => it.price > 0 && !it.pass && !owns(save, it.cat, it.id));
@@ -321,7 +326,7 @@ export function tryPool(save: CbSave): ShopItem[] {
   const kinds = [...TRY_SLOTS, 'celebration'].map((k) => free.filter((it) => isBig(it) && (it.slot ?? it.cat) === k).sort((a, b) => b.price - a.price || a.id.localeCompare(b.id)));
   const big: ShopItem[] = [];
   for (let i = 0; kinds.some((k) => i < k.length); i++) for (const k of kinds) if (k[i]) big.push(k[i]);
-  if (!big.length) return small;
+  if (!big.length || (save.record?.played ?? 0) < TRY_BIG_FROM) return small;
   const out: ShopItem[] = [];
   for (let i = 0; i < Math.max(big.length, small.length); i++) {
     if (big[i]) out.push(big[i]);
@@ -340,14 +345,21 @@ export interface TryView {
   item: ShopItem | null;
   /** It has been worn in a completed match today. */
   used: boolean;
+  /** NOT TODAY: the player's own looks until tomorrow. */
+  off: boolean;
 }
 
 /** Today's free try. Reads only: one a day from the date, round and round the looks not owned. */
 export function tryToday(save: CbSave, day: string): TryView {
   const c = comebackOf(save);
-  if (c.tryOn && c.tryOn >= day) return { item: itemOfKey(c.tryKey) ?? null, used: true };
+  if (c.tryOn && c.tryOn >= day) return { item: itemOfKey(c.tryKey) ?? null, used: true, off: false };
   const list = DAY.test(day) ? tryPool(save) : [];
-  return { item: list.length ? list[epochDay(day) % list.length] : null, used: false };
+  return { item: list.length ? list[epochDay(day) % list.length] : null, used: false, off: !!c.tryOff && c.tryOff >= day };
+}
+
+/** NOT TODAY, or WEAR IT after all: for today only, tomorrow's try is on again. */
+export function setTryOff(save: CbSave, day: string, off: boolean): void {
+  if (DAY.test(day)) comebackOf(save).tryOff = off ? day : '';
 }
 
 /** The try was worn in a completed match: used for today. Returns the look (null when today's was used already). */

@@ -32,3 +32,8 @@ export function crestDesignSvg(d: CrestDesign, short: string, name: string, px =
 export function crestSvg(name: string, short: string, kit: Kit, px = 3): string {
   return crestDesignSvg(crestFor(name, short, kit), short, name, px);
 }
+
+/** The crest of a club not drawn yet: a shield with a question on it. */
+export function mysteryCrest(px = 16): string {
+  return `<svg class="cup-who" viewBox="0 0 11 12" width="${px}" height="${Math.round((px * 12) / 11)}" shape-rendering="crispEdges" role="img" aria-label="Not drawn yet"><path d="M0 0h11v8H10v1H9v1H8v1H7v1H4v-1H3v-1H2V9H1V8H0z" fill="#26262e"/><path d="M1 1h9v7H9v1H8v1H7v1H4v-1H3V9H2V8H1z" fill="#ffd23a"/><path d="M4 2h3v1H4zM7 3h1v2H7zM6 5h1v1H6zM5 6h1v1H5zM5 8h1v1H5zM3 3h1v1H3z" fill="#26262e"/></svg>`;
+}

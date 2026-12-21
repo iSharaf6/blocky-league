@@ -33,14 +33,16 @@ export class RelegationStage extends SceneStage {
   private readonly grey: THREE.Color;
   private readonly clear = new THREE.Color(0xa6dcf6);
   private readonly sky = new THREE.Color();
+  private readonly elsewhere: boolean;
   private readonly hemi0: number;
   private readonly sun0: number;
 
   constructor(club: SceneClub, look: StageLook) {
     super(look, 'rain');
-    this.ground = new SceneGround(this.scene, this.cam, club, look, { time: 'day', crowd: 0.1 });
+    this.ground = new SceneGround(this.scene, this.cam, club, look, { time: 'day', crowd: club.parts?.main || club.level > 0 ? 0.1 : 0.42, wet: true });
     this.moveTo(0, PITCH_Y, -(HALF_W - 9), 0, 7);
     this.grey = (this.scene.background as THREE.Color).clone();
+    this.elsewhere = !!club.decor?.slots.world;
     this.hemi0 = this.hemi.intensity;
     this.sun0 = this.sun.intensity;
     // The puddle (flat plates, each a little bluer in the middle), and a corner flag that has had enough.
@@ -94,7 +96,9 @@ export class RelegationStage extends SceneStage {
     const st = this.ground.stadium;
     const sun = smooth(D.sun, D.sun + 0.8, t);
     if (sun < 0.5) st.crowdMiss(0);
-    this.ground.update(t, dt, lerp(0.05, 0.9, sun));
+    this.ground.update(t, dt, lerp(0.05, 0.9, sun), sun < 0.5 ? 0.6 : 0);
+    const um = this.ground.park?.umbrellas;
+    if (um) um.visible = sun < 0.4;
     // ---- the weather: rain, then not
     const wet = 1 - smooth(D.sun - 0.15, D.sun + 0.45, t);
     this.rain.visible = wet > 0;
@@ -110,9 +114,12 @@ export class RelegationStage extends SceneStage {
       }
       this.rain.instanceMatrix.needsUpdate = true;
     }
-    this.sky.lerpColors(this.grey, this.clear, sun);
-    (this.scene.background as THREE.Color).copy(this.sky);
-    (this.scene.fog as THREE.Fog).color.copy(this.sky);
+    // (A world of your own, a moon or a sea bed, keeps its own sky: there is no blue one to come out.)
+    if (!this.elsewhere) {
+      this.sky.lerpColors(this.grey, this.clear, sun);
+      (this.scene.background as THREE.Color).copy(this.sky);
+      (this.scene.fog as THREE.Fog).color.copy(this.sky);
+    }
     this.hemi.intensity = this.hemi0;
     this.sun.intensity = lerp(this.sun0, 2.7, sun);
     // ---- the captain: into the puddle, down in it, up out of it

@@ -107,7 +107,7 @@ function roadHtml(w: SeasonWinter, due: number): string {
     // (Not played yet: what winning it pays, in the score's place.)
     const score = res ? `<b class="sc">${scoreHtml(res.my, res.their)}${res.pens ? '<small>PENS</small>' : ''}</b>` : `<b class="sc tbd">+${WINTER_ROUND_COINS[i]}</b>`;
     const wdl = res ? `<i class="mc-wdl ${res.won ? 'w' : 'l'}">${res.won ? 'W' : 'L'}</i>` : '<i class="mc-wdl"></i>';
-    const who = reached ? `${crestOf(c)}<span class="nm-full">${esc(c.name)}</span><span class="nm-short">${esc(c.short)}</span>` : '<span>STILL TO COME</span>';
+    const who = reached ? `${crestOf(c)}<span class="nm-full">${esc(c.name)}</span><span class="nm-short">${esc(c.short)}</span>` : `<span>${w.status === 'active' ? 'STILL TO COME' : 'NOT REACHED'}</span>`;
     return `<div class="mc-ys wc-ys${due === i ? ' next' : ''}"><span class="mc-ysmd">${WINTER_ROUND_SHORT[i]}</span><span class="mc-chip ${venue === 'H' ? 'home' : venue === 'A' ? 'away' : ''}">${venue}</span><span class="mc-ysopp">${who}</span>${score}${wdl}</div>`;
   }).join('');
 }
@@ -122,7 +122,7 @@ export function winterTabHtml(app: AppContext, st: CareerState): string {
   const state = w.status === 'won' ? 'WINNERS' : w.status === 'out' ? `OUT IN THE ${WINTER_ROUND_SHORT[Math.max(0, w.results.findIndex((r) => r && !r.won))]}` : !live ? 'THE EVENT IS OVER' : due >= 0 ? `${WINTER_ROUND_SHORT[due]} NOW` : `${WINTER_ROUND_SHORT[w.round]} AFTER MD ${w.after[w.round]}`;
   winterStills(app, st.club?.kit);
   return `<section class="wc-tab" aria-label="Winter Cup">
-      <header class="wc-head">${pixelIcon('freeze', '#2f8fd6', 2)}<b>WINTER CUP</b>${live ? `<em class="wc-days">${winterCountdown()}</em>` : ''}<small>${state}</small></header>
+      <header class="wc-head">${pixelIcon('freeze', '#2f8fd6', 2)}<b>WINTER CUP</b>${live && w.status === 'active' ? `<em class="wc-days">${winterCountdown()}</em>` : ''}<small>${state}</small></header>
       <div class="mc-fxlist wc-road">${roadHtml(w, due)}</div>
       <div class="wc-prizes">${prizeHtml(app, 'ball')}${prizeHtml(app, 'kit')}</div>
     </section>`;

@@ -4,12 +4,12 @@ import { defaultSave, exportSave, importSave, xpAt, type SaveData } from '../src
 import {
   FREE_DAY_EVERY, MOTD_REWARD, STREAK_ITEMS, STREAK_ITEM_DAYS, TRY_CATS, WELCOME_WEEK, claimMotd, dayAfter, epochDay, giftView, homeOnly, keepPrice, markWelcomed,
   motdOf, motdPick, nextStreakItem, noteFirstDay, startStreakDay, streakCoins, streakGems, streakPrize, streakToday, streakWords, syncWelcomeWeek,
-  tomorrowOf, tryPool, tryToday, useTry, weeklyComebackGems, welcomeDue, welcomePrize, welcomeWeekWorth,
+  TRY_BIG_FROM, setTryOff, tomorrowOf, tryPool, tryToday, useTry, weeklyComebackGems, welcomeDue, welcomePrize, welcomeWeekWorth,
 } from '../src/meta/comeback';
 import { gems } from '../src/meta/gems';
 import { CALENDAR, calendarToday, claimCalendar, weeklyLoopGems } from '../src/meta/loops';
 import { MOMENTS } from '../src/meta/moments';
-import { buyItem, equippedId, equippedIn, equippedSlots, grantItem, itemTier, lent, owns, scoutTokens, shopItem, shopItems } from '../src/meta/shop';
+import { PHONE_PARTS, buyItem, equippedId, equippedIn, equippedSlots, grantItem, itemTier, lent, owns, scoutTokens, shopItem, shopItems } from '../src/meta/shop';
 
 const D1 = '2026-10-12';
 const day = (n: number): string => dayAfter(D1, n);
@@ -295,6 +295,7 @@ describe('the PLAY STREAK', () => {
 describe('TRY TODAY', () => {
   it('is one look the player does not own, a big one every other day, picked from the date and held all day', () => {
     const save = defaultSave();
+    save.record.played = TRY_BIG_FROM;
     const pool = tryPool(save);
     expect(pool.length).toBeGreaterThan(20);
     for (const it of pool) {
@@ -315,6 +316,30 @@ describe('TRY TODAY', () => {
     // Tomorrow is another one, and tomorrow's card names it today.
     expect(tryToday(save, day(1)).item).not.toBe(a.item);
     expect(tomorrowOf(save, D1).tryItem).toBe(tryToday(save, day(1)).item);
+  });
+
+  it('is never a big one for a new club: not a robot, not a Moon, before six matches are behind it', () => {
+    const save = defaultSave();
+    for (const played of [0, 1, TRY_BIG_FROM - 1]) {
+      save.record.played = played;
+      const pool = tryPool(save);
+      expect(pool.length).toBeGreaterThan(5);
+      expect(pool.every((it) => TRY_CATS.includes(it.cat) && !(it.cat === 'celebration' && PHONE_PARTS.includes(`${it.cat}:${it.id}`)))).toBe(true);
+    }
+    save.record.played = TRY_BIG_FROM;
+    expect(tryPool(save).some((it) => it.slot === 'squad')).toBe(true);
+  });
+
+  it('NOT TODAY switches it off for today only, and WEAR IT brings it back', () => {
+    let save = defaultSave();
+    expect(tryToday(save, D1).off).toBe(false);
+    setTryOff(save, D1, true);
+    save = importSave(exportSave(save))!;
+    expect(tryToday(save, D1)).toMatchObject({ off: true, used: false });
+    expect(tryToday(save, D1).item).not.toBeNull();
+    expect(tryToday(save, day(1)).off).toBe(false);
+    setTryOff(save, D1, false);
+    expect(tryToday(save, D1).off).toBe(false);
   });
 
   it('is worn free in one completed match a day, and KEEP IT costs the shop price', () => {
@@ -355,7 +380,7 @@ describe('TRY TODAY', () => {
     expect(tryToday(save, D1).item).not.toBe(first);
     for (const it of shopItems()) if (it.price > 0 && !it.pass) grantItem(save, it.cat, it.id);
     expect(tryPool(save)).toEqual([]);
-    expect(tryToday(save, D1)).toEqual({ item: null, used: false });
+    expect(tryToday(save, D1)).toEqual({ item: null, used: false, off: false });
     expect(tomorrowOf(save, D1).tryItem).toBeNull();
   });
 });

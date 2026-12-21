@@ -4,7 +4,7 @@ import {
   HOLD_S, SceneClock, SceneGate, bounce, bump, cuesIn, cutFor, easeIn, easeOut, nextSceneMode, overshoot, ring, sceneDecision, sceneMode, smooth, type SceneScript,
 } from '../src/game/scenes/core';
 import { rotaRecent, rotaTake } from '../src/game/scenes/rota';
-import { SCRIPTS, SoldVisit, soldScript, type ScriptId } from '../src/game/scenes/scripts';
+import { SCRIPTS, SoldVisit, farewell, soldScript, type ScriptId } from '../src/game/scenes/scripts';
 import { MOOD_WAS, SUITS, TALK_LABEL, TALK_STYLES, TALK_SUITS_LIFT, giveTalk, moodFor, talkMood, talkReady } from '../src/game/scenes/talk';
 import { createClub, defaultCareer, newSeason } from '../src/meta/career';
 import { moraleOf, TALK_LIFT } from '../src/meta/morale';
@@ -18,6 +18,29 @@ function career() {
   return st;
 }
 
+describe('how big a goodbye', () => {
+  const others = [60, 58, 57, 55, 54, 53, 52, 51, 50, 50, 49, 48, 47, 46, 45];
+  const bye = (rating: number, apps: number, goals = 0, captain = false, most = 20) => farewell({ rating, apps, goals, captain }, others, most);
+  it('nobody weeps for a man they never saw play, however good he is', () => {
+    expect(bye(75, 0)).toBe('reserve');
+    expect(bye(40, 0)).toBe('reserve');
+    expect(bye(75, 2)).toBe('reserve');
+  });
+  it('a regular gets a clap, a star or the captain the street', () => {
+    expect(bye(48, 14)).toBe('regular');
+    expect(bye(48, 3, 2)).toBe('regular');
+    expect(bye(60, 14)).toBe('star');
+    expect(bye(48, 14, 12)).toBe('star');
+    expect(bye(48, 41)).toBe('star');
+    expect(bye(48, 8, 0, true)).toBe('star');
+  });
+  it('before a ball has been kicked the best of them still get a clap', () => {
+    expect(bye(60, 0, 0, false, 0)).toBe('regular');
+    expect(bye(50, 0, 0, true, 0)).toBe('regular');
+    expect(bye(45, 0, 0, false, 0)).toBe('reserve');
+  });
+});
+
 describe('the clock of every scene', () => {
   it('runs three to six seconds whole, and under two and a half short', () => {
     for (const id of ids) {
@@ -29,7 +52,9 @@ describe('the clock of every scene', () => {
       // (The short cut is a piece of the whole one.)
       expect(s.short.from + s.short.seconds, id).toBeLessThanOrEqual(s.full.seconds + 1e-9);
     }
-    expect(soldScript(true).full.seconds).toBeGreaterThan(soldScript(false).full.seconds);
+    expect(soldScript('star').full.seconds).toBeGreaterThan(soldScript('regular').full.seconds);
+    expect(soldScript('reserve').full.seconds).toBe(soldScript('regular').full.seconds);
+    for (const c of soldScript('reserve').cues) expect(c.at).toBeLessThan(soldScript('reserve').full.seconds);
     expect(SCRIPTS.sold.short.seconds).toBeCloseTo(1.2);
   });
 

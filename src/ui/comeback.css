@@ -51,6 +51,12 @@
 .cb-card.ready .cb-t b > u { color: var(--cream); background: var(--ink); }
 .cb-card.ready .cb-gem { color: #0f5e8f; }
 .cb-card.ready .cb-tk { color: var(--go-d); }
+/* TRY TODAY: NOT TODAY (or WEAR IT) sits in the corner over the look's name, which keeps the card's whole line. */
+.cb-try .cb-t b > u { position: absolute; top: 3px; right: 4px; font-size: max(calc(10px * var(--ts, 1)), var(--fs-floor, 0px)); }
+/* ...switched off for today. */
+.cb-card.off { color: #ece7d8; background: var(--ink-2); }
+.cb-card.off .cb-t small { color: #e4dfcf; }
+.cb-card.off .cb-ic { opacity: 0.55; }
 /* Done: a lighter solid slate, still opaque, the words still light on dark. */
 .cb-card.done { color: #ece7d8; background: var(--ink-2); }
 .cb-card.done .cb-t small { color: #e4dfcf; }
@@ -108,16 +114,17 @@
    time) gives its room to the others; five from an iPad up. */
 @container app (max-width: 960px) {
   .hub-cb .cb-st { display: none; }
-  /* (A card a quarter of the strip: TRY TODAY over the look's name; the sheet a tap opens says the rest.) */
-  .hub-cb .cb-try .cb-more { display: none; }
 }
 /* MATCH OF THE DAY done, on a strip of four or five cards: its caption already says DONE, so the moment's name keeps
    the line whole and the TOMORROW tag (which cut it) steps aside. */
 @container app (max-width: 1280px) {
   .hub-cb .cb-motd.done .cb-t b > u { display: none; }
 }
+/* (The smallest phones keep all four too: what you wear in the next match is yours to say no to on any screen.) */
 @container app (max-width: 700px) {
-  .hub-cb .cb-try { display: none; }
+  .cb-card { column-gap: 4px; padding: 0 5px 2px 5px; }
+  .cb-card .cb-ic, .hub-cb .cb-motd .cb-rw { display: none; }
+  .cb-t b { font-size: calc(12px * var(--ts, 1)); }
 }
 /* Upright windows (the web on a phone held upright): the hub is a column that scrolls; the strip wraps in twos. */
 @container app (max-aspect-ratio: 1/1) {

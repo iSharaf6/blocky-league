@@ -12,6 +12,7 @@ import { Match } from '../src/sim/match';
 import { HALF_W } from '../src/sim/constants';
 import { SCENE_STYLE } from '../src/game/scenePoses';
 import { MOTM_S } from '../src/game/showcase';
+import { FULL_BIG_S, FULL_STORY_S } from '../src/game/stoppage';
 import { HALF_MENU_S } from '../src/game/stoppage';
 import { SEP_MARK } from '../src/ui/text';
 
@@ -150,8 +151,8 @@ describe('the dressing-room passage set', () => {
   });
 });
 
-/** Exercise the session's real scene lifetime with a real simulation, without creating a WebGL surface in Node. */
-function sessionFixture() {
+/** Exercise the session's real scene lifetime with a real simulation, without creating a WebGL surface in Node. A derby, unless told. */
+function sessionFixture(occasion: 'derby' | null = 'derby') {
   const m = new Match({ home: makeTeam(PRESET_CLUBS[0]), away: makeTeam(PRESET_CLUBS[1]), halfLength: 150, difficulty: 1.8, humanSide: 0, seed: 27 });
   const controls = { pass: false, shoot: false, through: false, skill: false, power: false, sprint: false };
   const view = { headTop: 2.1, frameHook: null as ((f: Float32Array) => void) | null,
@@ -159,7 +160,7 @@ function sessionFixture() {
   const cam = { mode: 'broadcast', setMode: vi.fn((mode: string) => { cam.mode = mode; }), cut: vi.fn(), glideTo: vi.fn(),
     lens: vi.fn((out: object) => Object.assign(out, { px: 0, py: 22, pz: 46, tx: 0, ty: 0, tz: 0, fov: 24 })) };
   const session = Object.assign(Object.create(MatchSession.prototype), {
-    match: m, opt: { kits: [m.teams[0].kit, m.teams[1].kit] },
+    match: m, opt: { kits: [m.teams[0].kit, m.teams[1].kit], occasion },
     demo: false, driver: null, moment: null, paused: false, interlude: null, subCut: null, sceneKeep: [], sceneClear: 0,
     time: 0, prevButtons: false, anyPress: false, eatButtons: false, acc: 0,
     finishFired: false, halftimeFired: false, sportsmanshipDone: false, postMatchStoryDone: false,
@@ -286,6 +287,21 @@ describe('scene transitions in a match session', () => {
     expect((session as unknown as { eatButtons: boolean }).eatButtons).toBe(true);
     internals.flow(0.1);
     expect(session.onFinish).toHaveBeenCalledOnce();
+  });
+
+  it('an ordinary match goes from the whistle to the man of the match to the result in about seven seconds; a big one keeps its story, in about eight', () => {
+    const { m, session, internals } = sessionFixture(null);
+    const award = vi.fn(() => true);
+    Object.assign(session, { motmBeat: award });
+    m.score = [2, 1];
+    m.phase = 'fulltime';
+    m.phaseT = 10;
+    internals.flow(0.1);
+    expect(session.staging.interlude).toBe('');
+    expect(award).toHaveBeenCalled();
+    expect(session.onFinish).not.toHaveBeenCalled();
+    expect(FULL_STORY_S + MOTM_S).toBeLessThanOrEqual(6.6);
+    for (const k of ['victory', 'debrief', 'sportsmanship'] as const) expect(FULL_BIG_S + INTERLUDE_SECONDS[k] + MOTM_S, k).toBeLessThanOrEqual(8.4);
   });
 
   it('runs a real MOTM award after the prior scenes, with applause cast and one final callback', () => {

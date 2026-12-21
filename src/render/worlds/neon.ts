@@ -299,16 +299,16 @@ function build(w: WorldBuild): WorldLife {
 
 const day: WorldMood = {
   skyTop: 0x3a2a9a, skyMid: 0x9a4fd0, skyBottom: 0xff9ac0, fog: 0xa45cc4, near: 170, far: 560, hemi: 0xd8ccff, ground: 0x6a5a9a,
-  land: [0.82, 0.8, 1], glow: 1, lawn: [0.66, 0.96, 2.6], stand: [0.92, 0.9, 1.08],
+  land: [0.82, 0.8, 1], glow: 1, lawn: [0.52, 0.69, 1.4], stand: [0.92, 0.9, 1.08],
 };
 export const NEON: WorldDef = {
   sound: 'fireworks',
   moods: {
     day,
-    sunset: { ...day, skyTop: 0x2a1a70, skyMid: 0xe04a9a, skyBottom: 0xffb05a, fog: 0xc0487a, land: [0.68, 0.62, 0.9], lawn: [0.8, 0.95, 1.8], stand: [0.9, 0.88, 1.08] },
-    night: { ...day, skyTop: 0x080620, skyMid: 0x1c1050, skyBottom: 0x5a2a8a, fog: 0x1e1450, hemi: 0x8a7ae8, ground: 0x2a2050, land: [0.24, 0.24, 0.44], glow: 1.12, lawn: [0.66, 0.96, 2.4] },
+    sunset: { ...day, skyTop: 0x2a1a70, skyMid: 0xe04a9a, skyBottom: 0xffb05a, fog: 0xc0487a, land: [0.68, 0.62, 0.9], lawn: [0.59, 0.7, 1.33], stand: [0.9, 0.88, 1.08] },
+    night: { ...day, skyTop: 0x080620, skyMid: 0x1c1050, skyBottom: 0x5a2a8a, fog: 0x1e1450, hemi: 0x8a7ae8, ground: 0x2a2050, land: [0.24, 0.24, 0.44], glow: 1.12, lawn: [0.55, 0.76, 1.14] },
   },
-  motes: { n: 40, size: [0.1, 0.18], vy: [0.2, 0.7], drift: [0.4, 0.2], wander: 1.4, colors: [CYAN, PINK, VIOLET, YELLOW], alpha: 0.85, glint: true },
+  motes: { n: 40, size: [0.09, 0.15], vy: [0.2, 0.7], drift: [0.4, 0.2], wander: 1.4, colors: [0x22c8dc, 0xf048c8, VIOLET, 0xdcb63a], alpha: 0.85, glint: true },
   weather: (k) => (k === 'snow' || k === 'blizzard' ? 'overcast' : k),
   build,
   arrive: { px: 42, py: 52, pz: 158, tx: -2, ty: 46, tz: -74, fov: 46 },

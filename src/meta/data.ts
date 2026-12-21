@@ -47,14 +47,17 @@ const FIRST = [
   'Tariq', 'Ugo', 'Vasco', 'Wren', 'Yaya', 'Zeno', 'Arlo', 'Bram', 'Cruz', 'Dex', 'Ezra', 'Felix', 'Gus', 'Hamza',
 ];
 
+/**
+ * A player's traits, looks and form come from his name, and so do matches and online play: never change one here. The few
+ * that mean one famous footballer are SHOWN as another (core/displayName.ts).
+ */
 const LAST = [
-  // (No surname that means one famous footballer: plain family names and made up ones only.)
   'Pebble', 'Brickley', 'Hopper', 'Stack', 'Cubbins', 'Blockman', 'Voxley', 'Pixton', 'Mossby', 'Tumble', 'Crumb',
   'Nibbs', 'Puddle', 'Chunk', 'Waddle', 'Dash', 'Sprout', 'Bramble', 'Thistle', 'Clover', 'Quarry', 'Fletch',
   'Morrow', 'Ashby', 'Kettle', 'Marble', 'Button', 'Cobble', 'Rook', 'Barrow', 'Finch', 'Wicket', 'Juniper', 'Mallow',
   'Pudding', 'Hazel', 'Oakes', 'Rivers', 'Stone', 'Brook', 'Hill', 'Field', 'Carver', 'Duffy', 'Garnet', 'Hollis',
   'Ibarra', 'Jansen', 'Kowal', 'Lindqvist', 'Mbeki', 'Novak', 'Okafor', 'Petrov', 'Quiroga', 'Rossi', 'Santos',
-  'Tanaka', 'Ueda', 'Varga', 'Wójcik', 'Yilmaz', 'Zulu', 'Abara', 'Bento', 'Costa', 'Diallo', 'Eriksson', 'Fofana',
+  'Tanaka', 'Ueda', 'Varga', 'Wójcik', 'Yilmaz', 'Zulu', 'Abara', 'Bento', 'Costa', 'Diallo', 'Eriksen', 'Fofana',
   // (A big pool: the eleven preset clubs share one set of surnames, so no fixture has two of anyone.)
   'Acorn', 'Badger', 'Biscuit', 'Bobbin', 'Boulder', 'Bumble', 'Cabbage', 'Candle', 'Chisel', 'Cinder', 'Copper',
   'Crabtree', 'Crocket', 'Dimple', 'Dribbler', 'Drizzle', 'Ember', 'Fennel', 'Fiddle', 'Flint', 'Frost', 'Gable',
@@ -63,15 +66,15 @@ const LAST = [
   'Quill', 'Radish', 'Rafter', 'Ripple', 'Rubble', 'Saddle', 'Shingle', 'Skipper', 'Slate', 'Sorrel', 'Spindle',
   'Sprocket', 'Tadpole', 'Thimble', 'Timber', 'Toffee', 'Trellis', 'Truffle', 'Tuffet', 'Walnut', 'Whisker',
   'Widget', 'Willow', 'Wobble', 'Yarrow', 'Ziggy', 'Almeida', 'Andersen', 'Araújo', 'Bakker', 'Balogun', 'Barros',
-  'Becker', 'Berg', 'Bianchi', 'Bondarenko', 'Boakye', 'Castillo', 'Cheng', 'Conti', 'Cruz', 'Dahl', 'De Wit',
-  'Delgado', 'Dembo', 'Dias', 'Dubois', 'Ekström', 'Esposito', 'Ferreira', 'Fischer', 'Fontaine', 'Gallo',
-  'García', 'Gomes', 'Halvorsen', 'Hansen', 'Horvat', 'Ibáñez', 'Iwu', 'Jovanović', 'Kamara', 'Keaney', 'Kim',
+  'Becker', 'Berg', 'Bianchi', 'Bondarenko', 'Boateng', 'Castillo', 'Cheng', 'Conti', 'Cruz', 'Dahl', 'De Jong',
+  'Delgado', 'Dembélé', 'Dias', 'Dubois', 'Ekström', 'Esposito', 'Ferreira', 'Fischer', 'Fontaine', 'Gallo',
+  'García', 'Gomes', 'Haaland', 'Hansen', 'Horvat', 'Ibáñez', 'Iwu', 'Jovanović', 'Kamara', 'Keane', 'Kim',
   'Koch', 'Kovač', 'Kruger', 'Laine', 'Larsen', 'Lemaire', 'Lopes', 'Lund', 'Maier', 'Mendes', 'Moreau', 'Moretti',
   'Murphy', 'Nakamura', 'Ndiaye', 'Nielsen', 'Nowak', 'Nunes', 'O’Brien', 'Oliveira', 'Olsen', 'Osei', 'Park',
-  'Pereira', 'Pinto', 'Popescu', 'Quarello', 'Ramos', 'Reyes', 'Ricci', 'Rocha', 'Romero', 'Samadi', 'Sato',
-  'Schmidt', 'Silva', 'Sousa', 'Suzuki', 'Sylla', 'Teixeira', 'Torres', 'Traoré', 'Van Loon', 'Vidal', 'Vogel',
-  'Walsh', 'Weber', 'Yamada', 'Yeboah', 'Zając', 'Zanella', 'Ziegler', 'Adebola', 'Asante', 'Bergström', 'Coulibaly',
-  'Ezra', 'Haddad', 'Holm', 'Kaya', 'Lubamba', 'Mensah', 'Maertens', 'Obi', 'Rahman', 'Sesay', 'Šimić', 'Toulon',
+  'Pereira', 'Pinto', 'Popescu', 'Quaresma', 'Ramos', 'Reyes', 'Ricci', 'Rocha', 'Romero', 'Salah', 'Sato',
+  'Schmidt', 'Silva', 'Sousa', 'Suzuki', 'Sylla', 'Teixeira', 'Torres', 'Traoré', 'Van Dijk', 'Vidal', 'Vogel',
+  'Walsh', 'Weber', 'Yamada', 'Yeboah', 'Zając', 'Zanetti', 'Ziegler', 'Adeyemi', 'Asante', 'Bergström', 'Coulibaly',
+  'Eze', 'Haddad', 'Holm', 'Kaya', 'Lukaku', 'Mensah', 'Mertens', 'Obi', 'Rahman', 'Sesay', 'Šimić', 'Toure',
 ];
 
 const TOWNS = [

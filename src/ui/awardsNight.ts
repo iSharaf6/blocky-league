@@ -1,15 +1,14 @@
 /**
  * AWARDS NIGHT on screen (game/awardsNight.ts is the running order, render/awardsStage.ts the stage): the season
  * review's cards, each award's name plate, SKIP ALL, and the tap (or SPACE) that moves on. Mounted over the season's
- * summary once, before the awards card (ui/awards.ts playAwardsCard), which is always what comes after it: when the
- * show ends, when SKIP ALL (or Escape) is pressed, and in its place when the show can't run at all (no second WebGL
- * context) or loses its context part way.
+ * summary when the player asks for it (AWARDS NIGHT, beside START); by itself the season's end shows one winner only
+ * (`only`), and nothing at all where the show can't run.
  *
  * CrazyGames: nothing is being played here (the menus), so gameplay stays stopped (ads.gameplayStop, said again in
  * case). Every word is upper case on a solid block; no dots, dashes or emojis between facts.
  */
 import { sfx } from '../audio/sfx';
-import { NightClock, beatSeconds, nameSize, nightBeats, plateOf, reviewCardAt, reviewLines, type Beat, type ReviewLine } from '../game/awardsNight';
+import { CEREMONY_ORDER, NightClock, beatSeconds, nameSize, nightBeats, plateOf, reviewCardAt, reviewLines, type Beat, type ReviewLine } from '../game/awardsNight';
 import type { AwardKind, SeasonAward } from '../meta/awards';
 import { YOU, leagueClubs, rivalSquad, type CareerState } from '../meta/career';
 import { ads } from '../platform/ads';
@@ -53,8 +52,16 @@ export function winnerOf(st: CareerState, a: SeasonAward): StageWinner & { numbe
 
 export interface NightOptions {
   quality: Quality;
-  /** The show is over (watched, skipped, or it could not go on): the awards card comes next. */
+  /** Just this one, with no season review before it: the season's end shows one winner, the rest is the player's own tap. */
+  only?: SeasonAward;
+  /** The show is over (watched, skipped, or it could not go on). */
   onDone: () => void;
+}
+
+/** The winner the season's end shows by itself: the biggest award one of yours won, else the player of the season. */
+export function starAward(list: readonly SeasonAward[]): SeasonAward | undefined {
+  const by = (k: AwardKind): number => CEREMONY_ORDER.indexOf(k);
+  return [...list].sort((a, b) => Number(b.mine) - Number(a.mine) || by(b.kind) - by(a.kind))[0];
 }
 
 function reviewHtml(lines: readonly ReviewLine[]): string {
@@ -67,15 +74,12 @@ function reviewHtml(lines: readonly ReviewLine[]): string {
     .join('');
 }
 
-/**
- * Play the night over `root` (the summary screen). False when it can't (no awards to give, the card already seen, or
- * no stage): the caller shows the card itself.
- */
+/** Play the night over `root` (the summary screen). False when it can't (no awards to give, or no stage). */
 export function playAwardsNight(root: HTMLElement, st: CareerState, opt: NightOptions): boolean {
   const sum = st.summary;
   const list = sum?.awards ?? [];
-  if (!sum || !st.club || !list.length || sum.awardsSeen) return false;
-  const beats = nightBeats(list, true);
+  if (!sum || !st.club || !list.length) return false;
+  const beats = nightBeats(opt.only ? [opt.only] : list, !opt.only);
   const kinds = beats.flatMap((b) => (b.kind === 'award' ? [b.award.kind] : []));
   // Drawn by the game's own renderer, over everything (World.overlay): no world, no show (the card instead).
   const world = World.current;
@@ -113,11 +117,11 @@ export function playAwardsNight(root: HTMLElement, st: CareerState, opt: NightOp
   wrap.setAttribute('aria-label', `Season ${sum.season} awards night`);
   wrap.innerHTML = `<div class="an-top">
       <span class="an-tag"><b>AWARDS NIGHT</b><i class="an-count"></i></span>
-      <button class="btn an-skip" type="button" data-a="skip">SKIP ALL</button>
+      ${opt.only ? '' : '<button class="btn an-skip" type="button" data-a="skip">SKIP ALL</button>'}
     </div>
     <div class="an-review" hidden></div>
     <div class="an-plate" hidden></div>
-    <span class="an-hint">${coarse ? 'TAP FOR NEXT' : 'SPACE FOR NEXT'}</span>
+    <span class="an-hint">${coarse ? 'TAP' : 'SPACE'} ${opt.only ? 'TO SKIP' : 'FOR NEXT'}</span>
     <p class="an-live" role="status" aria-live="polite"></p>`;
   root.appendChild(wrap);
   // The stage shows through: the summary under the layer is hidden while it is up (ui/awardsNight.css .an-on).
@@ -177,7 +181,7 @@ export function playAwardsNight(root: HTMLElement, st: CareerState, opt: NightOp
     const a = b.award;
     const w = winners.get(a.kind)!;
     stage.showAward(a.kind, w);
-    countEl.textContent = `${b.i + 1} OF ${b.n}`;
+    countEl.textContent = opt.only ? `SEASON ${sum.season}` : `${b.i + 1} OF ${b.n}`;
     reviewEl.hidden = true;
     reviewEl.innerHTML = '';
     const p = plateOf(a, w.number);

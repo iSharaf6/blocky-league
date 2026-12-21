@@ -135,11 +135,18 @@ export class FirstDayStage extends MoreStage {
       b.box(0, 2.12, WALL - 26, 3.94, 0.14, 0.14, 0xffffff);
       for (let i = 0; i < 11; i++) b.box(-1.8 + i * 0.36, 1.05, WALL - 26.9, 0.03, 2.1, 0.03, 0xeef2f4);
       for (let i = 0; i < 6; i++) b.box(0, 0.2 + i * 0.38, WALL - 26.9, 3.7, 0.03, 0.03, 0xeef2f4);
-      // The stand: a tin roof over five rows of seats in the club's colours.
-      for (let r = 0; r < 5; r++) for (let i = 0; i < 26; i++) b.box(-13 + i * 1.04, 0.7 + r * 0.55, WALL - 31 - r * 0.8, 0.8, 0.5, 0.6, (i + r) % 7 === 3 ? trim : c1);
-      b.box(0, 1.4, WALL - 33, 28, 2.8, 4.4, 0xb9b5aa);
-      b.box(0, 5.4, WALL - 33, 29, 0.24, 6, shade(c1, 0.8), { top: c1 });
-      for (let i = 0; i < 6; i++) b.box(-13 + i * 5.2, 3.9, WALL - 30.8, 0.16, 3, 0.16, 0xe6ddca);
+      // Nothing round it yet but the white rail, a tea hut, bunting on its poles, and a lot of trees: the ground you start with.
+      const rail = WALL - 30;
+      for (const y of [0.38, 0.78]) b.box(0, y, rail, 46, 0.1, 0.08, 0xf6f4ec, { top: 0xffffff });
+      for (let i = 0; i <= 18; i++) b.box(-21.6 + i * 2.4, 0.45, rail, 0.16, 0.9, 0.16, 0xf6f4ec, { top: 0xffffff });
+      b.box(-5.2, 1.3, rail - 2.6, 3.8, 2.6, 1.8, 0xe2d5b4); b.box(-5.2, 1.7, rail - 1.68, 3.2, 1.0, 0.06, 0x6e5238); b.box(-5.2, 2.7, rail - 2.6, 4.3, 0.24, 2.4, shade(c1, 0.8), { top: c1 }); b.box(-5.2, 1.13, rail - 1.6, 3.9, 0.12, 0.5, 0xd29b62);
+      for (let i = 0; i < 8; i++) b.box(-7.02 + i * 0.52, 2.45, rail - 1.3, 0.52, 0.12, 0.9, i % 2 ? 0xfbfbf4 : c1);
+      for (let i = 0; i < 6; i++) {
+        const x = -17.5 + i * 7;
+        b.box(x, 1.75, rail - 0.2, 0.14, 3.5, 0.14, 0xf6f4ec);
+        if (i < 5) for (let q = 0; q < 14; q++) { const u = (q + 0.5) / 14; b.box(x + u * 7, 3.24 - 0.62 * Math.sin(u * Math.PI), rail - 0.2, 0.36, 0.34, 0.04, [c1, trim, GOLD][q % 3]); }
+      }
+      for (const [x, z, k] of [[-12, -36, 2], [-1, -37, 2.2], [4, -35, 1.7], [10, -37, 2.1], [14, -34, 1.6]] as const) treeBoxes(b, x, WALL + z, k, 0x66c44c);
       for (const [x, z, k] of [[-19, -30, 1.6], [-23, -24, 1.9], [19, -31, 1.7], [24, -25, 2], [-17, -36, 2.2], [18, -38, 2.2]] as const) treeBoxes(b, x, WALL + z, k, 0x5fbf45);
     }, false));
     // (The sun itself, just over the roof: no haze in front of it.)

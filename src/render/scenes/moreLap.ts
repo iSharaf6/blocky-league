@@ -43,7 +43,7 @@ export class LapStage extends MoreStage {
 
   constructor(club: SceneClub, look: StageLook) {
     super(look, 'night');
-    this.ground = new SceneGround(this.scene, this.cam, club, look, { time: 'night', crowd: 1 });
+    this.ground = new SceneGround(this.scene, this.cam, club, look, { time: 'night', crowd: 1, clear: { from: -3.4, to: 8.6, rows: 1 } });
     this.moveTo(0, PITCH_Y, LINE, 0, 8);
     const kit = club.kit;
     const c1 = kit.shirt;
@@ -65,6 +65,8 @@ export class LapStage extends MoreStage {
         if (f && Math.abs(x) < f.span - 0.5) this.spots.push({ x, y: h + 1.5 + this.rnd() * 0.3 - PITCH_Y, z: -stand.standZ - d - LINE + 0.35, p: this.rnd() * 6.28 });
       }
     });
+    // (On a park pitch: the few dozen at the rail, and every one of them has a phone.)
+    this.ground.park?.heads.forEach(({ x, y, z }, i) => this.spots.push({ x: x + (i % 2 ? 0.34 : -0.34), y: y + 0.24 - PITCH_Y, z: z - LINE + 0.2, p: this.rnd() * 6.28 }));
     this.phones = new THREE.InstancedMesh(this.own(new THREE.BoxGeometry(0.13, 0.2, 0.05)), this.own(new THREE.MeshBasicMaterial({ color: 0xf4f8ff, fog: false })), Math.max(1, this.spots.length));
     this.phones.frustumCulled = false;
     this.own(this.phones);
@@ -114,8 +116,11 @@ export class LapStage extends MoreStage {
     const { a, b, v, v2 } = this;
     this.lamps(NIGHT);
     this.ground.update(t, dt, 0.95);
-    const go = PACE * t;
-    const step = t * 1.5;
+    // (Round he comes; then the noise behind him stops them, and they turn to see what it is.)
+    const halt = L.gust + 0.1;
+    const go = PACE * (Math.min(t, halt) + 0.3 * easeOut(halt, halt + 0.9, t));
+    const on = 1 - smooth(halt, halt + 0.7, t);
+    const step = Math.min(t, halt) * 1.5 + 0.45 * easeOut(halt, halt + 0.9, t);
 
     // ---- the phones: every light swaying to the same song
     this.spots.forEach((s, i) => {
@@ -130,11 +135,12 @@ export class LapStage extends MoreStage {
 
     // ---- the two underneath, in step, one arm each up round his legs
     const bob = 0.05 * Math.abs(Math.cos(step * Math.PI * 2));
-    const face = Math.PI / 2 - 0.55;
+    const face = lerp(lerp(Math.PI / 2 - 0.55, 0.5, smooth(L.wide - 0.3, L.wide + 0.6, t)), -0.42, smooth(L.off - 0.15, L.off + 0.45, t));
     const fx = Math.sin(face), fz = Math.cos(face);
     this.under.forEach((m, i) => {
       const s = i ? 1 : -1;
-      stride(a, step, 0.28);
+      stride(a, step, 0.28 * on);
+      if (on < 1) { a[20] *= on; a[23] *= on; }
       arm(a, s < 0, 2.55, 0.12, 0.1);
       arm(a, s > 0, 0.9 + 0.2 * Math.sin(t * 9), 0.5);
       lean(a, 0.04);
@@ -143,6 +149,7 @@ export class LapStage extends MoreStage {
       // (Side by side across the way they are going.)
       m.put(go + s * 0.56 * fz, -s * 0.56 * fx, face);
       m.face(i ? 'happy' : 'joy');
+      m.p[1] += 0.05 * Math.abs(Math.sin(t * 7)) * (1 - on);
       m.apply();
     });
     // ---- the captain up top: a scarf over his head, side to side
@@ -154,6 +161,11 @@ export class LapStage extends MoreStage {
     lean(a, 0.02);
     a[6] = 0.12 * sway;
     head(a, -0.1, 0.12 * Math.sin(t * 2.6), 0.08 * sway);
+    // (What a sight: he has to laugh, rocking up there, his heels going.)
+    const laugh = smooth(L.grab, L.grab + 0.4, t);
+    a[8] += (0.1 + 0.07 * Math.sin(t * 15)) * laugh;
+    a[20] += 0.2 * Math.sin(t * 13) * laugh;
+    a[23] -= 0.2 * Math.sin(t * 13) * laugh;
     c.p.set(a);
     c.put(go - 0.06 * fx, -0.06 * fz, face, 0.98 + bob + 0.04 * Math.abs(sway));
     c.face('joy');
@@ -170,12 +182,12 @@ export class LapStage extends MoreStage {
     const fmx = PACE * (Math.min(t, L.gust) + 0.4 * easeOut(L.gust, L.gust + 0.8, t)) - lerp(5.2, 3.1, smooth(0.8, L.gust, t)), fmz = 0.75;
     this.mates.forEach(({ m, dx, z }, i) => {
       const grab = i === 0 ? smooth(L.off + 0.25, L.grab, t) : i === 1 ? smooth(L.grab - 0.1, L.pull, t) : 0;
-      let x = go + dx, y = 0.24 * Math.abs(Math.sin(t * 6.2 + i * 1.4)), f = face - 0.15 * i;
+      let x = go + (i === 2 ? lerp(1.5, dx, on) : dx), y = 0.24 * Math.abs(Math.sin(t * 6.2 + i * 1.4)), f = face - 0.15 * i;
       if (i % 2) clapPose(a, t, i, 12); else cheerPose(a, t, i);
       stride(b, step + i * 0.3, 0.3);
-      a[20] = b[20];
-      a[23] = b[23];
-      let zz = z;
+      a[20] = b[20] * on;
+      a[23] = b[23] * on;
+      let zz = i === 2 ? lerp(-1.15, z, on) : z;
       if (grab > 0) {
         // The first jumps for his boots, and goes up as well. The second gets hold of the first, and digs his heels in.
         const ky = 1.95 * lift + 0.1 * Math.sin(t * 5) * lift;
@@ -266,11 +278,12 @@ export class LapStage extends MoreStage {
     const w = smooth(L.wide - 0.35, L.wide + 0.55, t);
     const u = smooth(L.off - 0.1, L.grab, t);
     const push = easeOut(0, 1, ramp(0, L.wide, t));
-    // (He goes on across the grass without them; the picture stays with the flag.)
-    const fx_ = fmx + 1.15;
+    // (The flag, the two hanging off it and the captain's face, all in the one picture, and the bottom left left free for the plate.)
+    const fx_ = fmx - 0.25;
+    const near = smooth(L.pull, L.pull + 0.9, t);
     this.look3(
-      lerp(go + lerp(lerp(3.2, 2.6, push), 0.2, w), fx_ + 0.35, u), lerp(lerp(0.95, 1.2, push), 1.35, w) + 0.1 * u, lerp(lerp(4.9, 4.4, push), 8.6, w) + 0.2 * u,
-      lerp(go + lerp(0.15, -1.3, w), fx_, u), lerp(1.72, 2.15, w) + 0.3 * u, lerp(-0.6, -0.4, w), wide ? lerp(35, 36, w) : lerp(41, 42, w),
+      lerp(go + lerp(lerp(3.2, 2.6, push), 0.2, w), fx_ + 0.5, u), lerp(lerp(0.95, 1.2, push), 1.35, w) + 0.1 * u, lerp(lerp(4.9, 4.4, push), 8.4, w) - 0.2 * near,
+      lerp(go + lerp(0.15, -1.3, w), fx_, u), lerp(1.72, 2.15, w) + 0.45 * u - 0.45 * near, lerp(-0.6, -0.4, w), wide ? lerp(35, 36, w) : lerp(41, 42, w),
     );
   }
 

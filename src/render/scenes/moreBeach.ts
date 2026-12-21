@@ -390,10 +390,17 @@ export class BeachStage extends MoreStage {
 
 function palm(b: BoxBuilder, x: number, z: number, k: number, lean_: number): void {
   for (let i = 0; i < 8; i++) b.box(x + lean_ * i * i * 0.022 * k, (0.22 + i * 0.42) * k, z, (0.34 - i * 0.012) * k, 0.44 * k, 0.34 * k, i % 2 ? 0xa87848 : 0x946638);
-  const tx = x + lean_ * 1.35 * k, ty = 3.55 * k;
+  const tx = x + lean_ * 1.2 * k, ty = 3.42 * k;
+  // (The crown, and seven leaves out of it: each one step after step, every step as tall as the drop to the next, so no piece hangs by itself.)
+  b.box(tx, ty + 0.1 * k, z, 0.56 * k, 0.34 * k, 0.56 * k, 0x4aa83c, { top: 0x6ccb54 });
+  const N = 6;
+  const out = (s: number): number => 0.16 + s * 0.34, high = (s: number): number => 0.2 + 0.11 * s - 0.062 * s * s;
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2 + 0.3;
-    for (let s = 0; s < 4; s++) b.box(tx + Math.cos(a) * (0.32 + s * 0.46) * k, ty + (0.18 + 0.1 * s - 0.13 * s * s) * k, z + Math.sin(a) * (0.32 + s * 0.46) * k, 0.52 * k, 0.1 * k, (0.42 - s * 0.07) * k, s % 2 ? 0x58b944 : 0x4aa83c, { rotY: -a });
+    for (let s = 0; s < N; s++) {
+      const r = (out(s) + out(s + 1)) / 2, y0 = high(s), y1 = high(s + 1), c = s % 2 ? 0x58b944 : 0x4aa83c;
+      b.box(tx + Math.cos(a) * r * k, ty + ((y0 + y1) / 2) * k, z + Math.sin(a) * r * k, 0.4 * k, (Math.abs(y1 - y0) + 0.12) * k, (0.5 - s * 0.055) * k, c, { top: s % 2 ? 0x74d05c : 0x66c250, rotY: -a });
+    }
   }
   for (const [dx, dz] of [[0.2, 0.15], [-0.16, 0.18]] as const) b.box(tx + dx * k, ty - 0.12 * k, z + dz * k, 0.24 * k, 0.24 * k, 0.24 * k, 0x7a5230);
 }

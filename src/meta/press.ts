@@ -16,7 +16,8 @@
  * THE RULES (tests/pressRoom.test.ts pins them):
  * - Nothing said here ever leaves you worse off than skipping: a flat answer gives nothing and takes nothing, and a
  *   promise you don't keep takes back no more than the answer gave.
- * - Always before a big match, about every third ordinary one, never before your first, never where it is switched off.
+ * - Before a big match, about every fourth ordinary one, never before your fifth, never where it is switched off, and
+ *   never on top of another scene before the same kick off.
  * - Small change: well under 40 coins a match, whoever answers.
  * - Kid-safe and plain: no insults, nothing about anyone's looks, no emoji, no dash or slash between words.
  *
@@ -24,6 +25,7 @@
  * runs it. Runtime import cycle with career.ts and events.ts: bindings from them are only used inside functions.
  */
 import { Rng, hashString } from '../core/rng';
+import { rotaBusy } from '../game/scenes/rota';
 import { plateText } from '../game/signingUnveil';
 import { overall } from '../sim/types';
 import {
@@ -471,8 +473,10 @@ export function styleLine(state: CareerState): { title: string; perk: string; to
 
 export const pressKey = (state: CareerState, nm: NextMatch): string => `${state.season?.number ?? 0}:${nm.competition}:${nm.md}:${nm.cupRound}`;
 
-/** Matches between two ordinary conferences. */
-export const PRESS_GAP = 3;
+/** Matches of yours played before the first conference of a career: it comes before the fifth at the earliest. */
+export const PRESS_FROM = 4;
+/** Matches from one conference to the next ordinary one: three whole matches go by without one. */
+export const PRESS_GAP = 4;
 
 /** The league match after this one is the derby: an ordinary conference would come right before that one's. */
 function derbySoon(state: CareerState, nm: NextMatch): boolean {
@@ -482,20 +486,21 @@ function derbySoon(state: CareerState, nm: NextMatch): boolean {
 }
 
 /**
- * Is there a conference before this match? Always for a big one (an early cup round straight after another conference
- * waits), otherwise about every third match; never before a club's first match, never twice for one match, never in a
- * portal's first visit, and never when the setting says so.
+ * Is there a conference before this match? For a big one (an early cup round straight after another conference waits),
+ * otherwise about every fourth match; never before a club's fifth match, never twice for one match, never in a portal's
+ * first visit, and never when the setting says so. And never on top of another scene: whatever has played since the last
+ * match (the cup draw, a lap of honour, a team talk) was this kick off's story (game/scenes/rota.ts).
  */
 export function pressDue(state: CareerState, nm: NextMatch | null, setting: PressSetting = 'on', firstVisit = false): boolean {
   if (!nm || !state.club || !state.season || state.summary || setting === 'off' || firstVisit) return false;
   const played = state.events.played;
-  if (played < 1) return false;
+  if (played < PRESS_FROM || rotaBusy(state)) return false;
   const p = pressOf(state);
   if (p.key === pressKey(state, nm)) return false;
   const since = played - p.at;
   if (pressBig(state, nm)) return since >= 2 || p.n === 0 || !(nm.competition === 'cup' && nm.cupRound === 0);
   if (setting === 'big') return false;
-  return played >= 2 && since >= PRESS_GAP && !derbySoon(state, nm);
+  return since >= PRESS_GAP && !derbySoon(state, nm);
 }
 
 // ------------------------------------------------------------------ the answers go in

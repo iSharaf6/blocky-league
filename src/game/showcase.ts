@@ -271,7 +271,7 @@ export function subCaption(off: { number: number; name: string }, on: { number: 
 // ------------------------------------------------------------------ the man of the match
 
 /** Seconds on the man of the match before the result screen (a tap skips it). */
-export const MOTM_S = 4.2;
+export const MOTM_S = 4;
 
 /**
  * Where the man of the match stands for his close-up: where he is, pulled in from the near touchline and the goal

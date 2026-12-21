@@ -105,7 +105,7 @@ export const CATALOGUE: readonly IapEntry[] = [
   themedSet('castle', 'Kingdom Set', 9.99),
   themedSet('pirate', 'Pirate Set'),
   themedSet('alien', 'Alien Set'),
-  themedSet('rock', 'Skeleton Rock Set'),
+  themedSet('rock', 'Skeleton Set'),
   // (Four celebrations, no gems.)
   themedSet('showstopper', 'Showstoppers', 4.99, 0),
 ];

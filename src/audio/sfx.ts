@@ -1,4 +1,5 @@
 import { rainSamples } from './ambience';
+import { BED_RATE, worldBed, type WorldVoice } from './worldSound';
 import { MENU, SONGS, STINGS, WIN_FINAL, midiHz, type Song, type StingId, type Track, type TrackId } from './music';
 import type { MoreSound } from '../game/scenes/more';
 
@@ -196,6 +197,11 @@ interface Choir {
   /** Audio time until which a chant owns it. */
   busy: number;
 }
+
+/** A WORLD's own bed under the crowd (audio/worldSound.ts: every one is made equally loud). */
+const WORLD_BED = 0.085;
+/** How long a voice of a world's keeps quiet once it has been heard (s): cars go over every few seconds. */
+const WORLD_REST: { readonly [id: string]: number } = { car: 8, crab: 5, bear: 5, dino: 5, rover: 5, drone: 5, squire: 6 };
 
 /** Set an AudioParam that a stand-in (tests) or an older WebKit may lack. */
 function setP(p: AudioParam | undefined, v: number): void {
@@ -433,6 +439,7 @@ export class Sfx {
     this.startMurmur();
     this.applyStadium();
     this.setRain(this.rainActive);
+    this.setWorldBed(this.worldId);
     this.mixAmbience();
   }
 
@@ -625,6 +632,9 @@ export class Sfx {
     this.murmurGain = null;
     this.murmurLfo = null;
     this.rainGain = null;
+    this.worldGain = null;
+    this.worldSrc = null;
+    this.worldAt.clear();
     this.trackGain = null;
     this.tap = null;
     this.tapping = false;
@@ -1081,6 +1091,43 @@ export class Sfx {
     this.mixAmbience();
   }
 
+  private worldId: string | null = null;
+  private worldGain: GainNode | null = null;
+  private worldSrc: AudioBufferSourceNode | null = null;
+  /** When each of a world's voices was last heard (audio time). */
+  private readonly worldAt = new Map<string, number>();
+
+  /**
+   * The shop's WORLDS: what the place itself sounds like, a quiet loop under the crowd for as long as you play there
+   * (audio/worldSound.ts), or none (null). Made with the match, never during one. It goes with SOUND, as the rain does.
+   */
+  setWorldBed(world: string | null): void {
+    const was = this.worldId;
+    this.worldId = world;
+    if (!this.ctx) return;
+    const c = this.ctx;
+    if (this.worldGain && was !== world) {
+      const g = this.worldGain, src = this.worldSrc;
+      g.gain.setTargetAtTime(0, c.currentTime, 0.12);
+      src?.stop(c.currentTime + 0.8);
+      this.worldGain = null;
+      this.worldSrc = null;
+    }
+    const bed = world && !this.worldGain ? worldBed(world) : null;
+    if (bed) {
+      const src = (this.worldSrc = c.createBufferSource());
+      src.buffer = c.createBuffer(2, bed[0].length, BED_RATE);
+      bed.forEach((d, i) => src.buffer!.getChannelData(i).set(d));
+      src.loop = true;
+      const g = (this.worldGain = c.createGain());
+      g.gain.value = 0;
+      src.connect(g).connect(this.sfxBus);
+      src.start();
+    }
+    this.washLevel = -1;
+    this.mixAmbience();
+  }
+
   /** Portal ads / platform mute: silence everything without losing state. */
   setMuted(m: boolean): void {
     this.muted = m;
@@ -1111,6 +1158,9 @@ export class Sfx {
       this.crowdGain.gain.setTargetAtTime(target, t, target ? 0.6 : 0.12);
       const rain = this.ambienceActive && this.rainActive && this.sfxOn ? 0.16 : 0;
       this.rainGain?.gain.setTargetAtTime(rain, t, rain ? 0.8 : 0.12);
+      // (A little under the crowd, louder as they get louder; on its own if the crowd is switched off.)
+      const world = this.ambienceActive && this.sfxOn ? WORLD_BED * (this.crowdOn ? 0.75 + this.excitement * 0.5 : 0.8) : 0;
+      this.worldGain?.gain.setTargetAtTime(world, t, world ? 0.9 : 0.12);
     }
     this.mixMurmur();
     if (!(this.ambienceActive && this.crowdOn)) {
@@ -1659,6 +1709,88 @@ export class Sfx {
         this.noiseBurst(at, cork ? 0.07 : 0.2, cork ? 'highpass' : 'lowpass', cork ? 1700 : 900, 0.7, 0.3, bus, 0.002);
         this.noiseBurst(at + 0.09, 0.42, 'highpass', 4600 + i * 300, 0.6, 0.07, bus, 0.04);
       }
+    }
+  }
+
+  /**
+   * Somebody of a WORLD's going over the ground, or one of its locals having a moment (render/worldLawn.ts,
+   * render/worldPets.ts): soft, short, never over a goal roar.
+   */
+  worldVoice(id: WorldVoice): void {
+    if (!this.ready || !this.sfxOn || !this.ambienceActive) return;
+    const t = this.ctx!.currentTime + 0.003;
+    if (t < this.roarUntil || t - (this.worldAt.get(id) ?? -99) < (WORLD_REST[id] ?? 2) || !this.claim(3, t + 1)) return;
+    this.worldAt.set(id, t);
+    const bus = this.sfxBus;
+    const flaps = (n: number, gap: number, f: number, peak: number): void => {
+      for (let i = 0; i < n; i++) this.wet(this.noiseBurst(t + i * gap, gap * 0.5, 'lowpass', f, 0.7, peak, bus, gap * 0.16).g, 0.3);
+    };
+    switch (id) {
+      case 'whale':
+        this.wet(this.toneG(t, 'sine', 196, 118, 1.1, 0.07, bus, 0.3), 0.9);
+        this.wet(this.toneG(t + 1.2, 'sine', 131, 262, 1.2, 0.055, bus, 0.35), 0.9);
+        break;
+      case 'manta': {
+        const n = this.noiseBurst(t, 1.3, 'lowpass', 260, 0.6, 0.13, bus, 0.45);
+        n.f.frequency.exponentialRampToValueAtTime(900, t + 0.6);
+        n.f.frequency.exponentialRampToValueAtTime(200, t + 1.6);
+        break;
+      }
+      case 'ship': {
+        // A low engine, coming and going.
+        for (const [f, k] of [[74, 0.04], [111, 0.024]] as const) this.wet(this.toneG(t, 'sawtooth', f * 1.2, f * 0.86, 2.2, k, bus, 0.9), 0.4);
+        this.noiseBurst(t, 2.1, 'lowpass', 340, 0.6, 0.06, bus, 0.9);
+        break;
+      }
+      case 'radio':
+        // "Wheee": somebody enjoying himself on an open channel.
+        this.tone(t, 'sine', 1240, 1240, 0.12, 0.05, bus, 0.01);
+        for (let i = 0; i < 5; i++) this.tone(t + 0.2 + i * 0.12, 'square', 300 + ((i * 97) % 170), 340 + ((i * 61) % 150), 0.09, 0.022, bus, 0.01);
+        this.tone(t + 0.9, 'sine', 1180, 1180, 0.12, 0.045, bus, 0.01);
+        break;
+      case 'cloud':
+        [784, 988, 1175, 1568].forEach((f, i) => this.wet(this.toneG(t + i * 0.11, 'triangle', f, f, 0.5, 0.034, bus, 0.004), 0.7));
+        break;
+      case 'wings':
+        flaps(4, 0.36, 480, 0.14);
+        this.wet(this.toneG(t + 0.5, 'sawtooth', 1050, 620, 0.34, 0.035, bus, 0.03), 0.6);
+        break;
+      case 'longneck':
+        for (const [f, k] of [[78, 0.06], [117, 0.042], [235, 0.016]] as const) this.wet(this.toneG(t, 'triangle', f, f * 1.36, 1.5, k, bus, 0.4), 0.7);
+        break;
+      case 'dragonpass':
+        flaps(4, 0.52, 260, 0.2);
+        for (const [f, k] of [[92, 0.042], [139, 0.025]] as const) this.wet(this.toneG(t + 0.7, 'sawtooth', f * 1.15, f * 0.75, 0.8, k, bus, 0.12), 0.5);
+        break;
+      case 'hawk':
+        this.wet(this.toneG(t, 'triangle', 2500, 1750, 0.6, 0.05, bus, 0.03), 0.8);
+        break;
+      case 'car': {
+        const n = this.noiseBurst(t, 1, 'bandpass', 520, 0.9, 0.13, bus, 0.4);
+        n.f.frequency.exponentialRampToValueAtTime(240, t + 1.3);
+        this.tone(t, 'triangle', 220, 128, 1, 0.045, bus, 0.4);
+        break;
+      }
+      case 'crab':
+        for (let i = 0; i < 6; i++) this.noiseBurst(t + i * 0.075, 0.022, 'bandpass', 2300 + (i % 2) * 700, 5, 0.17, bus, 0.001);
+        break;
+      case 'dino':
+        for (const [d, f] of [[0, 620], [0.2, 760]] as const) this.wet(this.toneG(t + d, 'triangle', f, f * 1.5, 0.12, 0.09, bus, 0.012), 0.25);
+        break;
+      case 'rover':
+        [880, 1320, 1100].forEach((f, i) => this.tone(t + i * 0.1, 'square', f, f, 0.06, 0.028));
+        break;
+      case 'drone':
+        this.tone(t, 'sawtooth', 190, 330, 0.5, 0.03, bus, 0.1);
+        this.tone(t + 0.1, 'sine', 1560, 2080, 0.12, 0.04);
+        break;
+      case 'bear':
+        // Boing, boing, boing.
+        for (let i = 0; i < 3; i++) this.tone(t + i * 0.62, 'sine', 170, 520 - i * 90, 0.26, 0.1 - i * 0.025, bus, 0.006);
+        break;
+      default:
+        // A little flourish on a horn, bowing.
+        [523, 659, 784].forEach((f, i) => this.wet(this.toneG(t + i * 0.13, 'sawtooth', f, f, i === 2 ? 0.3 : 0.1, 0.03, bus, 0.012), 0.35));
     }
   }
 

@@ -14,12 +14,13 @@ import type { SaveData } from '../core/save';
 import {
   SceneClock, SceneGate, cuesIn, cutFor, sceneDecision, sceneMode, type CueId, type SceneMode, type SceneScript,
 } from '../game/scenes/core';
-import { CUP, DOWN, FORFEIT, LOST, PARADE, SCRIPTS, SOLD, STAND, SoldVisit, soldScript } from '../game/scenes/scripts';
+import { CUP, DOWN, FORFEIT, LOST, PARADE, SCRIPTS, SOLD, STAND, SoldVisit, farewell, soldScript, type Farewell } from '../game/scenes/scripts';
 import { plateText } from '../game/signingUnveil';
 import { rotaRecent, rotaTake, sceneToday } from '../game/scenes/rota';
 import { MOOD_WAS, TALK_LABEL, TALK_STYLES, giveTalk, talkMood, type TalkMood, type TalkResult, type TalkStyle } from '../game/scenes/talk';
 import { DIVISION_NAMES, nextMatch, type CareerState, type ClubState } from '../meta/career';
 import { PART_IDS, groundLevel, partDef, stadiumParts, type GroundState, type PartId } from '../meta/ground';
+import type { LifePlayer } from '../meta/life';
 import { captainOf, decorOf, styleSide } from '../meta/style';
 import { buzz } from '../platform/haptics';
 import type { SceneStage, StageLook } from '../render/sceneStage';
@@ -134,8 +135,12 @@ export interface ScenePlate {
   chips?: readonly { text: string; kind?: 'good' | 'gold' | 'bad' }[];
   /** When it comes in (seconds of the full scene). */
   at: number;
+  /** The corner the scene leaves free (left out: the bottom left; the skip hint takes the other one). */
+  side?: 'right';
 }
 
+/** The plate in its corner. */
+export const plateDiv = (p: Omit<ScenePlate, 'at'>): string => `<div class="sc-plate${p.side ? ` ${p.side}` : ''}">${plateHtml({ ...p, at: 0 })}</div>`;
 export const plateHtml = (p: ScenePlate): string => `${p.tag ? `<span class="sc-tag">${esc(p.tag)}</span>` : ''}<b class="sc-title">${esc(p.title)}</b>${
   p.chips?.length ? `<div class="sc-chips">${p.chips.map((c) => `<span class="sc-chip ${c.kind ?? ''}">${esc(c.text)}</span>`).join('')}</div>` : ''}`;
 
@@ -321,7 +326,7 @@ export function run(r: SceneRun, done: () => void): boolean {
   let plated = false;
   const ok = open({
     stage, cap: cut.seconds, label: [r.plate.tag, r.plate.title].filter(Boolean).join(', '),
-    html: `<div class="sc-plate">${plateHtml(r.plate)}</div>`,
+    html: plateDiv(r.plate),
     press: () => true,
     tick: (dt, layer) => {
       const was = clock.step(devHold === null ? dt : 0);
@@ -469,17 +474,19 @@ let walks = 0;
 export function playForfeit(save: SaveData, club: Pick<ClubState, 'name' | 'short' | 'kit' | 'squad'>, ground: GroundState | undefined, time: TimeOfDay, done: () => void, st: CareerState | null = null): boolean {
   return run({
     st, key: `forfeit|${++walks}`, mode: sceneMode(save.settings.scenes), script: SCRIPTS.forfeit,
-    plate: { tag: 'YOU WALKED OFF', title: 'FORFEIT', chips: [{ text: '3:0 DEFEAT', kind: 'bad' }], at: FORFEIT.fans + 0.35 },
+    plate: { tag: 'YOU WALKED OFF', title: 'FORFEIT', chips: [{ text: '3:0 DEFEAT', kind: 'bad' }], at: FORFEIT.fans + 0.35, side: 'right' },
     build: (look) => new ForfeitStage(sceneClub(save, club, ground), time, look),
   }, done);
 }
 
-/** Good enough to be missed: in your eleven's best three, or clearly better than the rest of it. */
-export function isStar(p: PlayerDef, squad: readonly PlayerDef[]): boolean {
-  const others = squad.filter((q) => q.id !== p.id).map(overall).sort((a, b) => b - a);
-  const o = overall(p);
-  const xi = others.slice(0, 11);
-  return xi.length < 3 || o >= xi[2] || o >= xi.reduce((s, v) => s + v, 0) / xi.length + 4;
+/** How big a goodbye he gets, from what he did for the club (game/scenes/scripts.ts farewell). */
+export function farewellOf(p: PlayerDef, squad: readonly PlayerDef[]): Farewell {
+  const life = (q: PlayerDef): LifePlayer => q as LifePlayer;
+  const captain = captainOf({ players: [...squad] }) === p.id;
+  return farewell(
+    { rating: overall(p), apps: life(p).apps ?? 0, goals: life(p).goals ?? 0, captain },
+    squad.filter((q) => q.id !== p.id).map(overall), Math.max(0, ...squad.map((q) => life(q).apps ?? 0)),
+  );
 }
 
 const visit = new SoldVisit();
@@ -498,12 +505,12 @@ export function playSold(save: SaveData, st: CareerState, who: PlayerDef, squad:
     done();
     return false;
   }
-  const star = isStar(who, squad);
+  const size = farewellOf(who, squad);
   const quick = visit.sale(performance.now());
   return run({
-    st, take: star ? 'sold:star' : 'sold', key: `sold|${club.name}|${who.id}`, mode: sceneMode(save.settings.scenes), script: soldScript(star), quick,
+    st, take: `sold:${size}`, key: `sold|${club.name}|${who.id}`, mode: sceneMode(save.settings.scenes), script: soldScript(size), quick,
     plate: { tag: 'SOLD', title: surname(who.name), chips: [{ text: `+${coins(fee)} COINS`, kind: 'gold' }], at: SOLD.land + 0.12 },
-    build: (look) => new SoldStage(sceneClub(save, { ...club, squad: squad.length ? [...squad] : club.squad }, st.ground), who, star, look),
+    build: (look) => new SoldStage(sceneClub(save, { ...club, squad: squad.length ? [...squad] : club.squad }, st.ground), who, size, look),
   }, done);
 }
 

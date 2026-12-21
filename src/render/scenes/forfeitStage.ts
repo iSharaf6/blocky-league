@@ -13,6 +13,7 @@ import { Mascot, mascotKind } from '../stadiumStyle';
 import type { BoxBuilder } from '../voxel';
 import type { TimeOfDay } from '../world';
 import { SceneGround, type SceneClub } from './ground';
+import { PARK_ROW } from './park';
 
 /**
  * WALKED OFF: the referee waves it away; your own fans at the boards let you know, thumbs down, a scarf and a few paper
@@ -40,6 +41,7 @@ export class ForfeitStage extends SceneStage {
   private readonly kid: Man;
   private readonly cap: Man;
   private readonly hood: THREE.Mesh;
+  private readonly grip: THREE.Mesh;
   private readonly scoop: THREE.Mesh;
   private readonly cone: THREE.Mesh;
   private readonly scarf: THREE.Mesh;
@@ -51,7 +53,9 @@ export class ForfeitStage extends SceneStage {
 
   constructor(club: SceneClub, time: TimeOfDay, look: StageLook) {
     super(look, time);
-    this.ground = new SceneGround(this.scene, this.cam, club, look, { time });
+    this.ground = new SceneGround(this.scene, this.cam, club, look, { time, clear: { from: -4.6, to: 4.8, rows: 2 } });
+    // (Behind the boards they stand on the first step; on a park pitch on the grass, the back ones on a bench.)
+    if (this.ground.park) this.steps = [PARK_ROW.y - PITCH_Y, PARK_ROW.bench - PITCH_Y];
     this.moveTo(0, PITCH_Y, LINE, 0, 14);
     const kit = club.kit;
     const trim = this.ground.trim;
@@ -59,7 +63,7 @@ export class ForfeitStage extends SceneStage {
     this.ref = this.cast(person('forfeit-ref', { skin: 2, hair: 1, hairColor: 6, boots: 0x111118 }), refKit).ready('shout', 'angry');
     ROW.forEach((f, i) => {
       const m = this.cast(person(`fan-${i}`, fanLook(i + 1)), fanKit(kit, i)).ready('shout', 'angry', 'cry', 'sad');
-      m.put(f.x, f.back ? RAIL - 1.0 : RAIL, 0, f.back ? 0.42 : 0.12);
+      m.put(f.x, f.back ? RAIL - 1.05 : RAIL, 0, this.steps[f.back ? 1 : 0]);
       this.fans.push(m);
     });
     // The boy and his ice cream.
@@ -67,7 +71,7 @@ export class ForfeitStage extends SceneStage {
     this.kid.put(KID.x, KID.z, 0);
     // The captain, his own shirt up over his head: bare to the waist, the shirt a hood he is holding up.
     const skin = [0xf8dcc0, 0xf0c49c, 0xdca577, 0xb97b4c, 0x8c5634, 0x5c3721][club.captain.look.skin % 6];
-    this.cap = this.cast({ ...club.captain, id: `${club.captain.id}-hooded`, number: -1 }, { ...fanKit(kit), shirt: skin, shirt2: skin, pattern: 'sash', shorts: kit.shorts, socks: kit.socks });
+    this.cap = this.cast({ ...club.captain, id: `${club.captain.id}-hooded`, number: -1 }, { ...fanKit(kit), shirt: skin, shirt2: skin, pattern: 'sash', shorts: kit.shorts, socks: kit.socks }).ready('shock', 'worry');
     this.hood = this.prop((b) => {
       const c = kit.shirt;
       // (From his chest to over his eyes; the hair sticks out of the top, and his own two hands have hold of the hem.)
@@ -75,9 +79,9 @@ export class ForfeitStage extends SceneStage {
       b.box(0, 13.1 * VU, 0, 10.8 * VU, 0.9 * VU, 10.1 * VU, trim, { top: shade(trim, 0.7) });
       b.box(0, 5.05 * VU, 0, 6.0 * VU, 1.2 * VU, 9.0 * VU, shade(c, 0.86));
       b.box(5.3 * VU, 8.2 * VU, -2.2 * VU, 0.4 * VU, 1.6 * VU, 1.6 * VU, 0xffd23a);
-      for (const s of [-1, 1]) b.box(4.0 * VU, 12.2 * VU, s * 5.4 * VU, 2.4 * VU, 2.2 * VU, 1.7 * VU, skin);
     });
-    this.cap.rig.torso.add(this.hood);
+    this.grip = this.prop((b) => { for (const s of [-1, 1]) b.box(4.0 * VU, 12.2 * VU, s * 5.4 * VU, 2.4 * VU, 2.2 * VU, 1.7 * VU, skin); });
+    this.cap.rig.torso.add(this.hood, this.grip);
     this.fuse();
 
     // What they hold: foam hands thumbs down, signs that say it.
@@ -150,6 +154,7 @@ export class ForfeitStage extends SceneStage {
     ]);
   }
 
+  private steps: readonly [number, number] = [0.12, 0.42];
   private readonly signs: { pole: THREE.Mesh; fan: number }[] = [];
   private readonly thumbs: { o: THREE.Mesh; fan: number }[] = [];
 
@@ -178,7 +183,7 @@ export class ForfeitStage extends SceneStage {
     const mad = smooth(F.fans - 0.25, F.fans, t);
     this.fans.forEach((m, i) => {
       const job = ROW[i].job;
-      const y0 = ROW[i].back ? 0.42 : 0.12;
+      const y0 = this.steps[ROW[i].back ? 1 : 0];
       if (job === 'boo') booPose(m.p, t, i);
       else if (job === 'thumb') {
         // (Both hands up under the big foam one, jabbing it down.)
@@ -276,9 +281,16 @@ export class ForfeitStage extends SceneStage {
       legs(this.b, 1.4 * d, 1.4 * d, 0.15 * d);
       hip(this.b, -0.3 * d);
       arms(this.b, lerp(2.6, 0.6, d), 0.3 + 0.8 * d);
+      head(this.b, -0.05, 0, 0.16 * Math.sin((t - F.bonk) * 9) * d);
       c.p.set(this.b);
     }
-    c.put(x - (hit ? 0.35 * easeOut(F.bonk, F.bonk + 0.3, t) : 0), POST.z + 0.1, Math.PI / 2);
+    // (And down comes the shirt: so that is who it was. He looks round at us, very red.)
+    const bare = smooth(F.bonk + 0.08, F.bonk + 0.3, t);
+    this.hood.position.y = -7.0 * VU * bare;
+    this.hood.scale.set(lerp(1, 0.66, bare), lerp(1, 0.8, bare), lerp(1, 0.94, bare));
+    this.grip.visible = !hit;
+    c.face(!hit ? null : t < F.bonk + 0.42 ? 'shock' : 'worry');
+    c.put(x - (hit ? 0.35 * easeOut(F.bonk, F.bonk + 0.3, t) : 0), POST.z + 0.1, lerp(Math.PI / 2, 0.12, smooth(F.bonk + 0.12, F.bonk + 0.42, t)));
     c.apply();
     this.post.rotation.z = 0.05 * ring(F.bonk, t, 9, 4);
     // ---- the mascot, sat on the grass with its head in its hands
@@ -306,7 +318,8 @@ export class ForfeitStage extends SceneStage {
       this.look3(KID.x - 0.1, 0.95, KID.z + 3.5 - 0.35 * z, KID.x - 0.28, 0.64, KID.z, 28);
     } else {
       const z = smooth(F.walk, F.bonk, t);
-      this.look3(POST.x - 1.6 + 0.35 * z, 1.1, POST.z + 6.7 - 0.5 * z, POST.x - 1.9 + 0.35 * z, 1.12, POST.z, 32);
+      const w = this.aspect > 1.9 ? 32 : 40;
+      this.look3(POST.x - 1.0 + 0.35 * z, 1.1, POST.z + 6.7 - 0.6 * z, POST.x - 1.25 + 0.35 * z, 1.12, POST.z, w);
       this.shake(t, F.bonk, 0.06);
     }
     void clamp01; void bump; void INK;

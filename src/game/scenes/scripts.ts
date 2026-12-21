@@ -12,8 +12,8 @@ export const FORFEIT = {
 /** SOLD: out of the gate with a suitcase, a turn and a wave, and the money lands. */
 export const SOLD = { out: 0.1, turn: 1.55, wave: 1.75, sack: 2.75, land: 3.12, pop: 3.45, end: 4.6, starEnd: 5.4 } as const;
 
-/** GOING UP: the open top bus comes round, the captain lifts it, and the keeper has not seen the sign. */
-export const PARADE = { horn: 0.25, lift: 1.65, hit: 2.0, sign: 3.3, duck: 3.85, bonk: 4.71, end: 6 } as const;
+/** GOING UP: the open top bus comes round, the captain lifts it, the keeper has not seen the sign, and back round to the front of the bus. */
+export const PARADE = { horn: 0.25, lift: 1.65, hit: 2.0, sign: 3.05, duck: 3.5, bonk: 4.36, front: 4.72, end: 6 } as const;
 
 /** GOING DOWN: a boot in a puddle, a captain on his own in the rain, and a small boy with a ball. */
 export const DOWN = { splash: 0.5, sit: 1.2, boy: 2.05, give: 3.05, sun: 3.4, up: 3.7, jump: 4.55, soak: 4.92, end: 5.9 } as const;
@@ -48,10 +48,10 @@ export const SCRIPTS = {
     ],
   },
   parade: {
-    kind: 'parade', full: { seconds: PARADE.end, from: 0 }, short: { seconds: 2, from: PARADE.lift - 0.1 }, holds: [PARADE.hit, PARADE.bonk],
+    kind: 'parade', full: { seconds: PARADE.end, from: 0 }, short: { seconds: PARADE.sign - PARADE.lift + 0.1, from: PARADE.lift - 0.1 }, holds: [PARADE.hit, PARADE.bonk],
     cues: [
       { at: PARADE.horn, id: 'horn' }, { at: 0.5, id: 'applause' }, { at: PARADE.hit, id: 'roar' }, { at: PARADE.hit + 0.02, id: 'pop' }, { at: PARADE.duck, id: 'whoosh' },
-      { at: PARADE.bonk, id: 'clang' }, { at: PARADE.bonk + 0.2, id: 'gasp' },
+      { at: PARADE.bonk, id: 'clang' }, { at: PARADE.bonk + 0.1, id: 'gasp' }, { at: PARADE.front, id: 'cheer' }, { at: PARADE.front + 0.1, id: 'laugh' },
     ],
   },
   relegation: {
@@ -99,9 +99,30 @@ export const SCRIPTS = {
 
 export type ScriptId = keyof typeof SCRIPTS;
 
-/** A star's goodbye runs a little longer than a reserve's. */
-export function soldScript(star: boolean): SceneScript {
-  return star ? { ...SCRIPTS.sold, full: { seconds: SOLD.starEnd, from: 0 } } : SCRIPTS.sold;
+/** Who comes to see him off: the kit man and a pigeon; a few of the regulars with a clap; or the whole street in tears. */
+export type Farewell = 'reserve' | 'regular' | 'star';
+
+/**
+ * What he was to the club: by the games he played for you, his goals, the armband, and how good he is next to the others
+ * (`others`: their ratings, `most`: the most games anybody has). Nobody weeps for a man they never saw play, however good
+ * he is on paper; and nobody who has been there every week goes with only a pigeon to wave to.
+ */
+export function farewell(him: { rating: number; apps: number; goals: number; captain: boolean }, others: readonly number[], most: number): Farewell {
+  const best = [...others].sort((a, b) => b - a);
+  const xi = best.slice(0, 11);
+  const top = xi.length < 3 || him.rating >= xi[2] || him.rating >= xi.reduce((s, v) => s + v, 0) / xi.length + 4;
+  const share = him.apps / Math.max(1, most);
+  if (him.apps >= 5 && (him.captain || (top && share >= 0.4) || him.goals >= 10 || him.apps >= 40)) return 'star';
+  if (him.apps >= 3 && (share >= 0.3 || him.goals >= 2 || him.apps >= 12)) return 'regular';
+  // (Before anybody has played: the captain and the best of them still get a clap or two.)
+  return most < 3 && (him.captain || top) ? 'regular' : 'reserve';
+}
+
+/** A star's goodbye runs a little longer than the others'. A reserve's has a sandwich in it, and a pigeon who has seen it. */
+export function soldScript(who: Farewell): SceneScript {
+  if (who === 'star') return { ...SCRIPTS.sold, full: { seconds: SOLD.starEnd, from: 0 } };
+  if (who === 'regular') return SCRIPTS.sold;
+  return { ...SCRIPTS.sold, cues: [...SCRIPTS.sold.cues.filter((c) => c.id !== 'applause'), { at: SOLD.out + 0.7, id: 'squeak' }, { at: SOLD.land + 0.3, id: 'whoosh' }, { at: SOLD.land + 0.75, id: 'laugh' }] };
 }
 
 /**

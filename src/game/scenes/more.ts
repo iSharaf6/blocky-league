@@ -8,7 +8,7 @@
  * (tests/scenesMore.test.ts). ui/scenesMore.ts runs them. Presentation only: nothing here pays a coin.
  */
 import type { CueId, SceneCut } from './core';
-import { rotaAllows, rotaRecent, rotaSeen } from './rota';
+import { drawSeen, markDraw, rotaAllows, rotaRecent, rotaSeen } from './rota';
 import { HALF_SEASON, nextMatch, type CareerState, type NextMatch } from '../../meta/career';
 import type { EventCard, EventChoice } from '../../meta/events';
 import type { GrowPlayer } from '../../meta/growth';
@@ -201,13 +201,10 @@ export type HubScene =
   | { id: 'cupdraw'; round: number }
   | { id: 'lap'; why: 'derby' | 'streak' }
   | { id: 'hattrick'; who: string; goals: number }
-  | { id: 'hospital'; who: string; weeks: number }
   | { id: 'crisis' }
   | { id: 'deadline' };
 
-/** The drawn round is remembered so a draw is only ever shown once (season and round in one number). */
-const DRAWN = 'scene:drawn';
-/** ...and so is the last window's deadline day. */
+/** The last window's deadline day is remembered, so it only ever comes once (as a drawn round is: rota.ts). */
 const LASTDAY = 'scene:lastday';
 const stamp = (state: CareerState, k: number): number => (state.season?.number ?? 0) * 20 + k;
 
@@ -238,7 +235,7 @@ export function hubScene(state: CareerState, now: { today: number; coins: number
   if (season.number === 1 && season.matchday === 0 && events.played === 0 && !state.history.length && !rotaSeen(state, 'firstday')) return { id: 'firstday' };
   const nm = nextMatch(state);
   // The draw comes with the tie: the quarter final and the semi final (nobody draws a final).
-  if (nm?.competition === 'cup' && nm.cupRound < 2 && events.last[DRAWN] !== stamp(state, nm.cupRound)) return { id: 'cupdraw', round: nm.cupRound };
+  if (nm?.competition === 'cup' && nm.cupRound < 2 && !drawSeen(state, nm.cupRound)) return { id: 'cupdraw', round: nm.cupRound };
   const free = (id: MoreId): boolean => rotaAllows(state, id, now.today);
   const last = now.last && now.last.played === events.played ? now.last : null;
   if (last) {
@@ -249,10 +246,6 @@ export function hubScene(state: CareerState, now: { today: number; coins: number
     }
     const hat = hatTrick(last.scorers);
     if (hat && free('hattrick') && club.squad.some((p) => p.id === hat.who)) return { id: 'hattrick', ...hat };
-    const hurt = events.queue.find((c) => c.kind === 'injury' && c.season === season.number && c.md === season.matchday)?.who[0];
-    const p = hurt ? club.squad.find((q) => q.id === hurt) : undefined;
-    const weeks = p ? Math.round((p as GrowPlayer).inj ?? 0) : 0;
-    if (p && weeks >= 2 && free('hospital')) return { id: 'hospital', who: p.id, weeks };
     if (!won && story.form.length >= 5 && !story.form.includes('W') && free('crisis')) return { id: 'crisis' };
   }
   if (deadlineDay(state, now.coins) && events.last[LASTDAY] !== stamp(state, season.matchday) && free('deadline')) return { id: 'deadline' };
@@ -261,14 +254,14 @@ export function hubScene(state: CareerState, now: { today: number; coins: number
 
 /** It is about to play: never the same one again, whatever becomes of it on screen. */
 export function markHubScene(state: CareerState, s: HubScene): void {
-  if (s.id === 'cupdraw') state.events.last[DRAWN] = stamp(state, s.round);
+  if (s.id === 'cupdraw') markDraw(state, s.round);
   if (s.id === 'deadline') state.events.last[LASTDAY] = stamp(state, state.season?.matchday ?? 0);
 }
 
 /**
  * The derby's face off. The reporters have the first derby of a season (meta/press.ts always comes to a derby); the
- * second is settled in the tunnel, and only then, so the two never come one after the other. `press`: is there a press
- * conference before big matches at all (Settings)?
+ * second is settled in the tunnel, and only then, so the two never come one after the other. `press`: are the reporters
+ * coming to this match (meta/press.ts pressDue)?
  */
 export function faceOffDue(state: CareerState, nm: NextMatch | null, today: number, press: boolean): boolean {
   if (!nm || nm.competition !== 'league' || !isDerby(state, nm.rival.id)) return false;
@@ -287,11 +280,22 @@ export function drawTone(mine: number, theirs: number, rival: boolean): DrawTone
   return rival ? 'rival' : theirs >= mine + 2 ? 'hard' : 'easy';
 }
 
-/** An answer that gives a player a new deal: who, and how long he has now. */
-export function renewed(state: CareerState, card: EventCard, choice: EventChoice): { who: string; years: number } | null {
-  if (card.kind !== 'contract') return null;
-  for (const fx of choice.fx) if (fx.t === 'renew') return { who: fx.who, years: Math.max(1, Math.round((state.club?.squad.find((p) => p.id === fx.who) as GrowPlayer | undefined)?.contract ?? fx.years)) };
+/** An answer that gives a player a new deal: who, and how long the deal he signs is (the years its button said). A loyal man staying on with no new deal signs nothing. */
+export function renewed(card: EventCard, choice: EventChoice): { who: string; years: number } | null {
+  if (card.kind !== 'contract' || /^NO /.test(choice.label)) return null;
+  for (const fx of choice.fx) if (fx.t === 'renew') return { who: fx.who, years: Math.max(1, Math.round(fx.years)) };
   return null;
+}
+
+/**
+ * The hospital visit answers the INJURY card, never the other way round: the news first, what you do about it, and then
+ * the basket, if he is still out for two matches or more (healed at once, there is nobody to visit).
+ */
+export function hospitalDue(state: CareerState, card: EventCard, today: number): { who: string; weeks: number } | null {
+  if (card.kind !== 'injury') return null;
+  const p = state.club?.squad.find((q) => q.id === card.who[0]);
+  const weeks = p ? Math.round((p as GrowPlayer).inj ?? 0) : 0;
+  return p && weeks >= 2 && rotaAllows(state, 'hospital', today) ? { who: p.id, weeks } : null;
 }
 
 /** Snow on the training pitch: December and January by the player's own calendar, once a season. */

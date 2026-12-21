@@ -128,57 +128,10 @@
 
 .aw-stat { flex: none; font: 700 12px/1 var(--px); white-space: nowrap; }
 
-/* ----- the awards card (over the summary, once a season) ----- */
-
-.aw-card {
-  width: min(440px, 100%);
-  max-height: 100%;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  justify-items: stretch;
-  gap: 7px;
-  padding: 10px 12px 12px;
-  border: 4px solid var(--ink);
-  background: var(--cream);
-  box-shadow: 0 8px 0 var(--ink);
-  animation: fv-card 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both;
-}
-
-.aw-ct {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font: 400 22px/1 var(--round);
-  letter-spacing: 1px;
-  color: var(--ink);
-}
-
-.aw-ct .picon { padding: 3px; background: var(--yellow); box-shadow: inset 0 0 0 2px var(--ink); }
-
-.aw-list { display: grid; align-content: start; gap: 4px; min-height: 0; overflow: hidden; }
-.aw-card .aw-row { animation: aw-in 0.3s calc(0.25s + var(--i, 0) * 0.12s) ease-out both; }
-@keyframes aw-in { from { opacity: 0; transform: translateX(-14px); } }
-
-.panel .aw-go, .aw-go { justify-self: center; min-width: 160px; min-height: 42px; }
-
-@container app (max-height: 400px) {
-  .aw-card { gap: 5px; padding: 8px 10px 10px; }
-  .aw-ct { font-size: 19px; }
-  .aw-card .aw-row { min-height: 34px; padding-top: 2px; padding-bottom: 2px; }
-  .aw-card .aw-ic { width: 26px; height: 26px; }
-  .aw-card .aw-t b { font-size: 14px; }
-  .panel .aw-go, .aw-go { min-height: 38px; }
-}
-
 @container app (min-height: 561px) {
   .aw-lr { min-height: 32px; font-size: 15px; }
   .aw-row { min-height: 46px; }
   .aw-t b { font-size: 17px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .aw-card, .aw-card .aw-row { animation: none; }
 }
 
 /* ----- a player's trophy line ----- */

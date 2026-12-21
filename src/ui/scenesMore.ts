@@ -15,7 +15,7 @@ import { crestFor, crestPixels } from '../core/crest';
 import type { SaveData } from '../core/save';
 import { SceneClock, sceneMode, type CueId, type SceneMode } from '../game/scenes/core';
 import {
-  DRAW, FACE, LAST, MORE, blinkAt, deadlineDay, drawTone, faceOffDue, hubScene, markHubScene, markSnow, moreCues, moreCut, preSeasonDue, renewed, snowDue, stareTap,
+  DRAW, FACE, LAST, MORE, blinkAt, deadlineDay, drawTone, faceOffDue, hospitalDue, hubScene, markHubScene, markSnow, moreCues, moreCut, preSeasonDue, renewed, snowDue, stareTap,
   type DrawTone, type HubScene, type LastMatch, type MoreCueId, type MoreId, type MoreSound,
 } from '../game/scenes/more';
 import { rotaAllows, rotaRecent, rotaTake, sceneToday } from '../game/scenes/rota';
@@ -47,7 +47,8 @@ import { surname } from '../render/scenes/paint';
 import { World } from '../render/world';
 import { plateText } from '../game/signingUnveil';
 import type { PlayerDef, TeamDef } from '../sim/types';
-import { canDraw, closing, fitTitle, heldAt, lookNow, open, plateHtml, play, sceneActive, sceneClub, type ScenePlate } from './scenes';
+import { pressComing } from './pressRoom';
+import { canDraw, closing, fitTitle, heldAt, lookNow, open, plateDiv, plateHtml, play, sceneActive, sceneClub, type ScenePlate } from './scenes';
 import './scenesMore.css';
 
 const OWN: ReadonlySet<string> = new Set<MoreSound>([
@@ -103,8 +104,6 @@ function make<S extends SceneStage>(build: (look: StageLook) => S): S | null {
     return null;
   }
 }
-
-const plateDiv = (p: Omit<ScenePlate, 'at'>): string => `<div class="sc-plate">${plateHtml({ ...p, at: 0 })}</div>`;
 
 /** A scene that only plays. True when it is on screen (`done` comes later); false when `done` has already been called. */
 function show(r: MoreRun, done: () => void): boolean {
@@ -206,16 +205,6 @@ export function playHubScene(app: AppContext, st: CareerState, then: (go?: After
         show({
           id: 'hattrick', mode, st, optional: true, started, plate: { tag: goals > 3 ? `${goals} GOALS` : 'HAT TRICK', title: surname(who.name), chips: [{ text: 'HE KEPT THE BALL', kind: 'gold' }] },
           build: (look) => new HatTrickStage(mine(save, st), who, look),
-        }, over);
-        return;
-      }
-      break;
-    case 'hospital':
-      if (who) {
-        const { weeks } = s;
-        show({
-          id: 'hospital', mode, st, optional: true, started, plate: { tag: 'GET WELL SOON', title: surname(who.name), chips: [{ text: `BACK IN ${plural(weeks, 'MATCH').replace('MATCHS', 'MATCHES')}`, kind: 'good' }] },
-          build: (look) => new HospitalStage(mine(save, st), who, look),
         }, over);
         return;
       }
@@ -411,7 +400,7 @@ export function faceOffBefore(app: AppContext, st: CareerState, then: () => void
   const nm: NextMatch | null = nextMatch(st);
   const club = st.club;
   const today = sceneToday();
-  if (!nm || !club || !clear(mode) || !faceOffDue(st, nm, today, save.settings.pressRoom !== 'off') || pressOf(st).key === pressKey(st, nm)) return false;
+  if (!nm || !club || !clear(mode) || !faceOffDue(st, nm, today, pressComing(app, st, nm)) || pressOf(st).key === pressKey(st, nm)) return false;
   const own = mine(save, st);
   const [us, them] = nm.userHome ? [nm.home, nm.away] : [nm.away, nm.home];
   const [ourKit, theirKit] = nm.userHome ? [nm.kits[0], nm.kits[1]] : [nm.kits[1], nm.kits[0]];
@@ -515,9 +504,21 @@ export function playFirstShirt(app: AppContext, st: CareerState, who: PlayerDef,
   }, done);
 }
 
-/** An event card has been answered (already saved): a new deal is signed in front of you. Then `done`. */
+/**
+ * An event card has been answered (already saved): a new deal is signed in front of you, or the squad goes to see the man
+ * who is hurt. Then `done`. True when one is on screen: it has said what happened, so nothing else needs to.
+ */
 export function playCardScene(app: AppContext, st: CareerState, card: EventCard, choice: EventChoice, done: () => void): boolean {
-  const deal = renewed(st, card, choice);
+  const ward = hospitalDue(st, card, sceneToday());
+  const hurt = ward && st.club?.squad.find((p) => p.id === ward.who);
+  if (ward && hurt) {
+    return show({
+      id: 'hospital', mode: setting(app.save), st, optional: true, started: () => app.persist(),
+      plate: { tag: 'GET WELL SOON', title: surname(hurt.name), chips: [{ text: `BACK IN ${ward.weeks} MATCHES`, kind: 'good' }] },
+      build: (look) => new HospitalStage(mine(app.save, st), hurt, look),
+    }, done);
+  }
+  const deal = renewed(card, choice);
   const who = deal && st.club?.squad.find((p) => p.id === deal.who);
   if (!deal || !who || rotaRecent(st, 'contract', sceneToday())) {
     done();

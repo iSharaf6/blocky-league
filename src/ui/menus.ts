@@ -21,7 +21,7 @@ import { clubRating as presetRating } from '../meta/cup';
 import { PRESET_CLUBS, makeTeam, type ClubSeed } from '../meta/data';
 import { owns, shopItem, shopOf } from '../meta/shop';
 import { KitPreview, faceHtml, hydrateFaces } from './preview';
-import { crestSvg } from './crest';
+import { crestSvg, mysteryCrest } from './crest';
 import type { CaptainCard, RoadCard, SeasonCard } from './hubInfo';
 import { TEXT_SIZE_LABEL, nextTextSize } from './textSize';
 import {
@@ -655,10 +655,10 @@ export class Menus {
         <button class="hub-lockroad" data-locked="career" aria-disabled="true">${pixelIcon('lock', '#f1efe8', 3)}<b>ROAD TO GLORY</b><small>SCORE YOUR FIRST GOAL TO OPEN IT</small></button>`;
     } else if (road.kind === 'next') {
       const me = side(road.club);
-      const them = side(road.rival);
+      const them = road.undrawn ? `<span class="hh-side">${mysteryCrest(33)}<b>?</b><small>THE DRAW</small></span>` : side(road.rival);
       // (A BLOCKY CUP tie inside the season says so: "BLOCKY CUP QUARTER FINAL".)
       const what = road.label ?? `MATCHDAY ${road.md} OF ${road.of}`;
-      const venue = road.neutral ? 'NEUTRAL GROUND' : road.home ? 'HOME' : 'AWAY';
+      const venue = road.undrawn ? 'PICK A BALL' : road.neutral ? 'NEUTRAL GROUND' : road.home ? 'HOME' : 'AWAY';
       // THIS SEASON: the board's three objectives, ticked off as they are met (meta/board.ts).
       const pips = road.board?.length
         ? `<span class="hh-obj" aria-label="This season">${road.board
@@ -1321,7 +1321,7 @@ export class Menus {
           const [l, t, room] = pos[i];
           const booked = !p.sentOff && m.booked.has(p.idx);
           return `<button class="tx-p ${cls}" data-k="x${i}" data-drag="x${i}" style="left:${l}%;top:${t}%;--room:${room}%" ${p.sentOff ? 'disabled' : ''}
-            aria-label="${slot?.label ?? ''} ${escHtml(p.def.name)}, overall ${overall(p.def)}, stamina ${st}%${booked ? ', booked' : ''}${p.sentOff ? ', sent off' : ''}">
+            aria-label="${slot?.label ?? ''} ${escHtml(plainName(p.def.name))}, overall ${overall(p.def)}, stamina ${st}%${booked ? ', booked' : ''}${p.sentOff ? ', sent off' : ''}">
             <span class="tx-shirt"><b>${p.def.number}</b><i class="tx-ovr">${overall(p.def)}</i><s class="tx-st"><u style="width:${st}%;background:${col}"></u></s></span>
             <em class="tx-nm">${escHtml(lastName(p.def.name))}</em>${booked ? '<i class="tx-card" aria-hidden="true"></i>' : ''}
           </button>`;
@@ -1353,7 +1353,7 @@ export class Menus {
               const ok = x >= 0 ? canSwap(x, p) : subsLeft() > 0;
               const sel = picked?.k === 'b' && picked.i === i;
               return `<li><button class="sq-chip r-${p.role} ${sel ? 'sel' : ''} ${ok ? (x >= 0 ? 'hot' : '') : 'off'}" data-k="b${i}" data-drag="b${i}" ${ok ? '' : 'aria-disabled="true"'}
-                aria-label="${escHtml(p.name)}, ${p.role}, overall ${overall(p)}">${chip(p)}<em class="sq-role">${p.role}</em><b class="sq-ovr">${overall(p)}</b></button></li>`;
+                aria-label="${escHtml(plainName(p.name))}, ${p.role}, overall ${overall(p)}">${chip(p)}<em class="sq-role">${p.role}</em><b class="sq-ovr">${overall(p)}</b></button></li>`;
             })
             .join('')
         : '<li class="tx-empty">Nobody left on the bench.</li>';

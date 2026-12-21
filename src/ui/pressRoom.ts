@@ -93,7 +93,7 @@ export function playPress(app: AppContext, st: CareerState, nm: NextMatch, onDon
     return false;
   }
 
-  const clock = new PressClock(list.length);
+  const clock = new PressClock(list.length, !c.big);
   const cue = stage.cue;
   const answers: PressAnswer[] = [];
   const base = hashString(`${seed}|act`);
@@ -260,9 +260,11 @@ export function playPress(app: AppContext, st: CareerState, nm: NextMatch, onDon
 
   const answer = (tone: PressTone): void => {
     const qn = question();
-    if (over || !clock.answer(tone)) return;
+    const g = pressGain(qn, tone, c);
+    // (The reporters' own picture is for an answer they loved, or a promise: a shrug is not worth the wait.)
+    if (over || !clock.answer(tone, g.fit === 'best' || g.vow > 0)) return;
     answers.push({ id: qn.id, tone });
-    gain = pressGain(qn, tone, c);
+    gain = g;
     const act = pickAct(base + clock.i * 7 + memory.n, lastAct[tone]);
     lastAct[tone] = act;
     cue.tone = tone;
@@ -411,6 +413,11 @@ export function skipPress(): void {
   current?.finish();
 }
 
+/** Will the reporters be here before this match? */
+export function pressComing(app: AppContext, st: CareerState, nm: NextMatch | null): boolean {
+  return pressDue(st, nm, app.save.settings.pressRoom ?? 'on', firstVisit);
+}
+
 /**
  * PLAY was tapped (ui/career.ts playMatchday): if there is a conference before this match, hold the kick-off, play it,
  * and call `kickOff` when it is over. True: held. The match it was for is marked, so `kickOff` can ask again.
@@ -423,7 +430,7 @@ export function pressBefore(app: AppContext, st: CareerState, kickOff: () => voi
   } catch {
     nm = null;
   }
-  if (!nm || !pressDue(st, nm, app.save.settings.pressRoom ?? 'on', firstVisit)) return false;
+  if (!nm || !pressComing(app, st, nm)) return false;
   return playPress(app, st, nm, kickOff);
 }
 

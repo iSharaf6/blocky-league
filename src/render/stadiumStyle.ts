@@ -12,8 +12,9 @@ import { FX, type Cell } from './kitDesigns';
 import { GRASS_A, GRASS_B, cssHex, mix, shade } from './palette';
 import { BoxBuilder, VoxelGrid, meshVoxels, voxelMaterial } from './voxel';
 import { signatureMonth, signatureNetColour } from './signatureStyle';
+import type { WorldVoice } from '../audio/worldSound';
 import { WORLDS, WORLD_ARRIVE_S, WORLD_CUT_S, WorldScene, type SkyHolder } from './worlds';
-import { Walkout, isWalkout } from './walkouts';
+import { WALK_CUT_S, WALK_LEAD_S, Walkout, isWalkout } from './walkouts';
 import type { GroundSound } from './worldSite';
 import type { WeatherKind } from '../sim/weather';
 
@@ -1805,6 +1806,9 @@ export class StadiumDecor {
   private worldDue = -1;
   private worldT = 0;
   private worldX = 0;
+  /** The walkout's pass after your goal: seconds until it is off (negative: none due), and how far into its own cut the lens is. */
+  private passDue = -1;
+  private passT = -1;
   /** Our own shows (never the kit's three slots: a SHOP goal explosion is not cut short by the stadium's). */
   private readonly shows: Show[] = [new Show(), new Show(), new Show(), new Show()];
   private readonly m4 = new THREE.Matrix4();
@@ -2883,10 +2887,18 @@ export class StadiumDecor {
     if (gx !== undefined && gx !== 0) {
       this.play(GOAL_SHOWS[this.style.slots.kickoff ?? ''], Math.sign(gx) * HALF_L, 0, 0, -Math.sign(gx), 0, this.pal, this.roofY);
       this.flyEnd(gx);
-      this.walkout?.fly('goal', gx);
     }
     if (this.screen) this.screen.t = 6;
     const worldCut = !!this.world && !!this.camera && gx !== undefined && cutAt >= 0;
+    // The jets, the dragon: off so that they come through just as the lens is on them. (In a WORLD they cross its own
+    // shot, over the main stand; with no cut to be had they go at once, over the goal.)
+    const walkCut = !!this.walkout && !!this.camera && gx !== undefined && gx !== 0 && cutAt >= 0;
+    if (gx !== undefined && gx !== 0) {
+      this.worldX = gx;
+      this.passT = -1;
+      if (walkCut) this.passDue = Math.max(0.01, cutAt - (worldCut ? 0.1 : WALK_LEAD_S));
+      else this.walkout?.fly('goal', gx);
+    }
     if (this.world) {
       // (It is under way as the lens gets there. Without a cut it answers at once, over the stand.)
       this.world.goal(gx ?? HALF_L, worldCut ? cutAt : 0.3);
@@ -2896,8 +2908,8 @@ export class StadiumDecor {
       }
     }
     if (this.mascot) {
-      // (One cut a goal: the world's, where there is one.)
-      const cut = this.autoCutaway && cutAt >= 0 && !worldCut;
+      // (One cut a goal: the world's, where there is one, or the walkout's.)
+      const cut = this.autoCutaway && cutAt >= 0 && !worldCut && !walkCut;
       // (The dragon's first breath lands a moment into the cutaway.)
       this.mascot.dance(7, cut ? cutAt + 0.2 : 0.35);
       if (cut) this.mascotCutaway(cutAt);
@@ -2948,18 +2960,23 @@ export class StadiumDecor {
 
   /** Is the lens on the mascot (or the world) this frame? (The session can hold its own cuts while it is.) */
   get cutting(): boolean {
-    return (this.cutDue === 0 && this.cutLeft > 0) || (this.worldDue === 0 && this.worldT < WORLD_CUT_S);
+    return (this.cutDue === 0 && this.cutLeft > 0) || (this.worldDue === 0 && this.worldT < WORLD_CUT_S) || this.passT >= WALK_LEAD_S;
   }
 
   /** Your world's answer to this goal is still to be seen, or on screen now: the replay waits for it. */
   get answering(): boolean {
-    return this.worldDue >= 0;
+    return this.worldDue >= 0 || this.passDue >= 0 || this.passT >= 0;
   }
 
   /** Whatever the ground does that is worth hearing (a rocket, a roar, five jets). */
   set onSound(f: (id: GroundSound) => void) {
     if (this.world) this.world.onSound = f;
     if (this.walkout) this.walkout.onCue = f;
+  }
+
+  /** Whoever goes over a WORLD's pitch, and its locals' little moments (audio/sfx.ts worldVoice). */
+  set onVoice(f: (id: WorldVoice) => void) {
+    if (this.world) this.world.onVoice = f;
   }
 
   /**
@@ -3043,7 +3060,30 @@ export class StadiumDecor {
       if (sc.t > 0) sc.tex.offset.y = Math.floor(time * 4) % 2 ? 0.5 : 0;
     }
     this.updateCut(dt, cutOk);
+    this.updatePass(dt, cutOk);
     this.updateWorld(dt, cutOk, flying, x, z);
+  }
+
+  /** The walkout coming over after your goal, and (with no WORLD whose shot it crosses) a second of the lens on it. */
+  private updatePass(dt: number, cutOk: boolean): void {
+    const w = this.walkout;
+    if (!w) return;
+    if (this.passDue >= 0) {
+      this.passDue -= dt;
+      if (this.passDue >= 0) return;
+      w.fly(this.world ? 'over' : 'goal', this.worldX);
+      this.passT = this.world ? -1 : 0;
+      return;
+    }
+    if (this.passT < 0) return;
+    this.passT += dt;
+    if (this.passT < WALK_LEAD_S) return;
+    if (!cutOk || !this.camera || this.passT >= WALK_LEAD_S + WALK_CUT_S) {
+      this.passT = -1;
+      return;
+    }
+    if (this.a.arch) this.a.arch.visible = false;
+    w.goalCut(this.camera, this.worldX, this.passT);
   }
 
   /** The WORLD: its life, its opening shot over the fly-in, and the cut to its answer to your goal. */

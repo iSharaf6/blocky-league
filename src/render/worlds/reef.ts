@@ -30,7 +30,8 @@ function fish(s: Shape, k: number, c: number, b: number, tall = 1): void {
   s.box(0, 0, -1 * k, 0.36 * k, 0.6 * k * tall, 0.5 * k, shade(c, 1.08));
   s.box(0, 0.62 * k * tall, 0.1 * k, 0.16 * k, 0.4 * k, 0.8 * k, b);
   s.box(0, 0, 1.15 * k, 0.2 * k, 1.05 * k * tall, 0.55 * k, b);
-  s.box(0, 0.16 * k * tall, -0.86 * k, 0.58 * k, 0.24 * k, 0.24 * k, 0x16202c);
+  // (An eye, on one near enough to have one.)
+  if (k < 1) s.box(0, 0.16 * k * tall, -0.86 * k, 0.58 * k, 0.24 * k, 0.24 * k, 0x16202c);
 }
 
 /** The whale, 46 cells long, nose along +x: slate back, pale pleated belly, a flipper each side; its tail is its own. */
@@ -111,7 +112,7 @@ function tubes(s: Shape, x: number, y: number, z: number, h: number, c: number, 
 /** A kelp plant, `h` metres of leaves up a stem, each metre swaying further than the one under it. */
 function kelp(s: Shape, x: number, y: number, z: number, h: number, seed: number): void {
   const c = KELP[seed % 3];
-  const step = Math.max(1.6, h / 8);
+  const step = Math.max(1.8, h / 6.5);
   for (let i = 0; i * step < h; i++) {
     const at = i * step;
     s.move('sway', { speed: 0.8, phase: seed - i * 0.32, weight: 0.1 + (at / h) ** 1.4 * h * 0.1, pivot: [x, y + at, z] }, () => {
@@ -228,13 +229,13 @@ function build(w: WorldBuild): WorldLife {
       still.box(x + 0.7 * k, y + 1.35 * k, z, 1.1 * k, 0.9 * k, 1 * k, 0x7a8c9b, { rotY: i * 2, top: 0x8fc09a });
     }
   };
-  site.belt(5, 3, (x, z, low, row) => {
+  site.belt(site.level < 2 ? 5.5 : 5, 3, (x, z, low, row) => {
     const i = Math.floor(rng.next() * 97);
     if (!low && row > 0 && (row > 1 || !site.far) && rng.next() < 0.36) kelp(live, x, -0.1, z, 6 + rng.next() * (6 + row * 5), i);
     else garden(x, z, low ? 0.95 + rng.next() * 0.35 : 1.15 + rng.next() * 0.6, i);
   });
-  site.scatter(66, [-170, 170, -170, 150], 10, (x, z, i) => { if (Math.hypot(x + 124, z + 66) > 27) garden(x, z, site.low(x, z) ? 2.5 : 2.8 + rng.next() * 3, i); });
-  site.scatter(26, [-150, 150, -150, -70], 8, (x, z, i) => { if (Math.hypot(x + 124, z + 66) > 30) kelp(live, x, H(x, z), z, 17 + rng.next() * 21, i); });
+  site.scatter(site.level < 1 ? 50 : site.level < 3 ? 56 : 66, [-170, 170, -170, 150], 10, (x, z, i) => { if (Math.hypot(x + 124, z + 66) > 27) garden(x, z, site.low(x, z) ? 2.5 : 2.8 + rng.next() * 3, i); });
+  site.scatter(site.level < 3 ? 22 : 26, [-150, 150, -150, -70], 8, (x, z, i) => { if (Math.hypot(x + 124, z + 66) > 30) kelp(live, x, H(x, z), z, 17 + rng.next() * 21, i); });
   for (const [ax, bx] of [[-150, -84], [84, 150]] as const) site.scatter(10, [ax, bx, -60, 70], 8, (x, z, i) => kelp(live, x, H(x, z), z, 13 + rng.next() * 17, i));
   site.scatter(8, [-90, 90, 60, 120], 9, (x, z, i) => kelp(live, x, H(x, z), z, 5 + rng.next() * 3, i));
   // Tall stacks of rock, coral on their shoulders.
@@ -359,16 +360,17 @@ function build(w: WorldBuild): WorldLife {
 
 const day: WorldMood = {
   skyTop: 0x74f0ea, skyMid: 0x2aa9d6, skyBottom: 0x1a76b4, fog: 0x2390c2, near: 130, far: 430, hemi: 0xb4f4ff, ground: 0x5a9aa8,
-  land: [0.92, 1.04, 1.06], glow: 1, lawn: [0.6, 0.98, 3.4], stand: [0.86, 0.98, 1.05],
+  land: [0.92, 1.04, 1.06], glow: 1, lawn: [0.5, 0.82, 2.86], stand: [0.86, 0.98, 1.05],
 };
 export const REEF: WorldDef = {
   sound: 'whale',
   moods: {
     day,
-    sunset: { ...day, skyTop: 0xffd9a0, skyMid: 0x6f9fd8, skyBottom: 0x3a5cae, fog: 0x4f78c0, land: [0.9, 0.9, 1.08], lawn: [0.75, 0.98, 2.2], stand: [0.92, 0.95, 1.06] },
-    night: { ...day, skyTop: 0x14508a, skyMid: 0x0a2a5e, skyBottom: 0x061a40, fog: 0x0a2852, near: 70, far: 330, hemi: 0x4a90c8, land: [0.2, 0.32, 0.5], glow: 1.1, lawn: [0.6, 1, 3.4] },
+    sunset: { ...day, skyTop: 0xffd9a0, skyMid: 0x6f9fd8, skyBottom: 0x3a5cae, fog: 0x4f78c0, land: [0.9, 0.9, 1.08], lawn: [0.65, 0.84, 1.89], stand: [0.92, 0.95, 1.06] },
+    night: { ...day, skyTop: 0x14508a, skyMid: 0x0a2a5e, skyBottom: 0x061a40, fog: 0x0a2852, near: 70, far: 330, hemi: 0x4a90c8, land: [0.2, 0.32, 0.5], glow: 1.1, lawn: [0.53, 0.88, 2.99] },
   },
-  motes: { n: 80, size: [0.16, 0.42], vy: [1.1, 2.6], drift: [0.15, 0.1], wander: 0.8, colors: [0xd8fdff, 0xffffff, 0x9ff0ff], alpha: 0.62 },
+  // (Bubbles: big and faint, nothing you could take for a ball.)
+  motes: { n: 64, size: [0.5, 1], vy: [1.1, 2.6], drift: [0.15, 0.1], wander: 0.8, colors: [0x9fe8f4, 0x86d8f0, 0xa8ecf0], alpha: 0.34 },
   weather: () => 'clear',
   starless: true,
   build,

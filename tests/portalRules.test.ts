@@ -649,12 +649,15 @@ describe('a portal build keeps the player in the game', () => {
 describe('happytime is for the big moments only', () => {
   it('a big win, a trophy lifted, and a title or a promotion (once each)', () => {
     const calls = ['src/main.ts', 'src/ui/cup.ts', 'src/ui/career.ts'].map((f) => (source(f).match(/ads\.happyTime\(\)/g) ?? []).length);
-    expect(calls).toEqual([1, 1, 1]);
+    // (A cup says it once whichever way it is lifted: its scene, or the trophy screen where the scene can't play.)
+    expect(calls).toEqual([1, 1, 2]);
     expect(source('src/main.ts')).toContain('if (my - their >= 3) ads.happyTime();');
     expect(between(source('src/ui/cup.ts'), 'export function cupTrophyScreen(', '\n}')).toContain('ads.happyTime();');
-    const party = between(source('src/ui/career.ts'), "if (cls === 'champ' || cls === 'up') {", '// The board');
+    const party = between(source('src/ui/career.ts'), "if (cls === 'champ' || cls === 'up') {", '// Room for one more scene');
     expect(party).toContain('if (happySeason !== season.number) {');
     expect(party).toContain('ads.happyTime();');
+    const lift = between(source('src/ui/career.ts'), 'function liftCup(', '\n}');
+    expect(lift).toMatch(/if \(!seen\) \{[\s\S]*?return;\s+\}[\s\S]*ads\.happyTime\(\);/);
   });
 });
 

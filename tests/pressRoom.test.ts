@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { rotaTake } from '../src/game/scenes/rota';
 import { hashString } from '../src/core/rng';
 import { normalizeSettings } from '../src/core/save';
 import {
@@ -12,7 +13,7 @@ import { payBoard } from '../src/meta/board';
 import { matchLift } from '../src/meta/life';
 import { moraleOf } from '../src/meta/morale';
 import {
-  ASKED_MAX, FIT, PRESS_GAP, QUESTIONS, QUESTION_BY_ID, STYLE_AT, TONES, VERDICT, VOW_COINS_BIG, WHY, defaultPress, fillPress, finishPress, levelAt, managerStyle, pressBig,
+  ASKED_MAX, FIT, PRESS_FROM, PRESS_GAP, QUESTIONS, QUESTION_BY_ID, STYLE_AT, TONES, VERDICT, VOW_COINS_BIG, WHY, defaultPress, fillPress, finishPress, levelAt, managerStyle, pressBig,
   pressContext, pressDue, pressGain, pressKey, pressOf, pressQuestions, pressWeek, readPress, settlePress, styleLine,
   type PressAnswer, type PressContext, type PressMood, type PressTone,
 } from '../src/meta/press';
@@ -119,7 +120,7 @@ describe('press conference: the questions', () => {
 });
 
 describe('press conference: when', () => {
-  it('never before the first match, always before a big one, about every third ordinary one, never where it is off', () => {
+  it('never before the fifth match, before the big ones, about every fourth ordinary one, never where it is off', () => {
     let held = 0, matches = 0, bigs = 0, bigHeld = 0, ordinary = 0, ordHeld = 0;
     for (const seed of [11, 12, 13, 14, 15, 16]) {
       const st = career(seed);
@@ -139,7 +140,7 @@ describe('press conference: when', () => {
         expect(pressDue(st, nm, 'off')).toBe(false);
         expect(pressDue(st, nm, 'on', true)).toBe(false);
         if (!big) expect(pressDue(st, nm, 'big')).toBe(false);
-        if (st.events.played < 1) expect(due).toBe(false);
+        if (st.events.played < PRESS_FROM) expect(due).toBe(false);
         else if (big) { bigs++; if (due) bigHeld++; } else {
           ordinary++;
           if (due) { ordHeld++; expect(since).toBeGreaterThanOrEqual(PRESS_GAP); }
@@ -157,15 +158,49 @@ describe('press conference: when', () => {
     }
     console.log(`press: ${held} in ${matches} matches (${((100 * held) / matches).toFixed(0)}%), big ${bigHeld}/${bigs}, ordinary ${ordHeld}/${ordinary}`);
     expect(bigHeld / bigs).toBeGreaterThan(0.85);
-    expect(ordHeld / ordinary).toBeLessThan(0.36);
-    expect(held / matches).toBeGreaterThan(0.25);
-    expect(held / matches).toBeLessThan(0.55);
+    expect(ordHeld / ordinary).toBeLessThan(0.27);
+    expect(held / matches).toBeGreaterThan(0.2);
+    expect(held / matches).toBeLessThan(0.5);
   });
 
-  it('a derby always has one, whatever came before it', () => {
+  it('never on top of another scene before the same kick off: a cup draw, a lap of honour, a team talk', () => {
+    const st = career(41);
+    toDerby(st);
+    st.events.played = 9;
+    const nm = nextMatch(st)!;
+    pressOf(st).at = -9;
+    expect(pressDue(st, nm)).toBe(true);
+    for (const id of ['cupdraw', 'lap', 'talk:fire']) {
+      const was = { ...st.events.last };
+      rotaTake(st, id, 20_000);
+      expect(pressDue(st, nm), id).toBe(false);
+      // (The match after it is another day.)
+      st.events.played++;
+      pressOf(st).at = -9;
+      expect(pressDue(st, nm), id).toBe(true);
+      st.events.played--;
+      st.events.last = was;
+    }
+  });
+
+  it('three whole matches go by between two ordinary ones', () => {
+    expect(PRESS_GAP).toBe(4);
+    const st = career(12);
+    st.events.played = 9;
+    const nm = nextMatch(st)!;
+    pressOf(st).n = 2;
+    if (!pressBig(st, nm) && !pressDue(st, nm)) return;
+    for (const [at, due] of [[8, false], [7, false], [6, false], [5, true]] as const) {
+      pressOf(st).at = at;
+      if (!pressBig(st, nm)) expect(pressDue(st, nm), String(at)).toBe(due);
+    }
+  });
+
+  it('a derby has one, whatever came before it', () => {
     const st = career(41);
     toDerby(st);
     const nm = nextMatch(st)!;
+    st.events.played = 9;
     pressOf(st).at = st.events.played - 1;
     pressOf(st).n = 3;
     expect(pressBig(st, nm)).toBe(true);
@@ -375,6 +410,34 @@ describe('press conference: the scene', () => {
     }
     expect(seen).toEqual(['intro', 'ask', 'choose', 'act', 'room', 'ask', 'choose', 'act', 'room', 'done']);
     expect(k.tap()).toBe(false);
+  });
+
+  it('the reporters are only shown for an answer they loved, or a promise: a shrug goes straight on', () => {
+    for (const quick of [false, true]) {
+      const k = new PressClock(2, quick);
+      const seen: string[] = [k.phase];
+      let n = 0;
+      for (let i = 0; i < 2000 && k.phase !== 'done'; i++) {
+        if (k.tick(1 / 30)) seen.push(k.phase);
+        if (k.phase === 'choose' && k.t > 0.5) {
+          k.answer('cool', n++ === 1);
+          seen.push(k.phase);
+        }
+      }
+      expect(seen).toEqual(['intro', 'ask', 'choose', 'act', 'ask', 'choose', 'act', 'room', 'done']);
+    }
+    // (Not long, but long enough to read what it was worth.)
+    const k = new PressClock(1, true);
+    while (k.phase !== 'choose') k.tick(0.05);
+    k.tick(0.5);
+    k.answer('fierce', false);
+    expect(k.hold - HIT_S).toBeGreaterThan(1);
+  });
+
+  it('before an ordinary match the whole thing is about ten seconds', () => {
+    expect(pressLength(2, 0.7, false, true, 2)).toBeLessThan(10.5);
+    expect(pressLength(2, 0.7, false, true, 0)).toBeLessThan(9);
+    expect(pressLength(2, 0.7, true, true)).toBeLessThan(8);
   });
 
   it('a double tap never skips a part unseen, and an act always lands first', () => {

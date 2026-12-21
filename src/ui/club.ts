@@ -169,7 +169,7 @@ export function mountMeta(app: AppContext, cls: string): MetaScreen {
   };
   window.addEventListener('keydown', onEsc);
   onMetaClose(() => window.removeEventListener('keydown', onEsc));
-  return {
+  const screen: MetaScreen = {
     root,
     panel,
     render(html, on, inp) {
@@ -186,6 +186,11 @@ export function mountMeta(app: AppContext, cls: string): MetaScreen {
       inputs = inp ?? {};
       panel.scrollTop = top;
       restorePaneScrolls(panel, lists);
+      // (A line still up stands in for the new header's title too: a tab tapped under it brought the title back through it.)
+      if (toastUnder && root.parentElement) {
+        toastUnder = placeToast(toastEl, root.parentElement);
+        toastUnder?.classList.add('toast-under');
+      }
       const back = mark ? panel.querySelector<HTMLElement>(`${mark}:not(:disabled)`) : null;
       if (back) {
         // (Into its page first: a list lays itself out in pages by moving its tiles, and a tile moved lets go of the focus.)
@@ -194,6 +199,12 @@ export function mountMeta(app: AppContext, cls: string): MetaScreen {
       }
     },
     toast(msg, kind = 'info') {
+      window.clearTimeout(toastTimer);
+      // (One line at a time in the one place: the hub's own, gems for a badge say, is read first and this one follows it.)
+      if (root.parentElement?.querySelector(':scope > .menu-toast')) {
+        toastTimer = window.setTimeout(() => screen.toast(msg, kind), 150);
+        return;
+      }
       toastEl.textContent = msg;
       toastUnder?.classList.remove('toast-under');
       toastEl.className = `mc-toast on ${kind}`;
@@ -201,7 +212,6 @@ export function mountMeta(app: AppContext, cls: string): MetaScreen {
       // wallet, a tab or a result.
       toastUnder = root.parentElement ? placeToast(toastEl, root.parentElement) : null;
       toastUnder?.classList.add('toast-under');
-      window.clearTimeout(toastTimer);
       toastTimer = window.setTimeout(() => {
         toastEl.classList.remove('on');
         toastUnder?.classList.remove('toast-under');
@@ -209,6 +219,7 @@ export function mountMeta(app: AppContext, cls: string): MetaScreen {
       }, 2600);
     },
   };
+  return screen;
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };

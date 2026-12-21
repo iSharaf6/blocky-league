@@ -6,6 +6,7 @@
  * - seasonCard: the SEASON tile (tier of 30, rewards waiting, the Club Pass).
  */
 import type { SaveData } from '../core/save';
+import { drawSeen } from '../game/scenes/rota';
 import { BOTTOM_DIVISION, DIVISION_NAMES, MATCHDAYS, clubRating, migrateCareer, nextMatch, type CareerState, type ClubState } from '../meta/career';
 import { clubRating as presetRating } from '../meta/cup';
 import { PRESET_CLUBS, makeTeam } from '../meta/data';
@@ -49,6 +50,8 @@ export type RoadCard =
     label?: string; cup?: boolean;
     /** Neither side at home (the cup final). */
     neutral?: boolean;
+    /** A cup tie whose draw you have not seen yet: nobody is named here before the balls come out (game/scenes/rota.ts). */
+    undrawn?: boolean;
     /** The competition's name when it isn't the league ("BLOCKY CUP", "CONTINENTAL CUP"). */
     comp?: string;
     /** THIS SEASON: the board's objectives as chips (meta/board.ts). */
@@ -155,6 +158,10 @@ export function roadCard(career: CareerState | null): RoadCard {
     cup: nm.competition !== 'league',
     neutral: !!nm.neutral,
   };
+  if (nm.competition === 'cup' && !drawSeen(career, nm.cupRound)) {
+    card.undrawn = true;
+    card.rival = { name: 'TO BE DRAWN', short: '?', kit: me.kit, ovr: 0 };
+  }
   if (nm.competition === 'continental' || nm.competition === 'world') card.comp = COMP_NAMES[nm.competition];
   // (A WINTER CUP tie, meta/winterCup.ts: the December event inside the season.)
   if (nm.competition === 'winter') card.comp = 'WINTER CUP';

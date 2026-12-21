@@ -24,9 +24,14 @@ function accentedSurnames(): string[] {
 }
 
 describe('plainName: one spelling, in plain letters', () => {
+  it('no surname of one famous footballer is ever shown, and the stored names (traits and online play hang on them) stay', () => {
+    for (const [stored, shown] of [['M. Salah', 'M. Samadi'], ['E. Haaland', 'E. Halvorsen'], ['V. Van Dijk', 'V. Van Loon'], ['O. Dembélé', 'O. Dembo'], ['Lukaku', 'Lubamba']]) expect(plainName(stored)).toBe(shown);
+    expect(plainName('J. Ezekiel')).toBe('J. Ezekiel');
+    expect(readFileSync('src/meta/data.ts', 'utf8')).toContain("'Salah'");
+  });
   it('the surnames the QA saw and the rest of the pool', () => {
     const want: Record<string, string> = {
-      Zając: 'Zajac', Ekström: 'Ekstrom', Wójcik: 'Wojcik', Araújo: 'Araujo', Dembélé: 'Dembele', García: 'Garcia',
+      Zając: 'Zajac', Ekström: 'Ekstrom', Wójcik: 'Wojcik', Araújo: 'Araujo', García: 'Garcia',
       Ibáñez: 'Ibanez', Jovanović: 'Jovanovic', Kovač: 'Kovac', Traoré: 'Traore', Bergström: 'Bergstrom', Šimić: 'Simic',
     };
     for (const [from, to] of Object.entries(want)) expect(plainName(from)).toBe(to);
@@ -36,7 +41,8 @@ describe('plainName: one spelling, in plain letters', () => {
     for (const n of pool) {
       const plain = plainName(n);
       expect([...plain].filter((ch) => /\p{L}/u.test(ch) && !/[A-Za-z]/.test(ch)), `${n} -> ${plain}`).toEqual([]);
-      expect(plain.length).toBe(n.length);
+      // (Shown as another name altogether: core/displayName.ts SHOWN_AS.)
+      if (n !== 'Dembélé') expect(plain.length).toBe(n.length);
     }
   });
 
@@ -45,7 +51,7 @@ describe('plainName: one spelling, in plain letters', () => {
     expect(plainName('T. EKSTRÖM')).toBe('T. EKSTROM');
     expect(plainName('J. Zając').toUpperCase()).toBe('J. ZAJAC');
     expect(plainName('Łukasz Øde Đorđe Strauß')).toBe('Lukasz Ode Dorde Strauss');
-    for (const n of ['A. Pebble', 'Van Dijk', 'O’Brien', 'De Jong', 'B. Cinder 2']) expect(plainName(n)).toBe(n);
+    for (const n of ['A. Pebble', 'Van Loon', 'O’Brien', 'De Wit', 'B. Cinder 2']) expect(plainName(n)).toBe(n);
     expect(plainName(plainName('Šimić'))).toBe('Simic');
   });
 });
@@ -112,7 +118,6 @@ const SINK = /\.(?:textContent|innerText|innerHTML)\s*=|\b(?:fillText|strokeText
 const ALLOW: [file: string, piece: string, why: string][] = [
   ['src/ui/forever.ts', 'esc(r.name.toUpperCase())}<small>FOLLOWS YOU', 'YOUR RIVAL: r is the rival club'],
   ['src/ui/forever.ts', '<div class="fv-row fv-past">', 'HALL OF FAME, clubs you built before: p is a past club'],
-  ['src/ui/playerCard.ts', 'const label = `${p.name}, ${p.role}', 'the card section\'s aria-label only'],
 ];
 
 /**

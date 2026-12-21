@@ -1,7 +1,7 @@
 /**
  * The long game of ROAD TO GLORY on screen, kept light (docs/UX.md: one screen, master and detail, one-tap helpers):
- * - the EVENT CARD: one short card at a time over the hub, two or three answers, each saying what it does; then one
- *   line of what happened. (meta/events.ts makes them.)
+ * - the EVENT CARD: one short card a visit over the hub (meta/hubVisit.ts), two or three answers, each saying what it does;
+ *   then a scene, or one line at the top of the screen, of what happened. (meta/events.ts makes them.)
  * - THE STORY and COMING UP: two short sections on the hub's CLUB tab (the timeline, and what is on its way).
  * - the STAFF tab of MY CLUB: six jobs on the left, the picked one on the right with HIRE as the one button; a scout's
  *   report is a list with SIGN on each row.
@@ -13,7 +13,8 @@
 import type { AppContext } from '../app';
 import { sfx } from '../audio/sfx';
 import { KEY_STATS, STAT_SHORT, type CareerState, type ClubState } from '../meta/career';
-import { choiceOpen, pendingEvent, resolveEvent, type EventCard, type EventChoice, type EventKind, type TimelineEntry } from '../meta/events';
+import { choiceOpen, resolveEvent, type EventCard, type EventChoice, type EventKind, type TimelineEntry, type Tone } from '../meta/events';
+import { usefulCard } from '../meta/hubVisit';
 import { GEM_PRICES, SCOUT_NETWORKS, gems, spendGems } from '../meta/gems';
 import { has, partDef } from '../meta/ground';
 import {
@@ -96,22 +97,28 @@ function choiceHtml(c: EventChoice, i: number, coins: number, gemsHave: number):
     </button>`;
 }
 
+/** What an answer led to, in one line for the top of the screen (nothing when a scene has just shown it). */
+export interface EventSaid {
+  text: string;
+  tone: Tone;
+}
+
 /**
- * Show the event cards waiting in the career over `root`, one at a time (the oldest first): the card with its two
- * or three answers; a tap on one does it (an answer that costs gems asks first: ui/gemUi.ts confirmGems) and the card
- * turns to one line of what happened and OK. Saved after every answer. `onDone` runs when the last card goes.
- * Returns false (and shows nothing) when no card is waiting.
+ * Show ONE event card over `root`: the most useful of those waiting (meta/hubVisit.ts), with its two or three answers. A
+ * tap on one does it (an answer that costs gems asks first: ui/gemUi.ts confirmGems), it is saved, and the card is gone:
+ * what happened is a scene, or one line at the top of the screen, never another card with an OK on it. The rest wait for
+ * the next visits. `onDone` runs when it goes. Returns false (and shows nothing) when no card is waiting.
  */
-export function playEvents(app: AppContext, root: HTMLElement, st: CareerState, onDone?: () => void): boolean {
-  let card = pendingEvent(st);
+export function playEvents(app: AppContext, root: HTMLElement, st: CareerState, onDone?: (said?: EventSaid) => void): boolean {
+  const card = usefulCard(st);
   if (!card) return false;
   const wrap = document.createElement('div');
   wrap.className = 'fv-moment-wrap gl-wrap';
   wrap.setAttribute('role', 'dialog');
   wrap.setAttribute('aria-modal', 'true');
   root.appendChild(wrap);
-  /** The answer just given (the card shows what happened until OK). */
-  let done: EventChoice | null = null;
+  /** It has been answered. */
+  let done = false;
   const kit: Kit | undefined = st.club?.kit;
   /** The players a card is about, still in the squad (the first one's face is in the header of the answer line). */
   const peopleOf = (c: EventCard): PlayerDef[] =>
@@ -128,7 +135,6 @@ export function playEvents(app: AppContext, root: HTMLElement, st: CareerState, 
     return undefined;
   };
   const show = (c: EventCard) => {
-    done = null;
     const coins = app.save.coins;
     const have = gems(app.save);
     wrap.setAttribute('aria-label', c.title);
@@ -149,27 +155,9 @@ export function playEvents(app: AppContext, root: HTMLElement, st: CareerState, 
     buzz('tap');
     wrap.querySelector<HTMLButtonElement>('.gl-choice:not(:disabled)')?.focus({ preventScroll: true });
   };
-  const outcome = (c: EventCard, ch: EventChoice) => {
-    done = ch;
-    const more = st.events.queue.length;
-    wrap.innerHTML = `<div class="gl-card gl-done k-${c.kind} t-${ch.tone}" style="--mc:${EVENT_COLOR[c.kind]}">
-        ${head(c)}
-        <p class="gl-text gl-say">${story(ch.say)}</p>
-        <p class="gl-hint">${story(ch.hint)}</p>
-        <button class="btn btn-go gl-ok" data-ok="1">${more ? 'NEXT' : 'OK'}</button>
-      </div>`;
-    hydrateFaces(wrap);
-    wrap.querySelector<HTMLButtonElement>('.gl-ok')?.focus({ preventScroll: true });
-  };
   const close = () => {
     wrap.remove();
     window.removeEventListener('keydown', key, true);
-    onDone?.();
-  };
-  const next = () => {
-    card = pendingEvent(st);
-    if (card) show(card);
-    else close();
   };
   const choose = (i: number) => {
     const c = card;
@@ -180,7 +168,8 @@ export function playEvents(app: AppContext, root: HTMLElement, st: CareerState, 
       const r = resolveEvent(st, app.save, c.id, i, spend);
       if (!r.ok) {
         if (r.reason === 'not-found') {
-          next();
+          close();
+          onDone?.();
           return;
         }
         show(c);
@@ -190,8 +179,11 @@ export function playEvents(app: AppContext, root: HTMLElement, st: CareerState, 
       if (ch.tone === 'bad') sfx.click();
       else sfx.coin();
       buzz(ch.tone === 'good' ? 'success' : 'tap');
-      // (A new deal is signed in front of you first: ui/scenesMore.ts.)
-      playCardScene(app, st, c, ch, () => outcome(c, ch));
+      done = true;
+      close();
+      // (A new deal is signed in front of you, a hurt man gets his visit: ui/scenesMore.ts. Then nothing else has to say it.)
+      let seen = false;
+      seen = playCardScene(app, st, c, ch, () => onDone?.(seen ? undefined : { text: plainName(ch.say).toUpperCase(), tone: ch.tone }));
       // (A bid taken: he goes, ui/scenes.ts.)
       for (const fx of ch.fx) {
         const gone = fx.t === 'sell' ? before.find((p) => p.id === fx.who) : undefined;
@@ -221,14 +213,6 @@ export function playEvents(app: AppContext, root: HTMLElement, st: CareerState, 
       e.stopPropagation();
       return;
     }
-    if (done) {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        e.stopPropagation();
-        next();
-      }
-      return;
-    }
     // (The physical key, not the character: on a layout whose number row types symbols, 1 2 3 still pick.)
     const digit = /^(?:Digit|Numpad)([1-3])$/.exec(e.code);
     const n = digit ? Number(digit[1]) : 0;
@@ -241,10 +225,8 @@ export function playEvents(app: AppContext, root: HTMLElement, st: CareerState, 
   };
   wrap.addEventListener('click', (e) => {
     e.stopPropagation();
-    const el = (e.target as Element).closest<HTMLButtonElement>('[data-c], [data-ok]');
-    if (!el || el.disabled) return;
-    if (el.dataset.ok) next();
-    else choose(Number(el.dataset.c));
+    const el = (e.target as Element).closest<HTMLButtonElement>('[data-c]');
+    if (el && !el.disabled) choose(Number(el.dataset.c));
   });
   window.addEventListener('keydown', key, true);
   show(card);

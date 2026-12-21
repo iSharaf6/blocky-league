@@ -11,7 +11,7 @@ import { sfx } from '../audio/sfx';
 import { plainName } from '../core/displayName';
 import { ads } from '../platform/ads';
 import {
-  BOTTOM_DIVISION, CLUBS_PER_DIVISION, DIVISION_NAMES, MATCHDAYS, STADIUM_MAX, STADIUM_NAMES, TOP_DIVISION, YOU,
+  BOTTOM_DIVISION, CLUBS_PER_DIVISION, DIVISION_NAMES, MATCHDAYS, STADIUM_MAX, TOP_DIVISION, YOU,
   afterMatch, clubRating, compsDue, compTieReward, cupClubs, cupDue, cupTieReward, finishSeason, forfeitScore, groundBonus, leagueClubs, leagueTable,
   matchAttendance, matchDifficulty, matchReward, newSeason, nextMatch, payTable, refreshMarket, resolveCompTie, resolveCupTie, resolveMatchday,
   rivalStadiumLevel, startAsLegend, startNextSeason,
@@ -27,28 +27,31 @@ import { marketUnread, townOf } from '../meta/market';
 import { masteryOf } from '../meta/mastery';
 import { isDerby, storyTag } from '../meta/story';
 // The long game (ui/glory.ts draws it): event cards, SIM THIS MATCH, the staff, what is coming up.
+import { drawSeen, markDraw } from '../game/scenes/rota';
+import { sceneMode } from '../game/scenes/core';
 import { fanAttendance, pendingEvent } from '../meta/events';
+import { HubVisit, isNew, seenTile, tellNews, usefulCard, type HubTile } from '../meta/hubVisit';
 import { syncNetwork } from '../meta/premium';
 import { unseenReports } from '../meta/staff';
 import { SIMS_DONE, UNLOCKS, isOpen, rivalFire, simBlock, simMatch } from '../meta/week';
 import type { MatchResult } from '../game/matchSession';
 import { buzz } from '../platform/haptics';
-import { clubTabHtml, compFinishText, compPages, matchFacts, playMoments, recapHtml, seasonStripHtml } from './forever';
+import { clubTabHtml, compFinishText, compPages, matchFacts, recapHtml, seasonStripHtml } from './forever';
 import { cssHex } from '../render/palette';
 import { goalsOf } from '../sim/shootout';
 import type { Kit, Side } from '../sim/types';
 import { careerState, closeMeta, clubCreate, esc, fmt, mountMeta, openClub, topBar, type ToastKind } from './club';
-import { cupFinishText, cupSeasonRow, cupTabHtml, cupTrophyScreen, fixtureTile } from './cup';
+import { cupFinishText, cupSeasonRow, cupTabHtml, cupTrophyScreen, drawToCome, fixtureTile } from './cup';
 import { equipItem } from '../meta/shop';
 import { WINTER_ROUND_NAMES, WINTER_WEATHER, resolveWinterTie, winterDue, type WinterStep } from '../meta/winterCup';
 import { prizeLine, winterCardBits, winterRowsAfter, winterTabHtml, winterTrophyScreen } from './winterCup';
 import { openMarket } from './market';
 import { DIFFICULTIES, HALF_OPTIONS, shirtArt } from './menus';
 import { playEvents } from './glory';
-import { settleAwards } from '../meta/awards';
-import { awardsPaneHtml, leadersHtml, playAwardsCard } from './awards';
-import { playAwardsNight } from './awardsNight';
-import { openedPart, playCup, playSeasonEnd, playStandOpen } from './scenes';
+import { settleAwards, type SeasonAward } from '../meta/awards';
+import { awardsPaneHtml, leadersHtml } from './awards';
+import { playAwardsNight, starAward } from './awardsNight';
+import { openedPart, playCup, playSeasonEnd, playStandOpen, sceneActive } from './scenes';
 import { faceOffBefore, noteMatch, playFirstShirt, playHubScene, playPreSeason } from './scenesMore';
 import { pixelIcon } from './pixelIcons';
 import { pressBefore } from './pressRoom';
@@ -64,7 +67,21 @@ const hubMemo = { tab: 'table' as HubTab };
 interface Flash {
   msg: string;
   kind: ToastKind;
+  /** Only worth the room when there is nothing else to say (the result you have just seen). */
+  idle?: boolean;
 }
+
+/** This visit to the hub, and the one thing that may stop you in it (meta/hubVisit.ts). */
+const visit = new HubVisit();
+
+/** The season's end: how many scenes it has shown before START (two at the most; one more comes after it). */
+const ENDING_MAX = 2;
+const ending = { season: -1, n: 0 };
+const endingLeft = (st: CareerState): boolean => {
+  const s = st.season?.number ?? 0;
+  if (ending.season !== s) Object.assign(ending, { season: s, n: 0 });
+  return ending.n < ENDING_MAX;
+};
 
 function ordinal(n: number): string {
   const s = n % 100 >= 11 && n % 100 <= 13 ? 'TH' : (['TH', 'ST', 'ND', 'RD'][n % 10] ?? 'TH');
@@ -72,15 +89,18 @@ function ordinal(n: number): string {
 }
 
 function toMenu(app: AppContext): void {
+  visit.begin();
   closeMeta();
   app.mainMenu();
 }
 
 /**
  * After a match the 3D backdrop (demo match) and menu music are gone; mainMenu() restores both, then the
- * career screen replaces the main menu in the same task, so nothing flashes.
+ * career screen replaces the main menu in the same task, so nothing flashes. `busy`: a scene is about to play over it (a
+ * forfeit, a final lost), which is this visit's one interruption.
  */
-function returnToCareer(app: AppContext, flash?: Flash, tab?: HubTab): void {
+function returnToCareer(app: AppContext, flash?: Flash, tab?: HubTab, busy = false): void {
+  visit.begin(busy);
   app.mainMenu();
   openCareer(app, flash, tab);
 }
@@ -123,48 +143,81 @@ export function openCareer(app: AppContext, flash?: Flash, tab?: HubTab): void {
     finishSeason(st, app.save);
     app.persist();
   }
-  // Just won the BLOCKY CUP: the trophy lift first (once), then the hub on the cup tab.
+  // Just won the BLOCKY CUP, or the WINTER CUP: the trophy lift (once), then the hub on the cup tab, or the season's end.
   const cup = st.season?.cup;
   if (cup && cup.status === 'won' && !cup.celebrated) {
-    playCup(app.save, st, true, 'BLOCKY CUP', `blocky${st.season!.number}`, () => cupTrophyScreen(app, st, () => openCareer(app, undefined, 'cup')));
+    liftCup(app, st, cup, 'BLOCKY CUP', `blocky${st.season!.number}`, cupTrophyScreen);
     return;
   }
-  // Just won the WINTER CUP: its trophy lift (once), then the hub on the cup tab.
   const winter = st.season?.winter;
   if (winter && winter.status === 'won' && !winter.celebrated) {
-    playCup(app.save, st, true, 'WINTER CUP', `winter${st.season!.number}`, () => winterTrophyScreen(app, st, () => openCareer(app, undefined, 'cup')));
+    liftCup(app, st, winter, 'WINTER CUP', `winter${st.season!.number}`, winterTrophyScreen);
     return;
   }
   if (st.summary) {
-    // (Going up, a title, going down: a scene of its own first, once a season. AWARDS NIGHT still comes after the summary.)
-    playSeasonEnd(app.save, st, () => seasonSummary(app, st));
+    // (Going up, a title, going down: a scene of its own first, once a season; not after two cups were lifted.)
+    if (!endingLeft(st)) seasonSummary(app, st);
+    else if (playSeasonEnd(app.save, st, () => seasonSummary(app, st))) ending.n++;
     return;
   }
   refreshMarket(st);
+  const nm = nextMatch(st);
   // A cup tie up next opens on the draw (the Continental and World Club Cups too); academy prospects on the CLUB tab.
-  const cupNext = cupDue(st) >= 0 || nextMatch(st)?.competition === 'continental' || nextMatch(st)?.competition === 'world';
-  // (Something has just happened that deserves a picture? ui/scenesMore.ts: at most one a visit, then the hub.)
-  playHubScene(app, st, (go) => {
-    careerHub(app, st, tab ?? (cupNext ? 'cup' : hubMemo.tab), flash);
+  const cupNext = cupDue(st) >= 0 || nm?.competition === 'continental' || nm?.competition === 'world';
+  const hub = (go?: 'market') => {
+    let say = flash;
+    // (The draw's day, and no scene to make it in: then the hub says who it is.)
+    if (nm?.competition === 'cup' && !drawSeen(st, nm.cupRound)) {
+      markDraw(st, nm.cupRound);
+      app.persist();
+      say = { msg: `THE DRAW: ${nm.rival.name.toUpperCase()} ${nm.neutral ? '' : nm.userHome ? 'AT HOME' : 'AWAY'}`, kind: 'info' };
+    }
+    careerHub(app, st, tab ?? (cupNext ? 'cup' : hubMemo.tab), say);
     if (go === 'market') openMarket(app, { backLabel: 'ROAD TO GLORY', onBack: () => openCareer(app) });
-  });
+  };
+  if (!visit.free) {
+    hub();
+    return;
+  }
+  // (Something has just happened that deserves a picture? ui/scenesMore.ts. It is then this visit's one interruption.)
+  playHubScene(app, st, hub);
+  if (sceneActive()) visit.take();
 }
 
 /**
- * The board's coins earned since the last visit are paid here (once), with their moment, and every other moment
- * waiting (a milestone, a stand opening, a legacy level) shows as a stamp card, one at a time. Saved as it goes.
+ * A cup won: the lift, and you are on your way (its money is one line on the hub, or already on the season's summary).
+ * Where the scene can't play, its trophy screen says it instead. Marked as celebrated either way.
  */
-function showMoments(app: AppContext, root: HTMLElement, st: CareerState, onDone?: () => void): boolean {
-  if (payBoard(st, app.save) > 0) app.persist();
-  // (A part of the ground that has opened: the ribbon and the lights first, then its card.)
-  const part = openedPart(st);
-  if (part) {
-    playStandOpen(app.save, st, part, () => {
-      if (root.isConnected && !playMoments(root, st, () => app.persist(), onDone)) onDone?.();
-    });
-    return true;
-  }
-  return playMoments(root, st, () => app.persist(), onDone);
+function liftCup(
+  app: AppContext, st: CareerState, cup: { celebrated?: boolean; earned?: number }, name: string, key: string, screen: (app: AppContext, st: CareerState, next: () => void) => void,
+): void {
+  let seen = false;
+  seen = playCup(app.save, st, true, name, key, () => {
+    if (!seen) {
+      screen(app, st, () => openCareer(app, undefined, 'cup'));
+      return;
+    }
+    cup.celebrated = true;
+    app.persist();
+    // (CrazyGames' own celebration: a trophy lifted is as good as it gets.)
+    ads.happyTime();
+    openCareer(app, { msg: `${name} WINNERS!${cup.earned ? ` +${fmt(cup.earned)} COINS` : ''}`, kind: 'good' }, 'cup');
+  });
+  if (!seen) return;
+  visit.take();
+  if (endingLeft(st)) ending.n++;
+}
+
+/** Lines at the top of the screen, one after the other. */
+function sayLines(scr: { root: HTMLElement; toast(msg: string, kind?: ToastKind): void }, lines: readonly Flash[]): void {
+  let i = 0;
+  const next = (): void => {
+    if (i >= lines.length || !scr.root.isConnected) return;
+    const l = lines[i++];
+    scr.toast(l.msg, l.kind);
+    if (i < lines.length) window.setTimeout(next, 2700);
+  };
+  next();
 }
 
 /**
@@ -237,7 +290,7 @@ function fixturesHtml(st: CareerState, season: SeasonState, info: Map<string, Le
   // The cup round that comes after this league matchday (QF after MD2...), as its own tile.
   const cupAfter = (md: number): string => {
     const r = CUP_AFTER.findIndex((n) => n === md + 1);
-    return cup && cupClubMap && r >= 0 ? cupSeasonRow(cup, r, cupClubMap, due === r) : '';
+    return cup && cupClubMap && r >= 0 ? cupSeasonRow(cup, r, cupClubMap, due === r, drawToCome(st, cup, r)) : '';
   };
   const tiles = season.fixtures
     .filter((f) => f.home === YOU || f.away === YOU)
@@ -321,7 +374,7 @@ function leagueCard(app: AppContext, st: CareerState, nm: NextMatch, table: Tabl
   return `<section class="mc-next cr-next">
       <div class="mc-nexttop">
         ${chip}
-        <span>MATCHDAY ${nm.md + 1}/${MATCHDAYS}${sep()}AI ${DIFFICULTIES[matchDifficulty(season.division)]}</span>
+        <span>MATCHDAY ${nm.md + 1}/${MATCHDAYS}${tag ? '' : `${sep()}AI ${DIFFICULTIES[matchDifficulty(season.division)]}`}</span>
         ${lenChip(app)}
         <span class="mc-chip ${nm.userHome ? 'home' : 'away'}">${nm.userHome ? 'HOME' : 'AWAY'}</span>
       </div>
@@ -417,6 +470,16 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
   let part = '';
   /** START A NEW CLUB AS A LEGEND asks twice. */
   let confirmLegend = false;
+  /** One of the club's own screens, from its tile (nothing on it is new any more); BACK comes here. */
+  const tile = (to: HubTile) => {
+    if (seenTile(st, to)) app.persist();
+    openClub(app, { tab: to, backLabel: 'ROAD TO GLORY', onBack: () => openCareer(app, undefined, tab) });
+  };
+  /** A card to answer, over the hub (ui/glory.ts); what came of it is one line. */
+  const answer = (): boolean => playEvents(app, scr.root, st, (said) => {
+    draw();
+    if (said) scr.toast(said.text, said.tone);
+  });
   const draw = () => {
     const season = st.season!;
     const nm = nextMatch(st);
@@ -437,7 +500,8 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
       const winter = winterTabHtml(app, st);
       const pages = [
         ...(winter ? [{ name: 'WINTER CUP', html: winter, here: nm?.competition === 'winter' }] : []),
-        { name: 'BLOCKY CUP', html: cupTabHtml(st), here: nm?.competition === 'cup' },
+        // (Between ties too, once the Winter Cup is over for you: never a cup you are out of in front of the one you are in.)
+        { name: 'BLOCKY CUP', html: cupTabHtml(st), here: nm?.competition === 'cup' || (nm?.competition === 'league' && !!season.winter && season.winter.status !== 'active') },
         ...compPages(st),
       ];
       return pagesHtml(`cr-cups-${season.number}-${nm?.competition ?? ''}-${pages.length}`, pages);
@@ -453,13 +517,16 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
             : open >= 0 ? matchdayHtml(season, info, open) : fixturesHtml(st, season, info);
     const tabs: [HubTab, string][] = [['table', 'TABLE'], ['fixtures', 'FIXTURES'], ['cup', comps || season.winter ? 'CUPS' : 'CUP'], ['club', 'CLUB']];
     const cupNext = cupDue(st) >= 0 || (!!nm && nm.competition !== 'league' && nm.competition !== 'cup');
-    // Academy prospects waiting for a decision light up the CLUB tab, as a cup tie due lights up CUP.
-    const clubNext = st.academy.prospects.length > 0;
+    // Academy prospects waiting for a decision, or a card for another visit (COMING UP has it now), light up the CLUB tab, as a
+    // cup tie due lights up CUP.
+    const clubNext = st.academy.prospects.length > 0 || !!usefulCard(st);
+    // What has opened since you last looked: a NEW on the tile it is about, until it is opened (meta/hubVisit.ts).
+    const fresh = (tile: HubTile): string => (isNew(st, tile) ? '<b class="mc-badge new">NEW</b>' : '');
     // The STAFF button (meta/staff.ts): locked for a career's first matches, a count when a scout's report is in.
     const staffOpen = isOpen(st, 'staff');
     const reports = unseenReports(st).length;
     const staffBtn = staffOpen
-      ? `<button class="btn btn-white" data-a="staff" aria-label="Staff${reports ? `, ${reports} scout ${reports === 1 ? 'report' : 'reports'} in` : ''}">${pixelIcon('duo', 'currentColor', 1.5)}<span>STAFF</span>${reports ? `<b class="mc-badge">${reports}</b>` : ''}</button>`
+      ? `<button class="btn btn-white" data-a="staff" aria-label="Staff${reports ? `, ${reports} scout ${reports === 1 ? 'report' : 'reports'} in` : ''}">${pixelIcon('duo', 'currentColor', 1.5)}<span>STAFF</span>${reports ? `<b class="mc-badge">${reports}</b>` : fresh('staff')}</button>`
       : `<button class="btn btn-white locked" data-a="stafflocked" aria-label="Staff: opens after a few matches">${pixelIcon('lock', 'currentColor', 1.5)}<span>STAFF</span></button>`;
     // Club news nobody has read: the badge clears when the NEWS list is opened.
     const unread = marketUnread(st);
@@ -476,11 +543,11 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
           ${next}
           ${seasonStripHtml(st)}
           <nav class="cr-quick five" aria-label="Your club">
-            ${quick('squad', 'shirt', 'SQUAD')}
-            ${quick('train', 'bolt', 'TRAINING')}
+            ${quick('squad', 'shirt', 'SQUAD', fresh('squad'))}
+            ${quick('train', 'bolt', 'TRAINING', fresh('train'))}
             ${staffBtn}
             ${quick('market', 'swap', 'TRANSFERS', unread ? `<b class="mc-badge">${unread}</b>` : '', `Transfers${unread ? `, ${unread} new` : ''}`)}
-            ${quick('stadium', 'flag', 'STADIUM', building, buildAria)}
+            ${quick('stadium', 'flag', 'STADIUM', `${building}${fresh('stadium')}`, buildAria)}
           </nav>
         </section>
         <section class="pane cr-side">
@@ -521,6 +588,7 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
           const r = simMatch(st, app.save);
           if (!r) return;
           app.persist();
+          visit.begin();
           sfx.coin();
           buzz('tap');
           const verdict = r.my > r.their ? 'WIN' : r.my === r.their ? 'DRAW' : 'LOSS';
@@ -535,7 +603,7 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
           draw();
           scr.toast(`${app.save.settings.halfMinutes} MINUTE HALVES`, 'info');
         },
-        staff: () => openClub(app, { tab: 'staff', backLabel: 'ROAD TO GLORY', onBack: () => openCareer(app, undefined, tab) }),
+        staff: () => tile('staff'),
         stafflocked: () => scr.toast(`STAFF OPENS AFTER ${staffLeft(st)} MORE ${staffLeft(st) === 1 ? 'MATCH' : 'MATCHES'}`, 'info'),
         // A part of the club opened from its tile, or back to the tiles.
         part: (el) => {
@@ -549,14 +617,14 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
           const go = el.dataset.v;
           const here = () => openCareer(app, undefined, tab);
           if (go === 'market') openMarket(app, { backLabel: 'ROAD TO GLORY', onBack: here });
-          else if (go === 'staff' || go === 'stadium' || go === 'squad' || go === 'train') openClub(app, { tab: go, backLabel: 'ROAD TO GLORY', onBack: here });
-          else if (pendingEvent(st)) playEvents(app, scr.root, st, () => draw());
+          else if (go === 'staff' || go === 'stadium' || go === 'squad' || go === 'train') tile(go);
+          else if (pendingEvent(st)) answer();
         },
         summary: () => openCareer(app),
         how: () => roadIntro(app, { first: false, onGo: () => openCareer(app, undefined, tab), onBack: () => openCareer(app, undefined, tab) }),
-        squad: () => openClub(app, { tab: 'squad', backLabel: 'ROAD TO GLORY', onBack: () => openCareer(app, undefined, tab) }),
-        train: () => openClub(app, { tab: 'train', backLabel: 'ROAD TO GLORY', onBack: () => openCareer(app, undefined, tab) }),
-        stadium: () => openClub(app, { tab: 'stadium', backLabel: 'ROAD TO GLORY', onBack: () => openCareer(app, undefined, tab) }),
+        squad: () => tile('squad'),
+        train: () => tile('train'),
+        stadium: () => tile('stadium'),
         // One market, one BACK: straight to the transfer market, and its BACK lands here.
         market: () => openMarket(app, { backLabel: 'ROAD TO GLORY', onBack: () => openCareer(app, undefined, tab) }),
         tab: (el) => {
@@ -616,15 +684,27 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
   // once each, into the wallet beside the coins.
   const gemsPaid = syncCareerGems(app.save, st);
   if (gemsPaid.length) app.persist();
+  // The board's coins earned since the last visit are paid here (once: an objective done).
+  if (payBoard(st, app.save) > 0) app.persist();
+  // A part of the ground has opened: the ribbon and the lights, if nothing else has stopped this visit.
+  const opened = openedPart(st);
+  let stood = false;
+  const lines: Flash[] = [];
+  const say = () => sayLines(scr, lines);
+  if (opened && visit.free) stood = playStandOpen(app.save, st, opened, () => { if (stood) say(); });
+  if (stood) visit.take();
+  // The rest of the news is a line or two at the top of the screen, and a NEW on the tile it is about: nothing to press OK on.
+  // (An opening that could not have its scene this time has it on the next visit.)
+  const later = !!opened && !stood && !visit.free && sceneMode(app.save.settings.scenes) !== 'off';
+  const told = tellNews(st, (m) => later && m.kind === 'build').filter((l) => !stood || !l.startsWith('NOW OPEN'));
+  if (told.length) app.persist();
+  const more: Flash[] = [...(gemsPaid.length ? [{ msg: payoutText(gemsPaid), kind: 'good' as const }] : []), ...told.map((msg) => ({ msg, kind: 'good' as const }))];
+  if (flash && !(flash.idle && more.length)) lines.push(flash);
+  lines.push(...more);
   draw();
-  if (flash) scr.toast(flash.msg, flash.kind);
-  else if (gemsPaid.length) scr.toast(payoutText(gemsPaid), 'good');
-  // The moments since the last visit (an objective done pays here), then the cards waiting for an answer
-  // (meta/events.ts, one at a time), then the hub as it stands.
-  const cards = () => {
-    if (!playEvents(app, scr.root, st, () => draw())) draw();
-  };
-  if (!showMoments(app, scr.root, st, cards)) playEvents(app, scr.root, st, () => draw());
+  if (!stood) say();
+  // Then the visit's one card, the most useful of those waiting. (None after a scene: they keep.)
+  if (usefulCard(st) && visit.take()) answer();
 }
 
 /** Matches until STAFF opens (meta/week.ts UNLOCKS). */
@@ -702,7 +782,7 @@ export function playMatchday(app: AppContext, st: CareerState): void {
       const their = userHome ? ag : hg;
       const verdict = my > their ? 'WIN' : my === their ? 'DRAW' : 'LOSS';
       // A plain-text toast: the score reads "2:1" (no dash: see ui/text.ts) and facts are split with a slash.
-      returnToCareer(app, ok ? { msg: `${verdict} ${my}:${their} VS ${rival.short} / TABLE UPDATED`, kind: my > their ? 'good' : my === their ? 'info' : 'bad' } : undefined);
+      returnToCareer(app, ok ? { msg: `${verdict} ${my}:${their} VS ${rival.short} / TABLE UPDATED`, kind: my > their ? 'good' : my === their ? 'info' : 'bad', idle: true } : undefined);
     },
     quitNote: 'Walking off counts as a 3:0 defeat in the league table.',
     onQuit: () => {
@@ -712,7 +792,8 @@ export function playMatchday(app: AppContext, st: CareerState): void {
         cur.notice = `You walked off against ${rival.name}: a 3:0 defeat.`;
       }
       app.persist();
-      returnToCareer(app);
+      // (main.ts plays what the fans made of it over the hub: this visit's one interruption.)
+      returnToCareer(app, undefined, undefined, true);
     },
   });
 }
@@ -779,8 +860,9 @@ function playCupTie(app: AppContext, st: CareerState, nm: NextMatch): void {
           : { msg: `KNOCKED OUT BY ${rival.short} / THE LEAGUE GOES ON`, kind: 'bad' };
       }
       // Back on the draw, to see who else went through.
-      returnToCareer(app, flash, 'cup');
-      if (o && !o.won && round === 2) playCup(app.save, careerState(app), false, 'BLOCKY CUP', `blocky${seasonNo}`, () => {});
+      const lost = !!o && !o.won && round === 2;
+      returnToCareer(app, flash, 'cup', lost);
+      if (lost) playCup(app.save, careerState(app), false, 'BLOCKY CUP', `blocky${seasonNo}`, () => {});
     },
     quitNote: "Walking off counts as a 3:0 defeat: you're out of the cup.",
     onQuit: () => {
@@ -789,7 +871,8 @@ function playCupTie(app: AppContext, st: CareerState, nm: NextMatch): void {
         cur.notice = `You walked off against ${rival.name}: out of the Blocky Cup. The league goes on.`;
       }
       app.persist();
-      returnToCareer(app);
+      // (main.ts plays what the fans made of it over the hub: this visit's one interruption.)
+      returnToCareer(app, undefined, undefined, true);
     },
   });
 }
@@ -860,8 +943,9 @@ function playWinterTie(app: AppContext, st: CareerState, nm: NextMatch): void {
           ? { msg: `THROUGH TO THE WINTER CUP ${WINTER_ROUND_NAMES[Math.min(3, round + 1)]}!`, kind: 'good' }
           : { msg: `OUT OF THE WINTER CUP / THE LEAGUE GOES ON`, kind: 'bad' };
       }
-      returnToCareer(app, flash, 'cup');
-      if (s && !s.won && round === 3) playCup(app.save, careerState(app), false, 'WINTER CUP', `winter${seasonNo}`, () => {});
+      const lost = !!s && !s.won && round === 3;
+      returnToCareer(app, flash, 'cup', lost);
+      if (lost) playCup(app.save, careerState(app), false, 'WINTER CUP', `winter${seasonNo}`, () => {});
     },
     quitNote: "Walking off counts as a 3:0 defeat: you're out of the Winter Cup.",
     onQuit: () => {
@@ -870,7 +954,8 @@ function playWinterTie(app: AppContext, st: CareerState, nm: NextMatch): void {
         cur.notice = `You walked off against ${rival.name}: out of the Winter Cup. The league goes on.`;
       }
       app.persist();
-      returnToCareer(app);
+      // (main.ts plays what the fans made of it over the hub: this visit's one interruption.)
+      returnToCareer(app, undefined, undefined, true);
     },
   });
 }
@@ -957,16 +1042,18 @@ function playCompTie(app: AppContext, st: CareerState, nm: NextMatch): void {
             ? { msg: `THROUGH TO THE ${name} FINAL!`, kind: 'good' }
             : { msg: `OUT OF THE ${name} / THE LEAGUE GOES ON`, kind: 'bad' };
       }
-      returnToCareer(app, flash, 'cup');
+      const big = !!o && (o.trophy || (!o.won && o.stage === 'final'));
+      returnToCareer(app, flash, 'cup', big);
       // (The big two have no trophy screen of their own: the lift is over the hub; a final lost, the hug.)
-      if (o && (o.trophy || (!o.won && o.stage === 'final'))) playCup(app.save, careerState(app), o.trophy, COMP_NAMES[o.kind], `${o.kind}${seasonNo}`, () => {});
+      if (o && big) playCup(app.save, careerState(app), o.trophy, COMP_NAMES[o.kind], `${o.kind}${seasonNo}`, () => {});
     },
     quitNote: knockout ? "Walking off counts as a 3:0 defeat: you're out." : 'Walking off counts as a 3:0 defeat in the group.',
     onQuit: () => {
       const cur = current();
       if (cur && resolveCompTie(cur, 0, 3, false, null, true)) cur.notice = `You walked off against ${rival.name}: a 3:0 defeat in the ${COMP_NAMES[kind as 'continental' | 'world'].toLowerCase()}.`;
       app.persist();
-      returnToCareer(app);
+      // (main.ts plays what the fans made of it over the hub: this visit's one interruption.)
+      returnToCareer(app, undefined, undefined, true);
     },
   });
 }
@@ -975,14 +1062,14 @@ function playCompTie(app: AppContext, st: CareerState, nm: NextMatch): void {
 type SumTab = 'story' | 'awards' | 'table';
 const sumMemo = { tab: 'story' as SumTab };
 
-/**
- * The season's end on one screen: the verdict and the prize money left (with the cup runs), the season's STORY or the
- * final table right (the board's verdict, the highlights, the legacy it earned, the farewells), START pinned below.
- * A promotion or a title throws a party; the board's last coins and the season's moments come first.
- */
 /** The season whose title or promotion CrazyGames' celebration last marked (platform/ads.ts happyTime): once each. */
 let happySeason = -1;
 
+/**
+ * The season's end on one screen: the verdict and the prize money left (with the cup runs), the season's STORY right (the
+ * HIGHLIGHTS it ended with, YOUR SEASON, the headlines, the farewells), its AWARDS or the final table, and AWARDS NIGHT and
+ * START below. No card ever comes over it: two scenes at most before START, one after it (`ending`), and that is all.
+ */
 function seasonSummary(app: AppContext, st: CareerState): void {
   const sum = st.summary!;
   const season = st.season!;
@@ -1056,7 +1143,7 @@ function seasonSummary(app: AppContext, st: CareerState): void {
         </section>
       </div>
       <div class="mc-actions">
-        <span class="cr-carry">SQUAD, COINS AND ${esc(STADIUM_NAMES[st.stadium])} CARRY OVER</span>
+        ${hasAwards ? `<button class="btn btn-white cr-night" data-a="night">${pixelIcon('trophy', '#26262e', 1.8)}<span>AWARDS NIGHT</span></button>` : ''}
         <button class="btn btn-go btn-lg" data-a="next">START SEASON ${sum.season + 1}</button>
       </div>`,
       {
@@ -1069,13 +1156,23 @@ function seasonSummary(app: AppContext, st: CareerState): void {
         next: () => {
           // (The Scouting Network tier owned decides the new season's academy intake: meta/premium.ts.)
           syncNetwork(st, app.save);
+          // (Told: the HIGHLIGHTS page had them.)
+          st.story.moments = [];
           const s = startNextSeason(st);
           app.persist();
-          playPreSeason(app, st, () => openCareer(app, s ? { msg: `SEASON ${s.number} / ${DIVISION_NAMES[s.division]}`, kind: 'info' } : undefined));
+          visit.begin();
+          // One scene to start the new one with, then a quiet hub: whatever else there is keeps for the next visits.
+          playPreSeason(app, st, () => openCareer(app, s ? { msg: `SEASON ${s.number} / ${DIVISION_NAMES[s.division]}`, kind: 'info', idle: true } : undefined));
+          if (sceneActive()) visit.take();
         },
+        night: () => night(),
       },
     );
   };
+  /** AWARDS NIGHT, whole, when you ask for it; `only`: one winner, which the season's end shows by itself. */
+  const night = (only?: SeasonAward) => playAwardsNight(scr.root, st, { quality: app.save.settings.quality, only, onDone: () => {} });
+  // The board's verdict pays here. What it and the season's last match left to tell is the HIGHLIGHTS page (forever.ts).
+  if (payBoard(st, app.save) > 0) app.persist();
   // The season's gems (the title, promotion, the cups, the last objectives: meta/gemSources.ts), paid once each.
   const gemsPaid = syncCareerGems(app.save, st);
   if (gemsPaid.length) app.persist();
@@ -1095,8 +1192,11 @@ function seasonSummary(app: AppContext, st: CareerState): void {
     conf.setAttribute('aria-hidden', 'true');
     conf.innerHTML = bits;
     scr.root.appendChild(conf);
-    sfx.goal();
-    sfx.fanfare(cls === 'champ' ? 'trophy' : 'promotion');
+    // (The bus has already had its brass.)
+    if (!ending.n) {
+      sfx.goal();
+      sfx.fanfare(cls === 'champ' ? 'trophy' : 'promotion');
+    }
     buzz('win');
     // CrazyGames' own celebration, once for this title or promotion (not again each time the summary is opened).
     if (happySeason !== season.number) {
@@ -1104,16 +1204,14 @@ function seasonSummary(app: AppContext, st: CareerState): void {
       ads.happyTime();
     }
   }
-  // The board's verdict pays here, and the season's last moments show (a title's legacy level, the treble). Then the
-  // season's awards, once (ui/awards.ts): one card, a tap and it is gone; the AWARDS tab keeps them.
-  // (First the AWARDS NIGHT, ui/awardsNight.ts: the season review and each award on the stage; the card after it,
-  // and in its place when the night can't run.)
-  const awards = () => {
-    draw();
-    const card = () => playAwardsCard(scr.root, sum, () => app.persist());
-    if (!playAwardsNight(scr.root, st, { quality: app.save.settings.quality, onDone: card })) card();
-  };
-  if (!showMoments(app, scr.root, st, awards)) awards();
+  // Room for one more scene before START: the biggest award one of yours won (with nothing else to see this time, the
+  // player of the season, whoever he is). The whole night is the button beside START.
+  if (hasAwards && !sum.awardsSeen) {
+    sum.awardsSeen = true;
+    app.persist();
+    const star = starAward(sum.awards!);
+    if (star && (star.mine || !ending.n) && endingLeft(st) && sceneMode(app.save.settings.scenes) === 'on' && night(star)) ending.n++;
+  }
 }
 
 // Dev builds only: console hooks to jump a career forward (ui/devRoad.ts: __road.play(3), __road.seasonEnd(), __road.elite()).

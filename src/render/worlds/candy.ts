@@ -239,11 +239,11 @@ function build(w: WorldBuild): WorldLife {
       }, rot);
     }
   };
-  site.belt(4.7, 3, (x, z, low, row) => {
+  site.belt(site.level < 2 ? 5.2 : 4.7, 3, (x, z, low, row) => {
     const i = Math.floor(rng.next() * 96);
     sweet(x, z, low ? 0.72 : 0.95 + rng.next() * 0.35 + row * 0.14, i);
   });
-  site.scatter(54, [-172, 172, -190, 165], 10.5, (x, z, i) => Math.abs(z - 70) > 6 && sweet(x, z, site.low(x, z) ? 1.25 : 1.7 + rng.next() * 1.5, i));
+  site.scatter(site.level < 3 ? 44 : 54, [-172, 172, -190, 165], 10.5, (x, z, i) => Math.abs(z - 70) > 6 && sweet(x, z, site.low(x, z) ? 1.25 : 1.7 + rng.next() * 1.5, i));
 
   // ---- along the boards, and icing dripping off every roof with a sweet on the end of it
   site.verge(2.9, (x, z, rot, i) => {
@@ -308,16 +308,16 @@ function build(w: WorldBuild): WorldLife {
 
 const day: WorldMood = {
   skyTop: 0xff9ccc, skyMid: 0xffc6de, skyBottom: 0xfff0d2, fog: 0xffd9e2, near: 240, far: 600, hemi: 0xffe4f2, ground: 0xd8c0b8,
-  land: [1.02, 1, 1.02], glow: 1, lawn: [1, 1.02, 3], stand: [1.04, 0.98, 1.02],
+  land: [1.02, 1, 1.02], glow: 1, lawn: [0.86, 0.88, 2.6], stand: [1.04, 0.98, 1.02],
 };
 export const CANDY: WorldDef = {
   sound: 'cake',
   moods: {
     day,
-    sunset: { ...day, heaven: [1, 0.86, 0.9], skyTop: 0x9a5cf0, skyMid: 0xff7ab8, skyBottom: 0xffc27a, fog: 0xffa8a0, land: [0.94, 0.92, 1.1], lawn: [1, 1, 1.7], stand: [1, 0.96, 1.06] },
-    night: { ...day, heaven: [0.5, 0.4, 0.74], skyTop: 0x1c0f4a, skyMid: 0x4a1f7a, skyBottom: 0x8a3a90, fog: 0x4c2472, hemi: 0x9a7ae0, ground: 0x4a3a5a, land: [0.3, 0.27, 0.46], glow: 1.12, lawn: [0.9, 1, 2.2] },
+    sunset: { ...day, heaven: [1, 0.86, 0.9], skyTop: 0x9a5cf0, skyMid: 0xff7ab8, skyBottom: 0xffc27a, fog: 0xffa8a0, land: [0.94, 0.92, 1.1], lawn: [0.88, 0.88, 1.5], stand: [1, 0.96, 1.06] },
+    night: { ...day, heaven: [0.5, 0.4, 0.74], skyTop: 0x1c0f4a, skyMid: 0x4a1f7a, skyBottom: 0x8a3a90, fog: 0x4c2472, hemi: 0x9a7ae0, ground: 0x4a3a5a, land: [0.3, 0.27, 0.46], glow: 1.12, lawn: [0.84, 0.94, 2.05] },
   },
-  motes: { n: 64, size: [0.12, 0.17], vy: [-1.7, -0.9], drift: [0.4, 0.15], wander: 0.8, colors: SWEETS, alpha: 0.95, stretch: 3.4 },
+  motes: { n: 84, size: [0.12, 0.17], vy: [-1.7, -0.9], drift: [0.4, 0.15], wander: 0.8, colors: SWEETS, alpha: 0.95, stretch: 3.4 },
   weather: () => 'clear',
   build,
   arrive: { px: 118, py: 50, pz: 146, tx: -16, ty: 36, tz: -74, fov: 42 },

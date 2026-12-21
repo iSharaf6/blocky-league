@@ -11,7 +11,7 @@
 /* ---- the CUP tab's panel */
 .wc-tab {
   /* (One page: the road's four rounds share what the head and the prizes leave.) */
-  flex: 1 1 auto !important; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; padding: 7px 8px; margin-bottom: 5px; position: relative;
+  flex: 1 1 auto !important; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; padding: 7px 8px; margin-bottom: 5px; position: relative;
   background: linear-gradient(180deg, #ffffff, #eaf7fe); border: 3px solid var(--ink); box-shadow: 0 5px 0 #b9d9ea;
 }
 .wc-head { display: flex; align-items: center; gap: 7px; white-space: nowrap; }

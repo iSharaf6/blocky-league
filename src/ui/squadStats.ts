@@ -118,7 +118,7 @@ function rowHtml(st: CareerState, p: PlayerDef, ui: StatsUi): string {
   const l = lineOf(st, p, ui.scope);
   const n = kindText(l, ui.by);
   return `<button class="ss-row r-${p.role} ${p.id === ui.id ? 'sel' : ''}" data-a="spick" data-id="${escHtml(p.id)}" aria-pressed="${p.id === ui.id}"
-      aria-label="${escHtml(p.name)}, ${p.role}, ${n} ${LEADER_INFO[ui.by].chip.toLowerCase()}">
+      aria-label="${escHtml(plainName(p.name))}, ${p.role}, ${n} ${LEADER_INFO[ui.by].chip.toLowerCase()}">
       <em class="sq-role">${p.role}</em>
       <span class="ss-nm">${escHtml(plainName(p.name))}${isInjured(p) ? '<i class="ss-hurt">OUT</i>' : ''}</span>
       <b class="${kindNum(l, ui.by) ? '' : 'nil'}">${n}</b>

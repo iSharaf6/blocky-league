@@ -664,11 +664,11 @@ const ALL_BUNDLES: readonly Bundle[] = [
   },
   {
     id: 'neon', name: 'Neon Nights Set', blurb: 'Neon City round your ground, a team of robots, glow kit, neon ball, glitch trail, the disco and light up boots.', bg: '#3a1f7a', accent: '#3cf7ff',
-    parts: [{ cat: 'look', id: 'squadrobot' }, { cat: 'kit', id: 'neonglow' }, { cat: 'ball', id: 'neon' }, { cat: 'trail', id: 'glitch' }, { cat: 'goalfx', id: 'neon' }, { cat: 'look', id: 'bootlight' }, { cat: 'decor', id: 'netglow' }, { cat: 'decor', id: 'worldneon' }],
+    parts: [{ cat: 'look', id: 'squadrobot' }, { cat: 'decor', id: 'worldneon' }, { cat: 'kit', id: 'neonglow' }, { cat: 'ball', id: 'neon' }, { cat: 'trail', id: 'glitch' }, { cat: 'goalfx', id: 'neon' }, { cat: 'look', id: 'bootlight' }, { cat: 'decor', id: 'netglow' }],
   },
   {
     id: 'galaxy', name: 'Galaxy Set', blurb: 'Your ground on the Moon, a team of astronauts, starfield kit, planet ball, comet tail, the black hole and a halo.', bg: '#24124f', accent: '#ff5cf0',
-    parts: [{ cat: 'look', id: 'squadastro' }, { cat: 'kit', id: 'galaxy' }, { cat: 'ball', id: 'planet' }, { cat: 'trail', id: 'comet' }, { cat: 'goalfx', id: 'galaxy' }, { cat: 'look', id: 'halo' }, { cat: 'decor', id: 'lightshow' }, { cat: 'decor', id: 'worldmoon' }],
+    parts: [{ cat: 'look', id: 'squadastro' }, { cat: 'decor', id: 'worldmoon' }, { cat: 'kit', id: 'galaxy' }, { cat: 'ball', id: 'planet' }, { cat: 'trail', id: 'comet' }, { cat: 'goalfx', id: 'galaxy' }, { cat: 'look', id: 'halo' }, { cat: 'decor', id: 'lightshow' }],
   },
   {
     id: 'showstopper', name: 'Showstoppers', blurb: 'Four celebrations the whole ground will talk about.', bg: '#5a2fb0', accent: '#ffe08a',
@@ -676,15 +676,15 @@ const ALL_BUNDLES: readonly Bundle[] = [
   },
   {
     id: 'candy', name: 'Candy Set', blurb: 'Candy Land round your ground, a gingerbread team, swirly kit, a donut ball, sprinkles, candy rain and an ice cream hat.', bg: '#e0559a', accent: '#fff0c8',
-    parts: [{ cat: 'look', id: 'squadginger' }, { cat: 'kit', id: 'candy' }, { cat: 'ball', id: 'donut' }, { cat: 'trail', id: 'sprinkles' }, { cat: 'goalfx', id: 'candyrain' }, { cat: 'look', id: 'icecreamhat' }, { cat: 'decor', id: 'flagcandy' }, { cat: 'decor', id: 'worldcandy' }],
+    parts: [{ cat: 'look', id: 'squadginger' }, { cat: 'decor', id: 'worldcandy' }, { cat: 'kit', id: 'candy' }, { cat: 'ball', id: 'donut' }, { cat: 'trail', id: 'sprinkles' }, { cat: 'goalfx', id: 'candyrain' }, { cat: 'look', id: 'icecreamhat' }, { cat: 'decor', id: 'flagcandy' }],
   },
   {
     id: 'dino', name: 'Dino Set', blurb: 'A volcano island round your ground, a team of dinosaurs, scaly kit, an egg ball, giant prints, a T Rex and a mascot.', bg: '#7a4a1c', accent: '#ffd76a',
-    parts: [{ cat: 'look', id: 'squaddino' }, { cat: 'kit', id: 'dino' }, { cat: 'ball', id: 'dinoegg' }, { cat: 'trail', id: 'dinoprints' }, { cat: 'goalfx', id: 'trex' }, { cat: 'look', id: 'dinohood' }, { cat: 'decor', id: 'mascotdino' }, { cat: 'decor', id: 'worlddino' }],
+    parts: [{ cat: 'look', id: 'squaddino' }, { cat: 'decor', id: 'worlddino' }, { cat: 'kit', id: 'dino' }, { cat: 'ball', id: 'dinoegg' }, { cat: 'trail', id: 'dinoprints' }, { cat: 'goalfx', id: 'trex' }, { cat: 'look', id: 'dinohood' }, { cat: 'decor', id: 'mascotdino' }],
   },
   {
     id: 'deepsea', name: 'Deep Sea Set', blurb: 'Your ground on the sea bed, a team of sharks, glowing kit, a pearl ball, a shoal of fish, the kraken and a mascot.', bg: '#0f4a63', accent: '#7ff0e0',
-    parts: [{ cat: 'look', id: 'squadshark' }, { cat: 'kit', id: 'deepsea' }, { cat: 'ball', id: 'pearl' }, { cat: 'trail', id: 'fishschool' }, { cat: 'goalfx', id: 'kraken' }, { cat: 'look', id: 'diverhelm' }, { cat: 'decor', id: 'mascotshark' }, { cat: 'decor', id: 'worldreef' }],
+    parts: [{ cat: 'look', id: 'squadshark' }, { cat: 'decor', id: 'worldreef' }, { cat: 'kit', id: 'deepsea' }, { cat: 'ball', id: 'pearl' }, { cat: 'trail', id: 'fishschool' }, { cat: 'goalfx', id: 'kraken' }, { cat: 'look', id: 'diverhelm' }, { cat: 'decor', id: 'mascotshark' }],
   },
   // (Nothing small in these: each part is a whole team, a whole world or a scene of its own.)
   {
@@ -700,7 +700,7 @@ const ALL_BUNDLES: readonly Bundle[] = [
     parts: [{ cat: 'look', id: 'squadalien' }, { cat: 'celebration', id: 'ufolift' }, { cat: 'decor', id: 'songchip' }],
   },
   {
-    id: 'rock', name: 'Skeleton Rock Set', blurb: 'A skeleton band for a team, a rock concert after a goal and stadium rock.', bg: '#3a2f55', accent: '#ff8a5c',
+    id: 'rock', name: 'Skeleton Set', blurb: 'A skeleton band for a team, a rock concert after a goal and stadium rock.', bg: '#3a2f55', accent: '#ff8a5c',
     parts: [{ cat: 'look', id: 'squadskeleton' }, { cat: 'celebration', id: 'rockstar' }, { cat: 'decor', id: 'songrock' }],
   },
   {

@@ -6,7 +6,7 @@ import {
   FanLine, GOLD, GOLD_L, INK, Man, arm, arms, bit, blend, cheerPose, fitText, head, hip, idle, inkOn, lean, legs, newPose, rest, stride, tip,
   type Bit, type StageLook,
 } from '../sceneStage';
-import { SKIN, shade } from '../palette';
+import { SKIN } from '../palette';
 import { trimColour } from '../unveilStage';
 import { MoreStage, hex, type Lamps } from './moreKit';
 import { crestOnto } from './paint';
@@ -28,7 +28,6 @@ export class FaceOffStage extends MoreStage {
   private readonly his: Man;
   private readonly mates: { m: Man; x: number; z: number; side: -1 | 1; i: number }[] = [];
   private readonly lids: THREE.Mesh;
-  private readonly half: THREE.Mesh;
   private readonly brow: THREE.Mesh;
   private readonly bead: THREE.Mesh;
   private readonly stars: THREE.Mesh[] = [];
@@ -98,10 +97,9 @@ export class FaceOffStage extends MoreStage {
     for (const [s, side] of [[-1, us], [1, them]] as const) side.men.slice(0, this.low ? 2 : 3).forEach((p, i) => {
       this.mates.push({ m: this.cast(p, side.kit, p.role === 'GK').ready('angry', 'happy', 'shock', 'joy'), x: s * spot[i][0], z: spot[i][1], side: s, i });
     });
-    // His eyes: shut, half shut, and a brow that will not keep still.
+    // His eyes, shut, and a brow that will not keep still.
     const skin = SKIN[them.captain.look.skin % SKIN.length];
     this.lids = this.mask(this.his, [[5, -1.5, 2.4, 2.5, skin], [5, 1.5, 2.4, 2.5, skin], [4.5, -1.5, 0.55, 2.4, INK, 0.08], [4.5, 1.5, 0.55, 2.4, INK, 0.08], [6.9, -1.6, 0.6, 1.9, INK, 0.05], [6.9, 1.6, 0.6, 1.9, INK, 0.05]]);
-    this.half = this.mask(this.his, [[5.8, -1.5, 1.1, 2.5, shade(skin, 0.94)], [5.8, 1.5, 1.1, 2.5, shade(skin, 0.94)], [5.2, -1.5, 0.3, 2.5, INK, 0.05], [5.2, 1.5, 0.3, 2.5, INK, 0.05]]);
     this.brow = this.mask(this.his, [[7.3, -1.5, 0.8, 2.2, INK]]);
     this.fuse();
     this.bead = this.add(this.prop((b) => { b.box(0, 0, 0, 0.075, 0.1, 0.075, 0x6fd6ff); b.box(0, 0.07, 0, 0.04, 0.05, 0.04, 0xd8f6ff); }, false));
@@ -242,8 +240,7 @@ export class FaceOffStage extends MoreStage {
     const shut = (s >= 0 && s < 0.26) || (s > 0.4 && s < 0.6);
     const lidsOn = (on && t < this.blink + F.window && shut) || (end === 'won' && u < 0.1);
     this.lids.visible = lidsOn;
-    // (Two false alarms on the way: a droop, a twitch. Eyes open for both.)
-    this.half.visible = on && !lidsOn && !end && ((s > -0.9 && s < -0.72) || (s > -0.34 && s < -0.12));
+    // (One false alarm on the way, and it is his brow: whatever hides his eyes is the blink. A droop used to, and a tap on it was TOO SOON.)
     this.brow.visible = on && !end && !lidsOn && Math.sin(t * 31) > 0.2 && s > -0.62 && s < -0.36;
     // A bead of sweat, all the way down.
     const drop = ramp(F.ask, this.blink, t);

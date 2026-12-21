@@ -2,8 +2,8 @@
  * THE PRESS CONFERENCE, as a running order (meta/press.ts has the questions and what the answers do). The manager and
  * your captain behind a table of microphones, seven reporters in front of them. For each question: a reporter stands
  * and asks, the captain's mood shows over his head, you pick FIERCE, COOL or BALANCED, the manager ACTS it (one of
- * three ways each, never the same way twice running), and the room answers: a storm of flashes, a page of notes, or a
- * tumbleweed. Then one card says what it was all worth.
+ * three ways each, never the same way twice running). An answer they loved, or a promise of a win, gets the reporters'
+ * own picture: a storm of flashes, notes in the air. Then one card says what it was all worth.
  *
  * This file is the clock, the choreography and the lens with no drawing in it, so the tests can check them;
  * render/pressStage.ts draws it and ui/pressRoom.ts runs it. Metres, the table facing +z, the reporters facing back.
@@ -16,7 +16,11 @@ import { newPose, type PuppetPose } from './sideShow';
 export type PressPhase = 'intro' | 'ask' | 'choose' | 'act' | 'room' | 'done';
 
 /** How long each part holds by itself. 'choose' and 'done' wait for you (no clock ever runs on a decision). */
-export const PRESS_S: { readonly [p in PressPhase]: number } = { intro: 1.5, ask: 1.15, choose: Infinity, act: 1.45, room: 1.55, done: Infinity };
+export const PRESS_S: { readonly [p in PressPhase]: number } = { intro: 1.3, ask: 0.95, choose: Infinity, act: 1.45, room: 1.5, done: Infinity };
+/** ...and before an ordinary match, which must not keep anybody waiting: about ten seconds, quick answers and all. */
+export const PRESS_QUICK_S: { readonly [p in PressPhase]: number } = { intro: 0.9, ask: 0.75, choose: Infinity, act: 1.15, room: 1.35, done: Infinity };
+/** With no cut to the reporters after it, the act holds this much longer: what the answer was worth is read there. */
+export const ACT_READ_S = 0.35;
 /** A tap this soon after a cut is the last tap still landing, not an answer to the new picture. */
 export const TAP_GUARD_S = 0.28;
 /** An answer counts from here on: a finger tapping its way through must not pick one as it slides in under it. */
@@ -32,12 +36,31 @@ export class PressClock {
   time = 0;
   i = 0;
   tone: PressTone = 'balanced';
+  /** The answer on now is one the reporters are shown for: one they loved, or a promise. */
+  seen = true;
+  readonly s: { readonly [p in PressPhase]: number };
 
-  constructor(readonly n: number) {}
+  /** `quick`: before an ordinary match. */
+  constructor(readonly n: number, quick = false) {
+    this.s = quick ? PRESS_QUICK_S : PRESS_S;
+  }
+
+  /** Seconds the part on now holds. */
+  get hold(): number {
+    return this.s[this.phase] + (this.phase === 'act' && !this.seen ? ACT_READ_S : 0);
+  }
 
   private go(p: PressPhase): void {
     this.phase = p;
     this.t = 0;
+  }
+
+  /** That question is dealt with: the next one, or the last card. */
+  private answered(): void {
+    if (this.i + 1 < this.n) {
+      this.i++;
+      this.go('ask');
+    } else this.go('done');
   }
 
   /** On to the next part. */
@@ -45,13 +68,11 @@ export class PressClock {
     switch (this.phase) {
       case 'intro': this.go(this.n > 0 ? 'ask' : 'done'); break;
       case 'ask': this.go('choose'); break;
-      case 'act': this.go('room'); break;
-      case 'room':
-        if (this.i + 1 < this.n) {
-          this.i++;
-          this.go('ask');
-        } else this.go('done');
+      case 'act':
+        if (this.seen) this.go('room');
+        else this.answered();
         break;
+      case 'room': this.answered(); break;
       default: break;
     }
   }
@@ -60,7 +81,7 @@ export class PressClock {
   tick(dt: number): boolean {
     this.t += dt;
     this.time += dt;
-    if (this.t < PRESS_S[this.phase]) return false;
+    if (this.t < this.hold) return false;
     this.next();
     return true;
   }
@@ -74,19 +95,21 @@ export class PressClock {
     return true;
   }
 
-  /** The answer. False when there is nothing to answer yet. */
-  answer(tone: PressTone): boolean {
+  /** The answer (`seen`: the reporters are shown for it). False when there is nothing to answer yet. */
+  answer(tone: PressTone, seen = true): boolean {
     if (this.phase !== 'choose' || this.t < ANSWER_FROM_S) return false;
     this.tone = tone;
+    this.seen = seen;
     this.go('act');
     return true;
   }
 }
 
-/** Seconds a whole conference of `n` questions takes someone who picks an answer after `think` seconds and taps on. */
-export function pressLength(n: number, think: number, tapping: boolean): number {
-  const q = tapping ? 0.45 + think + (HIT_S + 0.45) + 0.6 : PRESS_S.ask + think + PRESS_S.act + PRESS_S.room;
-  return (tapping ? 0.7 : PRESS_S.intro) + n * q + 1.8;
+/** Seconds a whole conference of `n` questions takes someone who picks an answer after `think` seconds, `loved` of them right, and taps on. */
+export function pressLength(n: number, think: number, tapping: boolean, quick = false, loved = n): number {
+  const s = quick ? PRESS_QUICK_S : PRESS_S;
+  if (tapping) return 0.7 + n * (0.45 + think + (HIT_S + 0.45)) + loved * 0.6 + 1.2;
+  return s.intro + n * (s.ask + think + s.act) + loved * s.room + (n - loved) * ACT_READ_S + 1.2;
 }
 
 // ------------------------------------------------------------------ who is in the room

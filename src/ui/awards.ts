@@ -2,20 +2,17 @@
  * SEASON AWARDS on screen (the rules are meta/awards.ts). No screen of its own; ui/career.ts and friends mount:
  * - the AWARDS RACE, the second page of the hub's league TABLE: the top five scorers, assists and clean sheets side by
  *   side, yours marked;
- * - the AWARDS CARD over the season's summary, once: every award and who won it, one tap (or a key) and it is gone;
- * - the AWARDS tab of the summary, to look again;
+ * - the AWARDS tab of the season's summary: every award and who won it (AWARDS NIGHT is a tap away there);
  * - PLAYER AWARDS on the CLUB tab: what your players have won, season by season;
  * - the trophy line on a player (the card's caption, the STATS tab's detail).
  * Every name goes through plainName; no dots, dashes or emojis between facts.
  */
-import { sfx } from '../audio/sfx';
 import { plainName } from '../core/displayName';
 import type { CareerState, SeasonSummary } from '../meta/career';
 import {
   AWARD_MIN_RATED, AWARD_NAMES, AWARD_SHORT, LEADERS_TOP, awardStat, clubHonours, playerAwardLines, seasonLeaders,
   type AwardKind, type LeaderRow, type LeaderStat, type SeasonAward,
 } from '../meta/awards';
-import { buzz } from '../platform/haptics';
 import type { PlayerDef } from '../sim/types';
 import { pixelIcon } from './pixelIcons';
 import { sep } from './text';
@@ -60,7 +57,7 @@ export function leadersHtml(st: CareerState): string {
     </div>`;
 }
 
-// ------------------------------------------------------------------ the awards of a season (card and tab)
+// ------------------------------------------------------------------ the awards of a season (the summary's tab)
 
 function awardRow(a: SeasonAward, i: number): string {
   return `<div class="aw-row${a.mine ? ' mine' : ''}" style="--i:${i}">
@@ -80,56 +77,6 @@ export function awardsPaneHtml(sum: SeasonSummary): string {
       <p class="aw-note">${won ? `YOUR PLAYERS WON ${won} OF ${list.length}` : 'NONE FOR YOUR PLAYERS THIS TIME'}${sep()}RATING AWARDS NEED ${AWARD_MIN_RATED} GAMES</p>
       ${list.map((a, i) => awardRow(a, i)).join('')}
     </div>`;
-}
-
-/**
- * The awards card over the summary, once a season (summary.awardsSeen): every award, yours lit up. A tap anywhere,
- * Enter, Escape or Space closes it. False when there is nothing to show (no awards, or already seen).
- */
-export function playAwardsCard(root: HTMLElement, sum: SeasonSummary, onSeen: () => void, onDone?: () => void): boolean {
-  const list = sum.awards ?? [];
-  if (!list.length || sum.awardsSeen) return false;
-  sum.awardsSeen = true;
-  onSeen();
-  const mine = list.filter((a) => a.mine).length;
-  const wrap = document.createElement('div');
-  wrap.className = 'fv-moment-wrap aw-wrap';
-  wrap.setAttribute('role', 'dialog');
-  wrap.setAttribute('aria-modal', 'true');
-  wrap.setAttribute('aria-label', `Season ${sum.season} awards`);
-  wrap.innerHTML = `<div class="aw-card">
-      <b class="aw-ct">${pixelIcon('trophy', '#26262e', 2)}SEASON ${sum.season} AWARDS</b>
-      <div class="aw-list">${list.map((a, i) => awardRow(a, i)).join('')}</div>
-      <button class="btn btn-go aw-go" data-a="awards">${mine ? 'GREAT!' : 'CONTINUE'}</button>
-    </div>`;
-  root.appendChild(wrap);
-  if (mine) sfx.coin();
-  else sfx.click();
-  buzz(mine ? 'win' : 'success');
-  const close = () => {
-    if (!wrap.isConnected) return;
-    wrap.remove();
-    window.removeEventListener('keydown', key, true);
-    onDone?.();
-  };
-  const key = (e: KeyboardEvent) => {
-    if (!wrap.isConnected) {
-      window.removeEventListener('keydown', key, true);
-      return;
-    }
-    if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    }
-  };
-  wrap.addEventListener('click', (e) => {
-    e.stopPropagation();
-    close();
-  });
-  window.addEventListener('keydown', key, true);
-  wrap.querySelector<HTMLButtonElement>('[data-a=awards]')?.focus({ preventScroll: true });
-  return true;
 }
 
 // ------------------------------------------------------------------ the club's honours and a player's trophy line

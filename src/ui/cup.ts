@@ -6,6 +6,7 @@
 import type { AppContext } from '../app';
 import { sfx } from '../audio/sfx';
 import { ads } from '../platform/ads';
+import { drawSeen } from '../game/scenes/rota';
 import { cupClubs, trophyCount, type CareerState } from '../meta/career';
 import { townOf } from '../meta/market';
 import {
@@ -15,6 +16,7 @@ import {
 import { cssHex } from '../render/palette';
 import { buzz } from '../platform/haptics';
 import { esc, fmt, mountMeta } from './club';
+import { mysteryCrest } from './crest';
 import { escBack } from './panes';
 import { pixelIcon } from './pixelIcons';
 import { scoreHtml, sep } from './text';
@@ -30,12 +32,24 @@ function divTag(c: CupClub | undefined, division: number): string {
   return c && c.division !== division ? `<em>DIV ${c.division}</em>` : '';
 }
 
+// ------------------------------------------------------------------ before the draw
+
+/** Is `round`'s draw still to come? (meta/cup.ts has it decided; nobody is told before it is made: game/scenes/rota.ts.) */
+export function drawToCome(st: CareerState, cup: SeasonCup, round: number): boolean {
+  return cup.status === 'active' && round >= cup.round && !drawSeen(st, round);
+}
+
+/** When it is made: "DRAW AFTER MATCHDAY 4". */
+export const drawWhen = (round: number): string => `DRAW AFTER MATCHDAY ${CUP_AFTER[round]}`;
+
 // ------------------------------------------------------------------ the bracket
 
-function tieHtml(cup: SeasonCup, t: CupTie, clubs: Map<string, CupClub>, division: number): string {
+/** `hide`: this round is not drawn yet. You are in it, and nobody knows with whom. */
+function tieHtml(cup: SeasonCup, t: CupTie, clubs: Map<string, CupClub>, division: number, hide = false): string {
   const you = t.home === cup.user || t.away === cup.user;
   const played = t.winner >= 0;
   const row = (slot: number, goals: number | null, pens: number | null) => {
+    if (hide && slot !== cup.user) return `<div class="ct-row tbd">${mysteryCrest(13)}<span>?</span><b></b></div>`;
     if (slot < 0) return '<div class="ct-row tbd"><i class="mc-kd"></i><span>TBD</span><b></b></div>';
     const c = clubs.get(cup.slots[slot]);
     const cls = `${slot === cup.user ? 'me' : ''} ${played ? (t.winner === slot ? 'win' : 'lose') : ''}`;
@@ -50,12 +64,12 @@ function tieHtml(cup: SeasonCup, t: CupTie, clubs: Map<string, CupClub>, divisio
 }
 
 /** The draw, QF to the winner, your path highlighted: compact enough for a landscape phone. */
-export function cupBracketHtml(cup: SeasonCup, clubs: Map<string, CupClub>, division: number): string {
+export function cupBracketHtml(cup: SeasonCup, clubs: Map<string, CupClub>, division: number, hidden: (round: number) => boolean = () => false): string {
   // Each round's prize rides on its header (numbers over words): what winning that column pays.
   const pay = (coins: number) => `<small>+${fmt(Math.round(coins * CUP_DIV_SCALE[division]))}</small>`;
   const col = (round: number) =>
     `<div class="cup-col"><h3 class="cup-rh">${ROUND_SHORT[round]}${pay(ROUND_PRIZE[round])}</h3><div class="cup-ties">${ROUND_TIES[round]
-      .map((i) => tieHtml(cup, cup.ties[i], clubs, division))
+      .map((i) => tieHtml(cup, cup.ties[i], clubs, division, hidden(round)))
       .join('')}</div></div>`;
   const ch = champion(cup);
   const winner = ch >= 0 ? clubs.get(cup.slots[ch]) : undefined;
@@ -78,6 +92,7 @@ function statusLine(st: CareerState, cup: SeasonCup, clubs: Map<string, CupClub>
     return `<b>${cupFinishText(cupFinish(cup))}</b><span>${by}</span>`;
   }
   const r = cup.round;
+  if (drawToCome(st, cup, r)) return `<b>${ROUND_NAMES[r]}</b><span>${drawWhen(r)}</span>`;
   const ut = userTie(cup);
   const rival = ut && ut.rival >= 0 ? clubs.get(cup.slots[ut.rival]) : undefined;
   const opp = rival ? ` V ${esc(rival.short)}` : '';
@@ -100,7 +115,7 @@ export function cupTabHtml(st: CareerState): string {
   }
   const clubs = cupClubs(st);
   return `<div class="cup-head">${pixelIcon('trophy', '#ffd23a', 3)}<div class="cup-status">${statusLine(st, cup, clubs)}</div>${cabinet}</div>
-    ${cupBracketHtml(cup, clubs, season.division)}`;
+    ${cupBracketHtml(cup, clubs, season.division, (r) => drawToCome(st, cup, r))}`;
 }
 
 // ------------------------------------------------------------------ YOUR SEASON rows
@@ -112,6 +127,8 @@ export interface FixtureTile {
   venue: 'H' | 'A' | 'N' | '?';
   /** Who against: the town ("Cobbleford"), or what is still to come. */
   who: string;
+  /** Not drawn yet: a crest with a question on it. */
+  mystery?: boolean;
   kit?: { shirt: number; shirt2: number };
   /** The score once it is played (its colour is the result); nothing before that. */
   score?: string;
@@ -126,9 +143,9 @@ export interface FixtureTile {
 
 /** One of your matches as a tile: when, home or away, who, and the score in the colour of the result. */
 export function fixtureTile(o: FixtureTile): string {
-  const inner = `<span class="mc-ysmd">${o.tag}</span><span class="mc-chip ${o.venue === 'H' ? 'home' : o.venue === 'A' ? 'away' : ''}">${o.venue}</span>${
-    o.kit ? `<i class="mc-kd" style="background:${cssHex(o.kit.shirt)};--kd2:${cssHex(o.kit.shirt2)}"></i>` : ''
-  }<b class="fx-who">${esc(o.who)}</b>${o.score || o.next ? `<span class="fx-sc ${o.res ?? 'tbd'}">${o.score ?? 'NEXT'}</span>` : ''}`;
+  const inner = `<span class="mc-ysmd">${o.tag}</span>${o.mystery ? '' : `<span class="mc-chip ${o.venue === 'H' ? 'home' : o.venue === 'A' ? 'away' : ''}">${o.venue}</span>`}${
+    o.mystery ? mysteryCrest(13) : o.kit ? `<i class="mc-kd" style="background:${cssHex(o.kit.shirt)};--kd2:${cssHex(o.kit.shirt2)}"></i>` : ''
+  }<b class="fx-who${o.mystery ? ' two' : ''}">${esc(o.who)}</b>${o.score || o.next ? `<span class="fx-sc ${o.res ?? 'tbd'}">${o.score ?? 'NEXT'}</span>` : ''}`;
   const cls = `fx-tile ${o.cls ?? ''}${o.next ? ' next' : ''}`;
   const here = o.next ? ' data-pg-here' : '';
   return o.md === undefined
@@ -138,11 +155,14 @@ export function fixtureTile(o: FixtureTile): string {
 
 /**
  * The cup's tile among the fixtures for `round`: your tie (opponent, score, through or out), the draw still to come,
- * or '' when your run ended before it. `next` marks the match up next.
+ * or '' when your run ended before it. `next` marks the match up next, `hidden` that its draw has not been made.
  */
-export function cupSeasonRow(cup: SeasonCup, round: number, clubs: Map<string, CupClub>, next: boolean): string {
+export function cupSeasonRow(cup: SeasonCup, round: number, clubs: Map<string, CupClub>, next: boolean, hidden = false): string {
   const idx = ROUND_TIES[round].find((i) => cup.ties[i].home === cup.user || cup.ties[i].away === cup.user);
   const tag = ROUND_SHORT[round];
+  if (hidden && idx !== undefined) {
+    return fixtureTile({ tag, venue: '?', who: drawWhen(round), mystery: true, cls: 'cup', next, aria: `Blocky Cup, ${ROUND_NAMES[round].toLowerCase()}, ${drawWhen(round).toLowerCase()}` });
+  }
   if (idx === undefined) {
     // Not drawn yet (still to come while you're in), or a round you never reached.
     if (cup.status !== 'active' || round < cup.round) return '';

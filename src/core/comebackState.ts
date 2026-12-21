@@ -52,6 +52,8 @@ export interface ComebackState {
   /** TRY TODAY: the local day the free try was last worn, and what it was (`cat:id`). */
   tryOn: string;
   tryKey: string;
+  /** ...and the local day the player said NOT TODAY to it ('' = never): his own looks that day. */
+  tryOff: string;
   income: IncomeState;
   motd: MotdState;
 }
@@ -73,7 +75,7 @@ export function defaultComeback(): ComebackState {
   return {
     first: '', greeted: '', welcome: [], seen: '',
     streak: { days: 0, best: 0, playedOn: '', freeOn: '', how: 0, was: 0, paid: [] },
-    tryOn: '', tryKey: '',
+    tryOn: '', tryKey: '', tryOff: '',
     income: { at: 0, banked: 0 },
     motd: { day: '', id: '', paid: false },
   };
@@ -111,6 +113,7 @@ export function normalizeComeback(raw: unknown): ComebackState {
     },
     tryOn: tryOn && tryKey ? tryOn : '',
     tryKey: tryOn && tryKey ? tryKey : '',
+    tryOff: day(r.tryOff),
     income: { at, banked: at ? banked : 0 },
     motd: motdDay && motdId ? { day: motdDay, id: motdId, paid: m.paid === true } : base.motd,
   };
@@ -121,7 +124,7 @@ export function comebackOf(save: { comeback?: ComebackState }): ComebackState {
   const c = save.comeback;
   if (
     !c || typeof c !== 'object' || typeof c.first !== 'string' || typeof c.greeted !== 'string' || typeof c.seen !== 'string' || !Array.isArray(c.welcome)
-    || !c.streak || !Array.isArray(c.streak.paid) || typeof c.streak.playedOn !== 'string' || typeof c.tryOn !== 'string'
+    || !c.streak || !Array.isArray(c.streak.paid) || typeof c.streak.playedOn !== 'string' || typeof c.tryOn !== 'string' || typeof c.tryOff !== 'string'
     || !c.income || typeof c.income.at !== 'number' || !c.motd || typeof c.motd.day !== 'string'
   ) save.comeback = normalizeComeback(c);
   return save.comeback!;

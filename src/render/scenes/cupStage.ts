@@ -4,7 +4,7 @@ import { CUP as C, LOST as L } from '../../game/scenes/scripts';
 import { HALF_W } from '../../sim/constants';
 import { VU } from '../characters';
 import {
-  GOLD, GOLD_D, GOLD_L, Man, SceneStage, arm, arms, bit, blend, cheerPose, clapPose, cupBoxes, head, hip, idle, lean, legs, lidBoxes, newPose, person, rest, stride, tip,
+  GOLD, GOLD_D, GOLD_L, Man, SceneStage, arms, bit, blend, cheerPose, clapPose, cupBoxes, head, hip, idle, lean, legs, lidBoxes, newPose, person, rest, stride, tip,
   type StageLook,
 } from '../sceneStage';
 import { PITCH_Y } from '../stadium';
@@ -12,13 +12,17 @@ import { trimColour } from '../unveilStage';
 import { SceneGround, type SceneClub } from './ground';
 
 /**
- * THE CUP, under the lights at the big bowl. Won: the captain walks up to it, lifts it, the sky goes gold, and the lid,
- * which nobody thought to hold on to, comes down on his head and stays there. Lost: the others trudge past it; the
- * captain gives it a hug, will not let go, and has to be pulled off it by a steward, longer and longer, until he pops.
+ * THE CUP, under the lights at the big bowl. Won: the captain comes along to it beaming at us, lifts it, the sky goes gold,
+ * the whole team is off the podium and jumping round him, and it stays up there; the lid, which nobody thought to hold on
+ * to, comes down on one of them. Lost: the others trudge past it; the captain gives it a hug, will not let go, and has to be
+ * pulled off it by a steward, longer and longer, until he pops. Filmed from the cup's side, so it is his face you see.
  */
 
 const PLINTH = { x: 0, z: 0.15, top: 0.98 };
 const KC = 1.0;
+/** Where they end up jumping round him, the podium's left to its right, and which of them the lid finds. */
+const JUMP: readonly (readonly [number, number])[] = [[-2.45, 0.35], [-1.15, 1.0], [-0.62, -0.35], [0.95, -0.3], [1.35, 1.05], [2.6, 0.45]];
+const HATTED = 4;
 
 export class CupStage extends SceneStage {
   private readonly ground: SceneGround;
@@ -56,9 +60,9 @@ export class CupStage extends SceneStage {
     }));
     this.cup = this.add(this.prop((b) => cupBoxes(b, KC)));
     this.lid = this.add(this.prop((b) => lidBoxes(b, KC)));
-    this.cap = this.cast(club.captain, club.strip).ready('happy', 'shout', 'shock', 'sad', 'cry');
+    this.cap = this.cast(club.captain, club.strip).ready('happy', 'joy', 'shock', 'sad', 'cry', 'shout');
     const n = this.low ? 4 : 6;
-    for (const p of club.squad.filter((q) => q.id !== club.captain.id).slice(0, n)) this.team.push(this.cast(p, club.strip, p.role === 'GK').ready('happy', 'shout', 'sad'));
+    for (const p of club.squad.filter((q) => q.id !== club.captain.id).slice(0, n)) this.team.push(this.cast(p, club.strip, p.role === 'GK').ready('happy', 'shout', 'sad', 'shock'));
     if (!won) {
       this.steward = this.cast(person('steward', { skin: 1, hair: 0, hairColor: 0, beard: 2, boots: 0x1c1c22 }), { shirt: 0xf5e13a, shirt2: 0xff8a2b, pattern: 'hoops', shorts: 0x2a2b33, socks: 0x2a2b33, gk: 0xf5e13a }).ready('angry', 'shout', 'shock');
     }
@@ -96,87 +100,99 @@ export class CupStage extends SceneStage {
 
   private lift(t: number): void {
     const c = this.cap;
-    // To the plinth, both hands on it, then out in front with it: nothing between him and you when it goes up.
+    // Along the front to it with his face to us the whole way; both hands on it, down low so the grin is over the top of it;
+    // a breath, and up. And there it stays: over his head, to the last frame.
     const walk = ramp(C.walk - 0.25, C.grab, t);
     const held = smooth(C.grab, C.grab + 0.12, t);
-    const front = smooth(C.grab + 0.12, C.lift - 0.05, t);
-    const dip = bump(C.lift - 0.12, 0.36, t);
-    // (Up, held there, and down to his chest to show it off just as the lid comes back.)
-    const up = smooth(C.lift + 0.05, C.hit, t) * (1 - smooth(C.lid - 0.5, C.lid - 0.2, t));
-    stride(this.a, walk * 2.2 + front * 1.4, 0.3 * (1 - 0.6 * held));
-    arms(this.a, lerp(0.4, 1.35, smooth(C.grab - 0.25, C.grab, t)), 0.08, 0.1);
+    const front = smooth(C.grab + 0.12, C.lift - 0.12, t);
+    const dip = bump(C.lift - 0.16, 0.4, t);
+    const up = smooth(C.lift + 0.05, C.hit, t);
+    const party = smooth(C.hit, C.hit + 0.35, t);
+    const hop = Math.abs(Math.sin((t - C.hit) * 6.6)) * party;
+    stride(this.a, walk * 2.4 + front * 1.2, 0.32 * (1 - 0.6 * held));
+    arms(this.a, lerp(0.35, 1.05, smooth(C.grab - 0.25, C.grab, t)), 0.1, 0.1);
+    // (Looking over at us as he comes, then down at it, then at us again.)
+    const down = bump(C.grab - 0.2, 0.6, t);
+    head(this.a, 0.1 * down - 0.04, 0.42 * (1 - front), 0.05 * Math.sin(t * 9) * (1 - held));
     rest(this.b);
-    arms(this.b, lerp(1.15, 2.7, up) - 0.35 * dip, lerp(0.05, 0.4, up), 0.14 * (1 - up));
-    hip(this.b, -0.13 * dip + 0.03 * Math.abs(Math.sin(t * 9)) * up);
-    legs(this.b, 0.3 * dip, -0.2 * dip, 0.08);
-    head(this.b, 0.25 * dip - 0.12 * up);
-    blend(c.p, this.a, this.b, smooth(C.lift - 0.22, C.lift - 0.02, t));
-    // The lid: down, clang, on his head for good.
-    const on = t >= C.lid;
-    if (on) {
-      hip(c.p, c.p[1] - 0.1 * bump(C.lid, 0.22, t));
-      head(c.p, 0.12 * ring(C.lid, t, 4, 3) - 0.04, 0, 0.16 * ring(C.lid, t, 5, 3));
-    }
-    c.put(lerp(lerp(3.4, 0.66, easeOut(0, 1, walk)), 0.1, front), lerp(PLINTH.z, 1.45, front), lerp(-Math.PI / 2, 0, front), 0.16 * bump(C.hit - 0.12, 0.3, t));
-    c.face(t < C.lift ? 'happy' : !on ? 'shout' : t < C.lid + 0.6 ? 'shock' : 'happy');
+    arms(this.b, lerp(0.86, 2.72, up) - 0.3 * dip, lerp(0.05, 0.4, up), 0.14 * (1 - up));
+    hip(this.b, -0.13 * dip + 0.02 * hop);
+    legs(this.b, 0.3 * dip + 0.24 * hop * Math.sign(Math.sin((t - C.hit) * 6.6)), -0.2 * dip - 0.24 * hop * Math.sign(Math.sin((t - C.hit) * 6.6)), 0.08);
+    head(this.b, 0.2 * dip - 0.1 * up, 0.1 * Math.sin(t * 2.4) * party, 0.06 * Math.sin(t * 6.6) * party);
+    blend(c.p, this.a, this.b, smooth(C.grab + 0.3, C.lift - 0.1, t));
+    c.put(
+      lerp(lerp(2.9, 0.62, easeOut(0, 1, walk)), 0.1, front), lerp(lerp(-0.5, 0.42, smooth(0.3, 1, walk)), 1.45, front),
+      lerp(lerp(-0.95, -1.15, smooth(0.7, 1, walk)), 0, smooth(C.grab, C.grab + 0.4, t)), 0.16 * bump(C.hit - 0.12, 0.3, t) + 0.1 * hop,
+    );
+    c.face(t < C.lift - 0.05 ? 'happy' : 'joy');
     c.apply();
     // ---- the cup: on its plinth, then his (over his head it stands on it: his arms are not that long)
     this.hands(c, this.v);
-    const y = lerp(this.v.y - 0.32, c.at.position.y + c.p[1] + 1.86, up);
-    this.cup.position.set(lerp(PLINTH.x, this.v.x, held), lerp(PLINTH.top, y, held), lerp(PLINTH.z, lerp(this.v.z + 0.1, c.at.position.z, up), held));
+    const y = lerp(this.v.y - 0.62, c.at.position.y + c.p[1] + 1.86, up);
+    this.cup.position.set(lerp(PLINTH.x, this.v.x, held), lerp(PLINTH.top, y, held), lerp(PLINTH.z, lerp(this.v.z + 0.16, c.at.position.z, up), held));
     this.cup.rotation.set(0, 0, 0.09 * Math.sin(t * 6) * up);
-    // ---- its lid: rides on it, hops off at the top of the lift, up, up, and down
+    // ---- the others: clapping on the podium behind; down off it as it goes up, and round him, jumping. The last one there gets the lid
+    const on = t >= C.lid;
+    const n = this.team.length;
+    const hatted = Math.min(HATTED, n - 1);
+    this.team.forEach((m, i) => {
+      const x0 = (i - (n - 1) / 2) * 1.12;
+      const [x1, z1] = JUMP[i % JUMP.length];
+      const come = smooth(C.lift + 0.05 + i * 0.03, C.hit + 0.42 + i * 0.03, t);
+      const hat = i === hatted;
+      clapPose(this.a, t, i);
+      cheerPose(this.b, t, i);
+      blend(m.p, this.a, this.b, smooth(C.lift, C.hit, t));
+      if (hat && t > C.lid - 0.45) {
+        // (Looks up at it, too late; then stands there with it, and the stars go round.)
+        rest(this.a);
+        arms(this.a, 1.9 * (on ? 1 - smooth(C.lid + 0.05, C.lid + 0.3, t) : 1), 0.7);
+        head(this.a, on ? 0.1 - 0.12 * ring(C.lid, t, 4, 3) : -0.35, 0, 0.18 * ring(C.lid, t, 4, 2.4) + (on ? 0.1 * Math.sin(t * 5) : 0));
+        hip(this.a, -0.12 * bump(C.lid, 0.22, t));
+        blend(m.p, m.p, this.a, smooth(C.lid - 0.45, C.lid - 0.25, t) * (1 - smooth(C.lid + 0.75, C.lid + 1.0, t)));
+      }
+      const leap = come < 1 ? 0.5 * Math.sin(come * Math.PI) : 0;
+      const calm = hat ? 1 - smooth(C.lid - 0.45, C.lid - 0.25, t) * (1 - smooth(C.lid + 0.75, C.lid + 1.0, t)) : 1;
+      m.put(lerp(x0, x1, come), lerp(-1.75, z1, come), -0.13 * x1 * come, lerp(0.32, 0, come) + leap + 0.34 * Math.abs(Math.sin((t - C.hit) * 6.6 + i * 0.5)) * smooth(C.hit, C.hit + 0.3, t) * calm);
+      m.face(t < C.hit ? 'happy' : hat && t > C.lid - 0.3 && t < C.lid + 0.75 ? 'shock' : i % 2 ? 'happy' : 'shout');
+      m.apply();
+    });
+    // ---- its lid: rides on it, hops off at the top of the lift, up, up, over, and down on the one who was last to look
     const off = C.hit;
+    const poor = this.team[hatted];
     if (t < off) {
       this.lid.position.set(this.cup.position.x, this.cup.position.y + 0.8 * KC, this.cup.position.z);
       this.lid.rotation.copy(this.cup.rotation);
       this.lid.scale.setScalar(1);
-    } else if (!on) {
+      return this.lens_(t);
+    }
+    poor.rig.head.localToWorld(this.v.set(-0.02, 9.7 * VU, 0));
+    this.root.worldToLocal(this.v);
+    if (!on) {
       const u = ramp(off, C.lid, t);
-      const y0 = this.cup.position.y + 0.8 * KC;
-      this.lid.position.set(c.at.position.x + 0.25 * Math.sin(u * Math.PI), lerp(y0, 1.98, u) + 4 * 1.5 * u * (1 - u), c.at.position.z - 0.05);
+      this.lid.position.set(lerp(0.1, this.v.x, u), lerp(2.75, this.v.y, u) + 4 * 1.15 * u * (1 - u), lerp(1.45, this.v.z, u));
       this.lid.rotation.set(u * 12.57, u * 4, 0);
-      this.lid.scale.setScalar(1);
+      this.lid.scale.setScalar(1 + 0.35 * u);
     } else {
-      c.rig.head.localToWorld(this.v.set(-0.02, 9.7 * VU, 0));
-      this.root.worldToLocal(this.v);
       this.lid.position.copy(this.v);
-      this.lid.rotation.set(0.04, 0, -0.2 + 0.2 * ring(C.lid, t, 5, 3));
+      this.lid.rotation.set(0.04, 0, -0.16 + 0.2 * ring(C.lid, t, 5, 3) + poor.p[9]);
       this.lid.scale.setScalar(1.35);
     }
-    // ---- the rest of them, on the podium behind
-    this.team.forEach((m, i) => {
-      const n = this.team.length;
-      const mx = (i - (n - 1) / 2) * 1.12;
-      clapPose(this.a, t, i);
-      cheerPose(this.b, t, i);
-      blend(m.p, this.a, this.b, smooth(C.lift, C.hit, t));
-      const laugh = on && t > C.lid + 0.15;
-      if (laugh) {
-        // (Pointing at his hat.)
-        rest(this.a);
-        arm(this.a, mx < 0, 1.7, 0, 0.35);
-        arm(this.a, mx >= 0, 1.0, 0, 0.6);
-        tip(this.a, 0.12 + 0.08 * Math.sin(t * 17 + i));
-        blend(m.p, m.p, this.a, smooth(C.lid + 0.15, C.lid + 0.4, t));
-      }
-      m.put(mx, -1.75, laugh ? -Math.sign(mx) * 0.55 : 0, 0.32 + 0.3 * Math.abs(Math.sin(t * 8.5 + i)) * smooth(C.lift, C.hit, t) * (laugh ? 0.25 : 1));
-      m.face(t < C.hit ? 'happy' : laugh ? 'happy' : 'shout');
-      m.apply();
-    });
-    // ---- the cuts
+    this.lens_(t);
+  }
+
+  /** The cuts: him coming to it; then low in front as it goes up, the whole team round him, and the plate's corner left free. */
+  private lens_(t: number): void {
     const wide = this.aspect > 1.9;
-    if (t < C.lift - 0.14) {
-      const k = smooth(0, C.lift, t);
-      this.look3(lerp(-2.6, -1.5, k), lerp(1.0, 1.15, k), lerp(5.6, 5.2, k), lerp(0.75, 0.15, k), 1.2, 0, wide ? 33 : 38);
-    } else if (t < C.lid - 0.44) {
-      const k = smooth(C.lift, C.hit + 0.5, t);
-      this.look3(0.35, 0.6, lerp(5.3, 6.9, k), lerp(0.1, -0.35, k), lerp(1.3, 2.05, k), 0.4, wide ? 36 : 42);
-      this.shake(t, C.hit, 0.08);
+    if (t < C.lift - 0.24) {
+      const k = smooth(0, C.lift - 0.24, t);
+      this.look3(lerp(-1.5, -0.7, k), lerp(1.1, 1.2, k), lerp(5.7, 5.3, k), lerp(0.55, 0.05, k), 1.16, 0, wide ? 33 : 38);
     } else {
-      const k = smooth(C.lid - 0.44, C.end, t);
-      this.look3(0.25, 1.45, lerp(5.5, 5.0, k), lerp(-0.1, -0.5, k), lerp(1.65, 1.35, k), 1.0, wide ? 32 : 38);
-      this.shake(t, C.lid, 0.05);
+      const k = smooth(C.lift - 0.1, C.hit + 0.5, t);
+      const q = smooth(C.hit + 0.5, C.end, t);
+      this.look3(lerp(0.3, -0.1, k), lerp(0.75, 0.95, k), lerp(5.2, 7.0, k) - 0.35 * q, lerp(0.1, -0.62, k), lerp(1.3, 1.62, k), 0.6, wide ? 35 : 42);
+      this.shake(t, C.hit, 0.08);
+      this.shake(t, C.lid, 0.04);
     }
   }
 
@@ -189,22 +205,26 @@ export class CupStage extends SceneStage {
     const popped = t >= L.pop;
     const heave = Math.max(0, Math.sin((t - L.pull - 0.05) * 9.5));
     // ---- the captain: along with the others, back for one look, both arms round it; then out flat, a foot in the steward's hands
+    // (Head down with the others; then he sees it, and that is that. Cheek to cheek with it, on our side of it.)
+    const seen = smooth(0.3, 0.6, t);
     stride(this.a, walk * 2.4, 0.2);
-    head(this.a, 0.42);
-    lean(this.a, 0.22);
+    head(this.a, lerp(0.4, -0.04, seen), 0.12 * seen);
+    lean(this.a, lerp(0.22, 0.1, seen));
+    arms(this.a, 0.9 * smooth(L.hug - 0.6, L.hug - 0.25, t), 0.15);
     rest(this.b);
     arms(this.b, 1.5, 0, 0.42);
-    lean(this.b, 0.2);
-    head(this.b, 0.08, 0.5, 0.3 + 0.05 * Math.sin(t * 3));
+    lean(this.b, 0.16);
+    head(this.b, 0.0, 0.32, -0.2 + 0.05 * Math.sin(t * 3));
     blend(c.p, this.a, this.b, hugK);
-    let x = lerp(3.9, 0.52, easeOut(0, 1, walk));
+    let x = lerp(3.6, 0.52, easeOut(0, 1, walk));
     let y = 0;
     if (pull > 0 && !popped) {
       rest(this.b);
-      tip(this.b, -1.42);
+      tip(this.b, -1.36);
       arms(this.b, 2.95, 0, 0.16);
       legs(this.b, -0.1 - 0.12 * Math.sin(t * 19), 0.12 * Math.sin(t * 19), 0.05);
-      head(this.b, -0.65, 0, 0.1 * Math.sin(t * 15));
+      // (Chin up and round to us, cheek on the cup: it is his face we are here for.)
+      head(this.b, -1.25, 0.1 * Math.sin(t * 15), -0.72);
       // (Longer and longer.)
       this.b[24] = 1 + lerp(0.1, 0.75, ramp(L.pull, L.pop, t)) * (0.65 + 0.35 * heave);
       blend(c.p, c.p, this.b, pull);
@@ -222,8 +242,8 @@ export class CupStage extends SceneStage {
       x = lerp(1.6, 2.05, u);
       y = 0.9 * bump(L.pop, 0.35, t);
     }
-    c.put(x, PLINTH.z, popped ? lerp(-Math.PI / 2, -0.35, smooth(L.pop, L.pop + 0.5, t)) : -Math.PI / 2, y);
-    c.face(t < L.hug ? 'sad' : t < L.pull ? 'happy' : popped && t < L.pop + 0.5 ? 'shock' : 'cry');
+    c.put(x, PLINTH.z + lerp(0.34 * smooth(0.2, L.hug - 0.25, t), 0.12, pull), popped ? lerp(-Math.PI / 2, -0.2, smooth(L.pop, L.pop + 0.45, t)) : -Math.PI / 2 + 0.12 * hugK * (1 - pull), y);
+    c.face(t < L.hug - 0.3 ? 'sad' : t < L.pull ? 'happy' : popped ? (t < L.pop + 0.5 ? 'shock' : 'cry') : heave > 0.55 ? 'shout' : 'cry');
     c.apply();
     // ---- the steward: in at a run, a boot in each hand, heaving
     const inn = smooth(L.pull - 0.55, L.pull, t);
@@ -269,16 +289,21 @@ export class CupStage extends SceneStage {
       m.face('sad');
       m.apply();
     });
-    // ---- the cuts
-    if (t < L.hug - 0.02) {
-      const k = smooth(0, L.hug, t);
-      this.look3(lerp(-1.7, -0.9, k), 1.2, lerp(5.6, 4.6, k), lerp(0.9, 0.3, k), 1.2, -0.3, this.aspect > 1.9 ? 33 : 38);
-    } else if (t < L.pull - 0.2) {
-      const k = ramp(L.hug, L.pull, t);
-      this.look3(-0.55, 1.45, 3.1 - 0.25 * k, 0.22, 1.4, PLINTH.z, 34);
+    // ---- the cuts: from the cup's side of it, so he comes to it, and is dragged off it, face first; then the front of it all
+    const wide = this.aspect > 1.9;
+    if (t < L.hug - 0.3) {
+      const k = smooth(0, L.hug - 0.3, t);
+      this.look3(lerp(-2.9, -2.5, k), 1.3, lerp(3.5, 3.1, k), lerp(0.75, 0.2, k), 1.2, lerp(-0.15, 0.15, k), wide ? 35 : 41);
+    } else if (t < L.pull - 0.25) {
+      const k = ramp(L.hug - 0.3, L.pull - 0.25, t);
+      this.look3(-1.75, 1.42, 2.35 - 0.15 * k, 0.16, 1.36, 0.3, wide ? 34 : 38);
+    } else if (t < L.pop + 0.04) {
+      const k = smooth(L.pull - 0.25, L.pop, t);
+      this.look3(lerp(-2.75, -2.45, k), 1.3, lerp(3.4, 3.7, k), lerp(0.62, 0.86, k), 1.08, lerp(0.1, 0, k), wide ? 34 : 40);
+      this.shake(t, L.pop, 0.04);
     } else {
-      const k = smooth(L.pull - 0.2, L.pop, t);
-      this.look3(1.2, 1.25, lerp(5.7, 5.4, k), lerp(0.8, 1.05, k), 1.05, 0, this.aspect > 1.9 ? 34 : 40);
+      const k = smooth(L.pop, L.end, t);
+      this.look3(1.2, 1.2, lerp(5.6, 5.3, k), lerp(1.02, 0.98, k), 1.05, 0, wide ? 34 : 40);
       this.shake(t, L.pop + 0.3, 0.06);
     }
   }

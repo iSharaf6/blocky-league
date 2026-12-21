@@ -4,11 +4,13 @@ import { HAT as H } from '../../game/scenes/more';
 import type { PlayerDef } from '../../sim/types';
 import { VU } from '../characters';
 import {
-  CREAM, FanLine, GOLD, INK, Man, arm, arms, blend, fitText, head, hip, idle, lean, legs, newPose, person, rest, stride, tip, type StageLook,
+  GOLD, INK, Man, arm, arms, blend, fitText, head, hip, idle, lean, legs, newPose, person, rest, stride, tip, type StageLook,
 } from '../sceneStage';
 import { SKIN, shade } from '../palette';
 import { SHIRT_W, trimColour } from '../unveilStage';
-import type { SceneClub } from './ground';
+import { HALF_W } from '../../sim/constants';
+import { PITCH_Y } from '../stadium';
+import { SceneGround, type SceneClub } from './ground';
 import { MoreStage, ballBoxes, roomBoxes, type Lamps } from './moreKit';
 import { crestOnto, shirtBack, surname } from './paint';
 
@@ -17,13 +19,15 @@ import { crestOnto, shirtBack, surname } from './paint';
  * strolls past the referee with a stomach he did not have at half time. In the dressing room everybody signs it. And
  * that night it is tucked up in bed beside him, on its own pillow, and he scores a fourth in his sleep.
  *
- * Three little sets a long way apart (the touchline, the dressing room, his bedroom), and the lens cuts between them.
+ * Your own touchline, and two little sets a long way off (the dressing room, his bedroom), and the lens cuts between them.
  */
 
-const B = 60, C = 120;
+const B = 260, C = 330;
+/** Just inside the far touchline. */
+const LINE = -(HALF_W - 2.1);
 const DAY: Lamps = { sky: 0x8ed2f5, fog: 0xd8f1ff, near: 60, far: 260, hemiSky: 0xe2efff, hemiGround: 0x8aa86c, hemi: 1.55, sun: 0xfff3dc, sunI: 2.5, fill: 0.1, face: 0.35 };
 const ROOM: Lamps = { sky: 0x2a2f42, fog: 0x2a2f42, near: 60, far: 200, hemiSky: 0xfffaf0, hemiGround: 0xc4b8a8, hemi: 2.0, sun: 0xfff6e6, sunI: 1.9, fill: 0.5, face: 0.35 };
-const NIGHT: Lamps = { sky: 0x141d42, fog: 0x141d42, near: 60, far: 200, hemiSky: 0x9fb2f2, hemiGround: 0x4a4478, hemi: 1.75, sun: 0xd4e0ff, sunI: 1.9, fill: 0.5, face: 0.75 };
+const NIGHT: Lamps = { sky: 0x141d42, fog: 0x141d42, near: 60, far: 200, hemiSky: 0x9fb2f2, hemiGround: 0x4a4478, hemi: 1.75, sun: 0xd4e0ff, sunI: 1.9, fill: 0.6, face: 1.05 };
 
 const BED = { x: C, z: -0.55, y: 0.52 };
 
@@ -31,7 +35,7 @@ export class HatTrickStage extends MoreStage {
   private readonly him: Man;
   private readonly ref: Man;
   private readonly mates: Man[] = [];
-  private readonly fans: FanLine;
+  private readonly ground: SceneGround;
   private readonly ball: THREE.Mesh;
   private readonly belly: THREE.Mesh;
   private readonly ink: THREE.Mesh;
@@ -53,23 +57,11 @@ export class HatTrickStage extends MoreStage {
     super(look, 'day');
     const c1 = club.kit.shirt;
     const trim = trimColour(club.kit);
-    // ================================================= the touchline
-    this.add(this.prop((b) => {
-      for (let i = 0; i < 9; i++) b.box(-14 + i * 3.4, -0.05, 0, 3.4, 0.1, 9, i % 2 ? 0x8fce56 : 0x7dbd47);
-      b.box(0, 0.006, -2.3, 34, 0.012, 0.13, 0xfbfbf4);
-      b.box(0, -0.02, -4.4, 34, 0.08, 3.2, 0xc98b6b);
-      // The boards, and the stand behind them.
-      for (let i = 0; i < 9; i++) b.box(-14 + i * 3.5, 0.5, -3.6, 3.44, 0.96, 0.12, i % 3 === 1 ? CREAM : i % 3 ? c1 : 0x2b3245, { top: 0xf6f4ec });
-      for (let r = 0; r < 6; r++) b.box(0, 0.3 + r * 0.45, -5.6 - r * 0.85, 34, 0.9 + r * 0.9, 0.85, 0xb9b5aa, { top: 0xd2cec3 });
-      // A corner flag, a stray water bottle.
-      b.box(4.4, 0.75, -2.25, 0.06, 1.5, 0.06, 0xf6f4ec);
-      b.box(4.64, 1.32, -2.25, 0.46, 0.32, 0.04, c1);
-      b.box(-3.7, 0.13, -1.9, 0.13, 0.26, 0.13, 0x57c8f5, { top: 0xff8a2b });
-    }));
-    const spots = [];
-    for (let r = 0; r < 6; r++) for (let i = 0; i < (this.low ? 12 : 24); i++) spots.push({ x: -13 + (i + (r % 2) * 0.5) * (this.low ? 2.2 : 1.1), y: 0.75 + r * 0.9, z: -5.55 - r * 0.85, rot: 0 });
-    this.fans = new FanLine(this, spots, club.kit, false, () => this.rnd());
-    this.add(this.fans.group);
+    // ================================================= the touchline of your own ground, and whoever comes to it
+    this.ground = new SceneGround(this.scene, this.cam, club, look, { time: 'day', crowd: 1 });
+    this.moveTo(0, PITCH_Y, LINE, 0, 6);
+    // (A water bottle somebody left.)
+    this.add(this.prop((b) => b.box(-3.7, 0.13, -1.9, 0.13, 0.26, 0.13, 0x57c8f5, { top: 0xff8a2b })));
 
     // ================================================= the dressing room
     this.add(this.at(B, this.prop((b) => {
@@ -223,14 +215,16 @@ export class HatTrickStage extends MoreStage {
   private scene_(i: number): void {
     if (i === this.set) return;
     this.set = i;
-    this.shadowAt([0, B, C][i], [-1, -1, -0.4][i], [6, 4.5, 4.5][i]);
+    this.shadowAt([0, B, C][i], LINE + [-1, -1, -0.4][i], [6, 4.5, 4.5][i]);
+    // (Indoors there is no ground outside: it would stand up over the walls.)
+    this.ground.show(i === 0);
     this.lamps([DAY, ROOM, NIGHT][i]);
   }
 
-  protected pose(t: number): void {
+  protected pose(t: number, dt: number): void {
     const part = t < H.cutB ? 0 : t < H.cutC ? 1 : 2;
     this.scene_(part);
-    this.fans.at(t, 0.9, 0, 0, 1, 0);
+    if (part === 0) this.ground.update(t, dt, 0.8);
     this.ref.at.visible = part === 0;
     for (const m of this.mates) m.at.visible = part === 1;
     for (const z of this.zeds) z.visible = part === 2;
@@ -270,17 +264,17 @@ export class HatTrickStage extends MoreStage {
       arm(b, true, b[20] * 0.7, 0.42);
       lean(b, -0.17);
       // (Whistling at the sky.)
-      head(b, -0.2, 0.12 * Math.sin(t * 5), 0.06 * Math.sin(t * 7));
+      head(b, -0.2, -0.22 + 0.12 * Math.sin(t * 5), 0.06 * Math.sin(t * 7));
       blend(a, a, b, walk);
     }
     // A pat on it as he goes by, and a grin for you.
     const pat = smooth(H.pat - 0.1, H.pat + 0.05, t);
     if (pat > 0) {
       arm(a, true, lerp(a[17], 0.95 + 0.18 * Math.sin(t * 20), pat), 0, 0.5 * pat);
-      head(a, 0.02, -0.75 * pat);
+      head(a, 0.02, -0.5 * pat);
     }
     m.p.set(a);
-    m.put(x, -0.75, lerp(0.15, Math.PI / 2 - 0.42, walk));
+    m.put(x, -0.75, lerp(0.15, Math.PI / 2 - 0.82, walk));
     m.face(t < H.stuff - 0.1 ? 'worry' : t < H.walk ? 'happy' : pat > 0.4 ? 'happy' : null);
     m.apply();
     const fat = overshoot(H.stuff, H.stuff + 0.22, t, 2.6);
@@ -316,7 +310,8 @@ export class HatTrickStage extends MoreStage {
     const u = t - H.cutB;
     const proud = 0.03 * Math.sin(t * 6);
     idle(a, t, 1);
-    arms(a, 1.34 + proud, 0, 0.26);
+    // (Low enough for the grin over the top of it.)
+    arms(a, 0.98 + proud, 0, 0.26);
     head(a, 0.02, 0.2 * Math.sin(t * 2.4), 0.05 * Math.sin(t * 3));
     hip(a, 0.03 * Math.abs(Math.sin(t * 6)));
     m.p.set(a);
@@ -327,7 +322,7 @@ export class HatTrickStage extends MoreStage {
     this.bigBall.visible = true;
     this.hands(m, v);
     const jab = this.inkAt.reduce((s, _, i) => s + bump(H.sign + i * 0.34 + 0.2, 0.1, t), 0);
-    this.bigBall.position.set(v.x, v.y + 0.14, v.z + 0.22 - 0.03 * jab);
+    this.bigBall.position.set(v.x, v.y + 0.02, v.z + 0.24 - 0.03 * jab);
     this.bigBall.rotation.set(-0.12, 0.12 * Math.sin(t * 2), 0);
     this.bigBall.scale.setScalar(1.5);
     // The names go on one at a time, as each of them scribbles.
@@ -354,8 +349,10 @@ export class HatTrickStage extends MoreStage {
       blend(a, a, b, on);
       const near = i < 2 ? 0 : on;
       const [px, pz, pf] = at[i];
+      // (Signed: out of the way of the one behind him.)
+      const aside = i < 2 ? smooth(s + 0.4, s + 0.62, t) : 0;
       p.p.set(a);
-      p.put(B + px + (px < 0 ? 0.62 : -0.62) * near, pz + 0.75 * near, pf, 0.05 * Math.abs(Math.sin(t * 7 + i)) * (1 - on));
+      p.put(B + px + (px < 0 ? 0.62 : -0.62) * near + Math.sign(px) * 0.82 * aside, pz + 0.75 * near - 0.5 * aside, pf - 0.35 * Math.sign(pf) * aside, 0.05 * Math.abs(Math.sin(t * 7 + i)) * (1 - on));
       p.face(on > 0.5 ? null : 'happy');
       p.apply();
     });
@@ -415,5 +412,10 @@ export class HatTrickStage extends MoreStage {
     const q = smooth(H.cutC, H.end, t);
     this.look3(BED.x + lerp(0.5, 0.05, q), lerp(2.15, 1.8, q), lerp(3.5, 2.55, q), BED.x + lerp(0.05, -0.42, q), lerp(1.12, 1.14, q), -0.6, wide ? 35 : 41);
     this.shake(t, H.kick, 0.03);
+  }
+
+  override dispose(): void {
+    this.ground.dispose();
+    super.dispose();
   }
 }

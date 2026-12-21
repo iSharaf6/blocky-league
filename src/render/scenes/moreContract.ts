@@ -203,7 +203,8 @@ export class ContractStage extends MoreStage {
     lean(a, lerp(0.32, -0.12, heave) + 0.12 * onPaper);
     legs(a, 0.2 * heave * (1 - onPaper) + sway, -0.2 * heave * (1 - onPaper) - sway, 0.1);
     hip(a, -0.08 * bump(P.lift - 0.1, 0.4, t) + 0.02 * Math.abs(Math.sin(t * 15)) * onPaper);
-    head(a, 0.05, 0.12 * Math.sin(t * 9) * onPaper);
+    // (Half way along his name, a look back at us over his shoulder: like this?)
+    head(a, 0.05, 0.12 * Math.sin(t * 9) * onPaper - 1.2 * smooth(P.sign + 0.5, P.sign + 0.72, t) * (1 - smooth(P.sign + 1.05, P.sign + 1.25, t)));
     // Along with the pen: he steps with it, side to side.
     let x = HIM.x + sway * 1.2 + onPaper * (0.1 + wx * 0.72);
     let z = HIM.z + 0.3 * onPaper;
@@ -237,7 +238,8 @@ export class ContractStage extends MoreStage {
       arm(b, false, 1.35 + pump, 0, 0.05);
       arm(b, true, -0.5, 0.1);
       hip(b, 0.06 * pump);
-      head(b, -0.04, -0.35, 0.1 * pump);
+      // (Everybody look this way: round come their heads for the picture, and there they stay.)
+      head(b, -0.04, lerp(-0.35, -0.95, smooth(P.flash - 0.28, P.flash - 0.06, t)), 0.1 * pump);
       blend(a, a, b, shake_);
       x = lerp(x, 0.86, shake_);
       z = lerp(z, -0.3, shake_);
@@ -310,7 +312,7 @@ export class ContractStage extends MoreStage {
       arm(b, true, 1.35 + pump, 0, 0.05);
       arm(b, false, 0.9, 0.35, 0.3);
       lean(b, -0.1);
-      head(b, -0.05, 0.3);
+      head(b, -0.05, lerp(0.3, 0.85, smooth(P.flash - 0.28, P.flash - 0.06, t)));
       blend(a, a, b, shake_);
     }
     c.p.set(a);

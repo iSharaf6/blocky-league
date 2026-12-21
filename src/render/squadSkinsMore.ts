@@ -761,10 +761,13 @@ function alienLeg(v: SquadVariant, side: -1 | 1, base: VoxelGrid): SquadPart {
 // ------------------------------------------------------------------ skeleton
 
 const BONE_HEX = 0xfaf5de;
-/** All of him lights up at night, warm in the middle of a bone and mint along the edges of it (so he keeps his shape). */
-const BONE: Cell = [BONE_HEX, FX.glow];
-const BONE_DIM: Cell = [0xc8c39e, FX.glow];
-const LIT_BONE: Cell = [0xe2f7e0, FX.glow];
+/**
+ * At night the edges of his bones glow mint and the rest is plain bone under the floodlights: with all of it lit, on a real
+ * phone his skull was one flat white shape (22 December 2026).
+ */
+const BONE: Cell = BONE_HEX;
+const BONE_DIM: Cell = 0xc8c39e;
+const LIT_BONE: Cell = [0xb4ecc4, FX.glow];
 const SOCKET = 0x1c1a2a;
 
 function skullHead(v: SquadVariant, kit: SquadKit, hatted: boolean): SquadPart {

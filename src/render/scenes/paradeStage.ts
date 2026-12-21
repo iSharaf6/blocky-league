@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bump, easeOut, lerp, ramp, ring, smooth } from '../../game/scenes/core';
+import { bump, easeOut, lerp, overshoot, ramp, ring, smooth } from '../../game/scenes/core';
 import { PARADE as P } from '../../game/scenes/scripts';
 import {
   CREAM, FanLine, GOLD, GOLD_L, INK, Man, SceneStage, arm, arms, blend, cheerPose, cupBoxes, fitText, head, hip, inkOn, lean, legs, newPose, rest, tip, type StageLook,
@@ -13,7 +13,8 @@ import type { SceneClub } from './ground';
 /**
  * GOING UP: the open top bus through a town in the club's colours, the whole street out. The captain lifts the cup in a
  * storm of paper; then a sign is strung across the road (WELCOME TO wherever you have gone up to), everybody ducks,
- * and the keeper, with his back to it, does not. The bus stands still and the town goes by it.
+ * and the keeper, with his back to it, does not. And back round to the front of the bus: the captain, the cup, and the
+ * keeper's boots going behind them. The bus stands still and the town goes by it.
  */
 
 const DECK = 2.55;
@@ -142,7 +143,7 @@ export class ParadeStage extends SceneStage {
     // ---- the team on top
     const gk = club.squad.find((p) => p.role === 'GK') ?? club.squad[0];
     const rest_ = club.squad.filter((p) => p.id !== club.captain.id && p.id !== gk.id).slice(0, SPOTS.length - 2);
-    for (const p of [club.captain, ...rest_, gk]) this.team.push(this.cast(p, club.strip, p.role === 'GK').ready('happy', 'shout', 'shock'));
+    for (const p of [club.captain, ...rest_, gk]) this.team.push(this.cast(p, club.strip, p.role === 'GK').ready('happy', 'shout', 'shock', 'joy'));
     this.fuse();
     this.cup = this.add(this.prop((b) => cupBoxes(b, 0.92)));
 
@@ -166,6 +167,7 @@ export class ParadeStage extends SceneStage {
     this.bits([
       ...this.confetti(110, P.hit, -1.5, DECK + 1.2, 3.6, 7, paper, 7.5), ...this.confetti(110, P.hit, 1.5, DECK + 1.2, 3.6, 7, paper, 7.5),
       ...this.confetti(60, 0.1, -3.4, 2.4, 3, 6, paper, 6.5), ...this.confetti(60, 0.35, 3.4, 2.4, 3, 6, paper, 6.5), ...this.confetti(70, P.sign - 0.2, 0, 4, -1, 9, paper, 6),
+      ...this.confetti(70, P.front - 0.05, -2.2, DECK + 0.6, 3.2, 5, paper, 7), ...this.confetti(70, P.front - 0.05, 2.0, DECK + 0.6, 3.2, 5, paper, 7),
     ]);
   }
 
@@ -187,7 +189,9 @@ export class ParadeStage extends SceneStage {
     const caught = t > P.bonk;
     const swing = caught ? 0.5 * Math.exp(-(t - P.bonk) * 1.4) * Math.cos((t - P.bonk) * 5) : 0;
     this.sign.visible = t > P.sign - 0.3;
-    this.sign.position.set(0, DECK + 1.62, signZ);
+    // (With a goalkeeper on it the rope gives, and then springs him up where the whole street can see.)
+    const spring = caught ? 1.25 * overshoot(P.bonk + 0.08, P.bonk + 0.5, t, 2.2) : 0;
+    this.sign.position.set(0, DECK + 1.62 + spring, signZ);
     // (Its poles pass either side of the bus; the cloth is at head height on the top deck.)
     this.sign.children[0].rotation.x = -swing;
     this.team.forEach((m, i) => {
@@ -201,7 +205,7 @@ export class ParadeStage extends SceneStage {
         head(this.a, lerp(0.15, -0.18, lift));
         hip(this.a, -0.05 * bump(P.lift - 0.3, 0.35, t) + 0.05 * Math.abs(Math.sin(t * 9)) * lift);
         m.p.set(this.a);
-        m.face(lift > 0.6 ? 'shout' : 'happy');
+        m.face(lift > 0.6 ? 'joy' : 'happy');
       } else {
         cheerPose(m.p, t, i);
         if (i % 3 === 1) { arm(m.p, false, 2.7, 0.5 + 0.3 * Math.sin(t * 10 + i)); arm(m.p, true, 0.4, 0.3); }
@@ -222,7 +226,11 @@ export class ParadeStage extends SceneStage {
         arms(this.b, 2.5, 0.1, 0.3);
         blend(m.p, m.p, this.b, k);
         y = lerp(y, DECK, k);
-        if (t > P.bonk + 0.1 && !captain) {
+        if (t >= P.front && i < 3) {
+          // (They have seen it. It is the best thing that has happened all season.)
+          face = 0.32 - 0.22 * x;
+          m.face('joy');
+        } else if (t > P.bonk + 0.1 && !captain) {
           face = Math.PI - 0.5 * Math.sign(x);
           m.face('shock');
           rest(this.b);
@@ -240,7 +248,7 @@ export class ParadeStage extends SceneStage {
         head(m.p, -0.55);
         px = x;
         pz = signZ - 0.05;
-        y = DECK + 0.72 + 0.25 * bump(P.bonk, 0.3, t);
+        y = DECK + 0.72 + spring + 0.25 * bump(P.bonk, 0.3, t);
         face = 0;
         m.face('shock');
       } else m.face('happy');
@@ -263,13 +271,18 @@ export class ParadeStage extends SceneStage {
       this.look3(lerp(4.4, 3.2, k), lerp(1.5, 2.4, k), lerp(12.6, 10.8, k), 0, lerp(2.7, 3.1, k), 1.8, this.aspect > 1.9 ? 34 : 38);
     } else if (t < P.sign) {
       const k = smooth(P.lift - 0.15, P.hit + 0.2, t);
-      this.look3(1.15, lerp(3.5, 3.2, k), lerp(8.7, 7.9, k), 0.05, 4.12, 2.4, 33);
+      // (He is right of the middle: the plate has the left, and the words on the front of the bus stay clear of it.)
+      this.look3(0.62, lerp(3.5, 3.2, k), lerp(8.7, 7.9, k), lerp(-0.4, -0.98, k), 4.12, 2.4, this.aspect > 1.9 ? 33 : 38);
       this.shake(t, P.hit, 0.06);
+    } else if (t >= P.front) {
+      // The front of the bus again, from up at their height: him, the cup, everybody's face, and behind them a pair of boots.
+      const k = easeOut(P.front, P.end, t);
+      this.look3(lerp(2.0, 1.5, k), 4.72, lerp(8.7, 8.1, k), lerp(-0.95, -1.0, k), lerp(4.4, 4.5, k), 1.6, this.aspect > 1.9 ? 34 : 40);
     } else {
       const k = smooth(P.sign, P.bonk, t);
-      const chase = easeOut(P.bonk, P.end, t);
+      const chase = 0.5 * easeOut(P.bonk, P.front, t);
       // (At the height of the top deck, so the sign goes over their heads and you see who is still standing up.)
-      this.look3(lerp(6.6, 5.6, k) - 0.5 * chase, lerp(3.45, 4.95, chase), lerp(7.4, 5.2, k) + 0.3 * chase, lerp(-1.3, -1.2, chase), lerp(3.7, 3.55, chase), lerp(1.0, -2.6, ramp(P.duck, P.bonk + 0.5, t)), this.aspect > 1.9 ? 34 : 40);
+      this.look3(lerp(6.6, 5.6, k) - 0.5 * chase, lerp(3.45, 4.95, chase), lerp(7.4, 5.2, k) + 0.3 * chase, lerp(-1.9, -1.6, chase), lerp(3.7, 3.55, chase), lerp(1.0, -2.6, ramp(P.duck, P.bonk + 0.5, t)), this.aspect > 1.9 ? 34 : 40);
       this.shake(t, P.bonk, 0.07);
     }
     void ring; void CREAM;

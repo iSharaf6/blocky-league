@@ -414,7 +414,9 @@ export const BREAK_FROM_S = 0.4;
 /** The camera's climb (s), and when the menu (or the first story of full time) sweeps in, from the whistle (s). */
 export const BREAK_RISE_S = 3;
 export const HALF_MENU_S = 3.1;
-export const FULL_STORY_S = 2.7;
+export const FULL_STORY_S = 2.4;
+/** ...and at the end of a big one (a cup tie, a derby), which has a story of its own to tell before the award: a shorter look. */
+export const FULL_BIG_S = 1.2;
 /** The teams come back out and the camera comes down on to the kick off (s). */
 export const RETURN_S = 2;
 /** The high shot: how far back and how high it settles (m), its lens, and how slowly it turns after (rad/s). */

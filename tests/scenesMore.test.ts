@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { SceneClock } from '../src/game/scenes/core';
 import {
-  BEACH, CRISIS, DRAW, FACE, FIRST, HAT, LAP, LAST, MORE, PEN, SHIRT, SNOW, WARD, blinkAt, deadlineDay, drawTone, faceOffDue, hatTrick, hubScene, markHubScene, markSnow, moreCues, moreCut,
+  BEACH, CRISIS, DRAW, FACE, FIRST, HAT, LAP, LAST, MORE, PEN, SHIRT, SNOW, WARD, blinkAt, deadlineDay, drawTone, faceOffDue, hatTrick, hospitalDue, hubScene, markHubScene, markSnow, moreCues, moreCut,
   preSeasonDue, renewed, snowDue, stareTap, type LastMatch, type MoreId,
 } from '../src/game/scenes/more';
-import { ROTA_DAYS, rotaAllows, rotaRecent, rotaSeen, rotaTake, sceneToday } from '../src/game/scenes/rota';
+import { ROTA_DAYS, drawSeen, markDraw, rotaAllows, rotaBusy, rotaRecent, rotaSeen, rotaTake, sceneToday } from '../src/game/scenes/rota';
 import { HALF_SEASON, createClub, defaultCareer, migrateCareer, newSeason, nextMatch, type CareerState } from '../src/meta/career';
 import type { EventCard } from '../src/meta/events';
 import type { GrowPlayer } from '../src/meta/growth';
@@ -177,17 +177,41 @@ describe('what the hub opens with', () => {
     expect(see(st, match(st, 1, 0))).toEqual({ id: 'lap', why: 'streak' });
   });
 
-  it('a hospital visit: hurt in this very matchday, out for two or more', () => {
+  it('a hospital visit answers the injury card, never comes before it: out for two or more, and not once he is healed', () => {
     const st = club();
     const p = st.club!.squad[4];
     const card = { id: 'e9', kind: 'injury', season: 1, md: 3, title: 'INJURY', text: '', icon: 'medic', who: [p.id], choices: [] } as EventCard;
     st.events.queue = [card];
-    (p as GrowPlayer).inj = 1;
-    expect(see(st, match(st, 1, 1))).toBeNull();
     (p as GrowPlayer).inj = 3;
-    expect(see(st, match(st, 1, 1))).toEqual({ id: 'hospital', who: p.id, weeks: 3 });
-    card.md = 2;
     expect(see(st, match(st, 1, 1))).toBeNull();
+    expect(hospitalDue(st, card, DAY)).toEqual({ who: p.id, weeks: 3 });
+    expect(hospitalDue(st, { ...card, kind: 'bid' }, DAY)).toBeNull();
+    (p as GrowPlayer).inj = 1;
+    expect(hospitalDue(st, card, DAY)).toBeNull();
+    (p as GrowPlayer).inj = 3;
+    rotaTake(st, 'lap', DAY, true);
+    expect(hospitalDue(st, card, DAY)).toBeNull();
+  });
+
+  it('one scene before a kick off: after any of them the reporters and the tunnel leave it alone', () => {
+    const st = club({ matchday: 4, played: 4 });
+    expect(rotaBusy(st)).toBe(false);
+    rotaTake(st, 'cupdraw', DAY);
+    expect(rotaBusy(st)).toBe(true);
+    expect(rotaAllows(st, 'faceoff', DAY)).toBe(false);
+    st.events.played++;
+    expect(rotaBusy(st)).toBe(false);
+  });
+
+  it('who you drew is known from the draw on, not before; the final needs none', () => {
+    const st = club({ matchday: 0, played: 0 });
+    expect([drawSeen(st, 0), drawSeen(st, 1), drawSeen(st, 2)]).toEqual([false, false, true]);
+    markDraw(st, 0);
+    expect([drawSeen(st, 0), drawSeen(st, 1)]).toEqual([true, false]);
+    markDraw(st, 1);
+    expect([drawSeen(st, 0), drawSeen(st, 1)]).toEqual([true, true]);
+    st.season!.number++;
+    expect([drawSeen(st, 0), drawSeen(st, 1)]).toEqual([false, false]);
   });
 
   it('a crisis: five without a win', () => {
@@ -269,9 +293,12 @@ describe('the ones with something to do in them', () => {
     p.contract = 3;
     const card = { id: 'e1', kind: 'contract', season: 1, md: 3, title: '', text: '', icon: '', who: [p.id], choices: [] } as EventCard;
     const yes = { label: '', hint: '', say: '', tone: 'good' as const, fx: [{ t: 'renew' as const, who: p.id, years: 2 }] };
-    expect(renewed(st, card, yes)).toEqual({ who: p.id, years: 3 });
-    expect(renewed(st, card, { ...yes, fx: [{ t: 'leave' as const, who: p.id }] })).toBeNull();
-    expect(renewed(st, { ...card, kind: 'bench' }, yes)).toBeNull();
+    // (The years on his button, not the years he has in all: the card, the board and the plate say one number.)
+    expect(renewed(card, yes)).toEqual({ who: p.id, years: 2 });
+    expect(renewed(card, { ...yes, fx: [{ t: 'leave' as const, who: p.id }] })).toBeNull();
+    expect(renewed({ ...card, kind: 'bench' }, yes)).toBeNull();
+    // (A loyal man staying a year with no new deal signs nothing.)
+    expect(renewed(card, { ...yes, label: 'NO NEW DEAL' })).toBeNull();
   });
 
   it('snow: December and January only, once a season', () => {

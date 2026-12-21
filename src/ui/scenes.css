@@ -44,6 +44,9 @@
   transform: translateY(calc(100% + 60px)) rotate(-2deg);
   opacity: 0;
 }
+/* (The scene's free corner is the other one: the skip hint changes places with it.) */
+.sc-layer .sc-plate.right { left: auto; right: max(calc(2.4 * var(--vw)), calc(var(--sa-right) + 10px)); }
+.sc-layer:has(> .sc-plate.right) .sc-skip { right: auto; left: max(calc(2.4 * var(--vw)), calc(var(--sa-left) + 10px)); }
 .sc-layer.plate-in .sc-plate { animation: sc-slam 0.36s cubic-bezier(0.2, 0.9, 0.25, 1.2) both; }
 @keyframes sc-slam {
   0% { opacity: 1; transform: translateY(calc(100% + 60px)) rotate(-4deg); }
