@@ -1,5 +1,7 @@
 # App Store release: Blocky League 1.0 (iPhone and iPad)
 
+**What is left for both stores, in order: [PHONES.md](PHONES.md)** (21 December 2026).
+
 Everything App Store Connect asks for, ready to paste, and the order to do it in. The app uses the dedicated iOS web
 build in a Capacitor shell (`ios/`, see docs/MONETIZATION.md 4.3): landscape play, optional accounts/cloud saves,
 and no peer-to-peer online matches. Current provider configuration is recorded in docs/AUTH_SETUP.md; native

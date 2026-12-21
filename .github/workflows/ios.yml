@@ -1,0 +1,47 @@
+name: iPhone app
+
+# Builds the iPhone app (unsigned) and runs it in Apple's simulator: opens, leaves, returns, loses its page the way iOS
+# takes it, and is closed and opened again, with a picture of each and the log. It publishes nothing and signs nothing.
+on:
+  push:
+    branches: ['release/**']
+    paths: ['ios/App/**', 'scripts/ios-smoke.sh', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Game bundle into the iOS project
+        run: npm run ios
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      - name: Build for the simulator
+        working-directory: ios/App
+        run: |
+          xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | grep -E "error:|BUILD|warning: .*GameCenterPlugin"
+          test -d build/Build/Products/Debug-iphonesimulator/App.app
+      - name: Open, leave, return, lose the page, reopen
+        run: bash scripts/ios-smoke.sh ios/App/build/Build/Products/Debug-iphonesimulator/App.app
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ios-smoke
+          path: smoke

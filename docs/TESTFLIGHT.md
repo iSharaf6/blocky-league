@@ -1,5 +1,7 @@
 # TestFlight handoff
 
+**The next build is 1.0 (8); what is left for both stores, in order: [PHONES.md](PHONES.md)** (21 December 2026).
+
 App Store Connect app: **6819288055**. Bundle: `com.calynx.blockyleague`. Team: `U9Z36KR28N`.
 The app supports landscape iPhone and iPad on iOS 15 or later. Build **1.0 (7)** is **Approved** for external
 TestFlight testing in the private **Kareem First Beta** group. The group has zero testers, automatic notifications

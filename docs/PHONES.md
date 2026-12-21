@@ -1,0 +1,81 @@
+# App Store and Google Play: what is left, in order
+
+_21 December 2026. The game side is built. What follows needs your own accounts, so nobody else can do it._
+
+## 1. Google ads (AdMob)
+
+AdSense is Google's product for websites and is not allowed inside an app. AdMob is the same thing for apps, and pays
+into the same kind of Google account. The game already uses it, on Google's **test** ads, which earn nothing.
+
+1. Sign up at <https://admob.google.com>. Add two apps: **Blocky League (iOS)** and **Blocky League (Android)**.
+2. In each app make two ad units: one **Interstitial**, one **Rewarded**.
+3. Put the six ids in [`src/platform/adUnits.json`](../src/platform/adUnits.json). An app id has a `~`, an ad unit has a `/`.
+   `npm run ios` and `npm run android` copy them everywhere else, and stop if any are mixed up.
+4. AdMob checks you own the app with a file called `app-ads.txt` at the **root** of the website in your store listing.
+   That is `https://isharaf6.github.io/app-ads.txt`, not `/blocky-league/`, so it needs a repository named
+   `iSharaf6.github.io` with that one file in it. AdMob shows the exact line to put in. Ads can be limited until it passes.
+
+Never tap your own real ads to test them: Google closes accounts for it. Test with the ids that are in there now.
+
+## 2. The 13 products
+
+Create them with **exactly** these ids in App Store Connect and in Play Console. An id can never be reused.
+
+| Id | Type (Apple / Google) | Price | What it is |
+|---|---|---|---|
+| `bl.pro` | Non-consumable / one-time | $9.99 | **No ads**, double coins for good, 600 gems |
+| `bl.noads` | Non-consumable / one-time | $3.99 | No ads only |
+| `bl.doubler` | Non-consumable / one-time | $4.99 | Every match pays double |
+| `bl.starter` | Non-consumable / one-time | $1.99 | 2,000 coins, 150 gems, Gold ball |
+| `bl.set.champion` | Non-consumable / one-time | $4.99 | Champion Set, six looks |
+| `bl.set.galaxy` | Non-consumable / one-time | $4.99 | Galaxy Set, six looks |
+| `bl.set.neon` | Non-consumable / one-time | $4.99 | Neon Nights Set, six looks |
+| `bl.pass` | Consumable / one-time | $3.99 | Club Pass, one 30 day season |
+| `bl.gems.100` | Consumable / one-time | $0.99 | 100 gems |
+| `bl.gems.300` | Consumable / one-time | $2.99 | 330 gems |
+| `bl.gems.500` | Consumable / one-time | $4.99 | 600 gems |
+| `bl.gems.1000` | Consumable / one-time | $9.99 | 1,300 gems |
+| `bl.gems.2000` | Consumable / one-time | $19.99 | 3,000 gems |
+
+The price is whatever you set in the store: the game shows the store's own price. Until a product exists there, its
+card says the store isn't ready, and nothing can be charged.
+
+**Apple:** the Paid Apps Agreement, tax and bank details must all be active first, and the first products go to review
+**together with a new app version** (the version page, In-App Purchases and Subscriptions).
+
+## 3. iPhone and iPad
+
+The app record, bundle id and TestFlight group already exist ([TESTFLIGHT.md](TESTFLIGHT.md)). This is build **8**.
+
+1. `npm run ios`, then open `ios/App/App.xcodeproj` in Xcode.
+2. Product, Archive, Distribute App, App Store Connect.
+3. Test it from TestFlight, then submit. Listing text and screenshots: [APP_STORE.md](APP_STORE.md).
+
+For every later upload raise `phone.build` in `package.json` by one first.
+
+## 4. Android
+
+1. A Play Console account: $25, once. **A new personal account must run a closed test with at least 12 people opted in
+   for 14 days in a row before Google allows a public release.** Start this first, it is the longest wait.
+2. Make the upload key once, and keep a copy somewhere safe:
+
+   ```bash
+   keytool -genkeypair -v -keystore upload.keystore -alias upload -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+3. On GitHub, Settings, Secrets and variables, Actions: `ANDROID_KEYSTORE_B64` (the file, from `base64 -i upload.keystore`)
+   and `ANDROID_KEYSTORE_PASSWORD`. The **Android app** workflow then makes a signed `app-release.aab` to upload to Play.
+4. Store listing art is in `store-assets/`: `google-play-icon-512.png`, `google-play-feature-1024x500.png`, `screenshots/`.
+5. Target audience: children can play, so answer the Families questions that way. The app asks for no advertising id
+   and only ever requests child-directed, G-rated, non-personalised ads.
+
+## 5. Try on a real phone before submitting
+
+Everything below was checked on a computer. These are the parts only a phone can show.
+
+- [ ] Low Power Mode on: steady, a little softer. Off: smooth and sharp again within a few seconds.
+- [ ] Swipe home in the middle of a match, wait a minute, come back: paused where you left it, sound clean.
+- [ ] The same after opening several heavy apps in between.
+- [ ] A phone call or an alarm during a match.
+- [ ] An ad between matches: sound comes back afterwards.
+- [ ] Buy each product with a sandbox / licence tester account, delete the app, reinstall, RESTORE.
