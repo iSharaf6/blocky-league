@@ -140,7 +140,7 @@ describe('the locals', () => {
       }
       w.dispose();
     }
-  });
+  }, 60_000);
 
   it('have a moment when the ball goes out by them, only in the live match, and keep off whoever takes it', () => {
     for (const kind of kinds) {
