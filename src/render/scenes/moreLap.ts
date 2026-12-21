@@ -172,7 +172,8 @@ export class LapStage extends MoreStage {
     c.apply();
     this.hand(c, false, v);
     this.hand(c, true, v2);
-    this.scarf.position.set((v.x + v2.x) / 2, (v.y + v2.y) / 2 + 0.42, (v.z + v2.z) / 2);
+    // (Well up over his hair as he rocks back: never across his eyes.)
+    this.scarf.position.set((v.x + v2.x) / 2, (v.y + v2.y) / 2 + 0.42 + 0.16 * laugh, (v.z + v2.z) / 2 - 0.1 * laugh);
     this.scarf.rotation.set(0, Math.atan2(-(v.z - v2.z), v.x - v2.x), Math.atan2(v.y - v2.y, Math.hypot(v.x - v2.x, v.z - v2.z)));
 
     // ---- the ones dancing along beside them; two of them go for his ankles
