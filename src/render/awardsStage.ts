@@ -7,6 +7,7 @@ import { CELEB, CHAR_H, Footballer, HAND_Y, PSTATE, type PoseInput } from './cha
 import { PITCH_Y, Stadium, type StadiumParts } from './stadium';
 import { BoxBuilder } from './voxel';
 import type { Quality } from './world';
+import { drawOnce } from './warm';
 
 /**
  * AWARDS NIGHT's stage (game/awardsNight.ts is the running order and where everyone is), in the club's own ground at
@@ -311,6 +312,7 @@ export class AwardsStage {
     this.cam.lookAt(0, PITCH_Y + 1, STAGE_Z);
     try {
       r.compile(this.scene, this.cam);
+      drawOnce(r, this.scene, this.cam);
     } catch {
       // (A lost context: the runner hears of it and goes to the card.)
     }

@@ -9,6 +9,7 @@ import { Footballer, VU, type FootballerRig } from './characters';
 import type { CrowdQuality } from './crowdFans';
 import { PITCH_Y, Stadium, stadiumPreviewLights, type StadiumParts } from './stadium';
 import { StadiumDecor } from './stadiumStyle';
+import { drawOnce } from './warm';
 import { sceneSky } from './worlds';
 
 /**
@@ -490,6 +491,7 @@ export class UnveilStage {
       r.getSize(this.size);
       this.pose(0, 0);
       r.compile(this.scene, this.cam);
+      drawOnce(r, this.scene, this.cam);
     } catch {
       // (A lost context: the runner sees it and the scene doesn't play.)
     }

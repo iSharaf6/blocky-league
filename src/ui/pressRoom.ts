@@ -434,3 +434,7 @@ export function pressBefore(app: AppContext, st: CareerState, kickOff: () => voi
   return playPress(app, st, nm, kickOff);
 }
 
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  /** Dev (the phone lab): a conference now, whatever the calendar says. */
+  (window as unknown as { __pressNow: unknown }).__pressNow = (app: AppContext, st: CareerState, done: () => void) => playPress(app, st, nextMatch(st)!, done);
+}

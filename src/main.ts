@@ -1961,6 +1961,9 @@ function markSeen(): void {
 function liveNow(): boolean {
   // (A match's own overlay, the commentary cam in its corner, holds still with it; off the pitch one is a full-screen
   // scene, a signing's unveil or the awards night.)
+  // (A full screen scene over a paused match too, a forfeit's: it crawled at 5 pictures a second on a phone, held as still
+  // as the match under it. 22 December 2026.)
+  if (world.overlay?.full) return true;
   return session ? !session.paused : world.overlay !== null;
 }
 

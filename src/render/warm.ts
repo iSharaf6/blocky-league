@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+const PIXEL = new Uint8Array(4);
+
 /**
  * Draw everything in `scene` once, the hidden things too, into one pixel that the next real frame paints over: every
  * shader is built and used, and every texture and shape is on the graphics chip, before the match begins.
@@ -9,6 +11,10 @@ import * as THREE from 'three';
  * seconds. iOS keeps it after that, so it struck the first match after every install or update, and never again when
  * anyone went looking for it. Asking three.js to compile() was not enough: that only starts a shader off, and the chip
  * finishes the job at its first draw.
+ *
+ * And it waits for the chip to be done. Without that the page ran on ahead of it: on a fresh install the press room and the
+ * cup lift began, played for up to a second into a queue nobody saw, and stopped dead for 0.8 to 1.4 seconds in the middle
+ * (22 December 2026). Reading the one pixel back holds the page here instead, before anything moves.
  *
  * Call it straight before a real render, in the same task (the pixel must not reach the screen by itself). Lamps stay as
  * they are: how many are lit is part of every shader.
@@ -42,6 +48,8 @@ export function drawOnce(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
     renderer.setScissor(0, 0, 1, 1);
     renderer.setScissorTest(true);
     renderer.render(scene, camera);
+    const gl = renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, PIXEL);
   } finally {
     for (const f of undo) f();
     renderer.setScissor(box);

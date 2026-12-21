@@ -79,6 +79,8 @@ function playWithStats(s: CareerState, my: number, their: number): boolean {
 }
 
 export const devRoad = {
+  /** The career as it stands (the phone lab hands it to the scenes). */
+  state: () => careerState(app()),
   /** A club founded without the create screen (the intro marked seen), season 1 in the bottom division. */
   found(name = 'Dev Rovers'): void {
     const a = app();

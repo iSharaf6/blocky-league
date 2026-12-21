@@ -8,11 +8,14 @@ function fake(fail = false) {
   const seen: { drawn: string[]; lamps: string[]; scissor: number[]; test: boolean }[] = [];
   let box = new THREE.Vector4(1, 2, 3, 4);
   let test = false;
+  let waited = 0;
   const r = {
     getScissor: (v: THREE.Vector4) => v.copy(box),
     getScissorTest: () => test,
     setScissor: (x: number | THREE.Vector4, y = 0, w = 0, h = 0) => { box = typeof x === 'number' ? new THREE.Vector4(x, y, w, h) : x.clone(); },
     setScissorTest: (on: boolean) => { test = on; },
+    // (Reading the pixel back holds the page until the chip has finished: only after the picture is drawn.)
+    getContext: () => ({ RGBA: 6408, UNSIGNED_BYTE: 5121, readPixels: () => { waited = seen.length; } }),
     render: (scene: THREE.Scene) => {
       const drawn: string[] = [], lamps: string[] = [];
       scene.traverseVisible((o) => {
@@ -23,7 +26,7 @@ function fake(fail = false) {
       if (fail) throw new Error('context lost');
     },
   };
-  return { r: r as unknown as THREE.WebGLRenderer, seen, state: () => ({ box: box.toArray(), test }) };
+  return { r: r as unknown as THREE.WebGLRenderer, seen, state: () => ({ box: box.toArray(), test }), waited: () => waited };
 }
 
 function stage() {
@@ -45,8 +48,10 @@ function stage() {
 
 describe('everything drawn once before a match', () => {
   it('draws the hidden things too, in one pixel, with the same lamps lit', () => {
-    const { r, seen } = fake();
+    const { r, seen, waited } = fake();
     drawOnce(r, stage().scene, new THREE.PerspectiveCamera());
+    // (And the page waits for the chip, after the drawing: or a phone's first scene froze in the middle.)
+    expect(waited()).toBe(1);
     expect(seen).toEqual([{ drawn: ['shown', 'hidden', 'inside', 'pool'], lamps: ['sun'], scissor: [0, 0, 1, 1], test: true }]);
   });
 

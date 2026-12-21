@@ -606,5 +606,7 @@ if (import.meta.env.DEV && typeof window !== 'undefined') {
     skip: skipScene,
     /** Hold the scene on screen at `t` seconds (null: run it). */
     hold(t: number | null) { devHold = t; },
+    /** The big ones on demand (the phone lab times them): `__scenes.play.cup(save, st, true, 'BLOCKY CUP', 'x', done)`. */
+    play: { cup: playCup, forfeit: playForfeit, season: playSeasonEnd, stand: playStandOpen, sold: playSold, talk: playTalk },
   };
 }
