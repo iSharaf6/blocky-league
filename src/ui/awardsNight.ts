@@ -199,7 +199,7 @@ export function playAwardsNight(root: HTMLElement, st: CareerState, opt: NightOp
     if (over) return;
     over = true;
     window.removeEventListener('keydown', key, true);
-    world.canvas.removeEventListener('webglcontextlost', lost);
+    world.surface.removeEventListener('webglcontextlost', lost);
     if (world.overlay === stage) world.overlay = prevOverlay;
     try {
       stage.dispose();
@@ -283,7 +283,7 @@ export function playAwardsNight(root: HTMLElement, st: CareerState, opt: NightOp
   });
   // The graphics context lost part way: the card instead (main.ts brings the world back as it always does).
   const lost = () => finish(true);
-  world.canvas.addEventListener('webglcontextlost', lost);
+  world.surface.addEventListener('webglcontextlost', lost);
   window.addEventListener('keydown', key, true);
   // The summary closed under it some other way: let the stage go (no card: there is no screen for it).
   onMetaClose(() => finish(false));

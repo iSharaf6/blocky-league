@@ -4,6 +4,7 @@
 //
 //   node scripts/phone-lab.mjs build                          # build and install the lab copy
 //   node scripts/phone-lab.mjs run probe.js "quick=1" [secs]  # open it with that query, run the script, print its answer
+//   SCREEN=1 node scripts/phone-lab.mjs run ...               # and, each second, how many new pictures the screen showed
 //   node scripts/phone-lab.mjs shot out.png                   # the phone's screen, as it is
 //   node scripts/phone-lab.mjs remove                         # take the lab copy off the phone
 //
@@ -79,7 +80,7 @@ function build() {
 }
 
 function run(file, query = 'quick=1', secs = '90') {
-  const env = JSON.stringify({ BLOCKY_LAB: readFileSync(file, 'utf8'), BLOCKY_LAB_QUERY: query });
+  const env = JSON.stringify({ BLOCKY_LAB: readFileSync(file, 'utf8'), BLOCKY_LAB_QUERY: query, ...(process.env.SCREEN ? { BLOCKY_LAB_SCREEN: '1' } : {}) });
   const child = spawn('xcrun', ['devicectl', 'device', 'process', 'launch', '--console', '--terminate-existing', '--device', phone(), '--environment-variables', env, LAB], { cwd: ROOT });
   const stop = (code) => {
     child.kill('SIGINT');

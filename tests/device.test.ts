@@ -16,15 +16,17 @@ const run = (g: ResolutionGovernor, secs: number, dt: (i: number) => number): nu
 
 describe('the power state the shell sends', () => {
   it('reads it, and assumes full power from anything it does not know', () => {
-    expect(readPower({ lowPower: true, thermal: 1 })).toEqual({ lowPower: true, thermal: 1 });
-    expect(readPower({ thermal: 9 })).toEqual({ lowPower: false, thermal: 3 });
+    expect(readPower({ lowPower: true, thermal: 1 })).toEqual({ lowPower: true, thermal: 1, hz: 60 });
+    expect(readPower({ thermal: 9 })).toEqual({ lowPower: false, thermal: 3, hz: 60 });
+    expect(readPower({ hz: 120 }).hz).toBe(120);
+    for (const hz of [undefined, 30, NaN, '120', 9000]) expect(readPower({ hz }).hz).toBe(60);
     for (const v of [undefined, null, 'x', { lowPower: 'yes', thermal: NaN }]) expect(readPower(v)).toEqual(FULL_POWER);
   });
 
   it('goes lighter in Low Power Mode or when the phone is hot, not when it is only warm', () => {
-    expect(saverWanted({ lowPower: true, thermal: 0 })).toBe(true);
-    expect(saverWanted({ lowPower: false, thermal: 2 })).toBe(true);
-    expect(saverWanted({ lowPower: false, thermal: 1 })).toBe(false);
+    expect(saverWanted({ lowPower: true, thermal: 0, hz: 60 })).toBe(true);
+    expect(saverWanted({ lowPower: false, thermal: 2, hz: 60 })).toBe(true);
+    expect(saverWanted({ lowPower: false, thermal: 1, hz: 60 })).toBe(false);
   });
 });
 

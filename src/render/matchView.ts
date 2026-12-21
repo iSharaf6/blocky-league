@@ -331,6 +331,7 @@ export class MatchView {
   /** The human side's headgear look on the man he controls, and who wears it now (-1: nobody). */
   private roamHead: THREE.Mesh | null = null;
   private roamFor = -1;
+  private flashWait = 0;
   /** The sides are lined up for a kick-off (the session says so), and how far each man is drawn off a shared mark. */
   linedUp = false;
   private readonly apart = new Float32Array(22);
@@ -822,9 +823,13 @@ export class MatchView {
    * one that flashes.)
    */
   tickFlashes(dt: number): void {
+    // (Counted in frames of a 60 Hz screen: a faster one shows each for as long.)
+    this.flashWait += dt;
+    const count = this.flashWait >= 1 / 75 || dt <= 0;
+    if (count) this.flashWait = 0;
     for (let i = 0; i < 22; i++) {
       const n = this.flashLeft[i];
-      if (n === 0) continue;
+      if (n === 0 || !count) continue;
       this.flashLeft[i] = n - 1;
       if (n - 1 === 0) this.players[i]?.setFlash(false);
     }

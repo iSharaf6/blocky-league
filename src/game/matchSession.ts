@@ -2652,7 +2652,7 @@ export class MatchSession {
    */
   private takePoster(): void {
     this.posterWanted = false;
-    const cv = (this.world as { canvas?: HTMLCanvasElement }).canvas;
+    const cv = (this.world as { surface?: HTMLCanvasElement | OffscreenCanvas }).surface;
     const w = this.world as { onNextRender?: (fn: () => void) => void };
     if (!cv || typeof document === 'undefined' || typeof w.onNextRender !== 'function') return;
     // (A WebGL canvas is only readable in the task that drew it: straight after the frame is drawn.)

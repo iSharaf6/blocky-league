@@ -24,14 +24,17 @@ export type Thermal = 0 | 1 | 2 | 3;
 export interface PowerState {
   lowPower: boolean;
   thermal: Thermal;
+  /** The most pictures a second the screen can show (120 on the Pro iPhones and the newest; an older shell: 60). */
+  hz: number;
 }
-export const FULL_POWER: Readonly<PowerState> = { lowPower: false, thermal: 0 };
+export const FULL_POWER: Readonly<PowerState> = { lowPower: false, thermal: 0, hz: 60 };
 
 /** What the shell sent, made safe (an older shell, a missing field: full power). */
 export function readPower(v: unknown): PowerState {
-  const o = (typeof v === 'object' && v ? v : {}) as { lowPower?: unknown; thermal?: unknown };
+  const o = (typeof v === 'object' && v ? v : {}) as { lowPower?: unknown; thermal?: unknown; hz?: unknown };
   const t = typeof o.thermal === 'number' && Number.isFinite(o.thermal) ? Math.max(0, Math.min(3, Math.round(o.thermal))) : 0;
-  return { lowPower: o.lowPower === true, thermal: t as Thermal };
+  const hz = typeof o.hz === 'number' && o.hz > 60 && o.hz <= 240 ? Math.round(o.hz) : 60;
+  return { lowPower: o.lowPower === true, thermal: t as Thermal, hz };
 }
 
 /** The lighter picture: in Low Power Mode, and while the phone is hot enough for the system to slow it down. */
@@ -158,6 +161,8 @@ export interface DeviceHooks {
 interface DeviceStateNative {
   get(): Promise<unknown>;
   kick(): Promise<void>;
+  /** The screen's own beat, `hz` a second (0: none), each calling window.__blTick (platform/ownClock.ts). */
+  pace(o: { hz: number }): Promise<void>;
   addListener(name: 'power' | 'memory', fn: (v: unknown) => void): Promise<{ remove(): Promise<void> }>;
 }
 
@@ -166,6 +171,12 @@ let kickView: (() => void) | null = null;
 /** Have the shell put the web view back on screen, so its frame clock starts afresh (PaceWatch). */
 export function kickWebView(): void {
   kickView?.();
+}
+
+let paceView: ((hz: number) => void) | null = null;
+/** Ask the shell for its beat, `hz` a second, or (0) to stop it. A no-op without one. */
+export function paceFromShell(hz: number): void {
+  paceView?.(hz);
 }
 
 /** Leave Android's app as its home button does (back on the hub). A no-op elsewhere. */
@@ -203,6 +214,7 @@ export async function watchDevice(hooks: DeviceHooks): Promise<void> {
     // (Used straight off the registration, never through a promise: a plugin proxy answers `then` too.)
     const d = core.registerPlugin<DeviceStateNative>('DeviceState');
     kickView = () => void d.kick().catch(() => {});
+    if (core.Capacitor.getPlatform() === 'ios') paceView = (hz) => void d.pace({ hz }).catch(() => {});
     await d.addListener('power', (v) => hooks.power(readPower(v)));
     await d.addListener('memory', () => hooks.memory());
     hooks.power(readPower(await d.get()));

@@ -103,7 +103,7 @@ export function unveilSignings(club: UnveilClub, list: readonly UnveilSigning[],
       <div class="su-club">${crestSvg(club.name, club.short, club.kit, 3)}<b>${escHtml(plate.club)}</b></div>
     </div>
     <span class="su-skip">${touch ? 'TAP TO SKIP' : 'PRESS SPACE TO SKIP'}</span>`;
-  const canvas = r.domElement;
+  const canvas = w.canvas;
   const prevZ = canvas.style.zIndex;
   const prevOverlay = w.overlay;
   const prevFocus = document.activeElement as HTMLElement | null;
@@ -120,7 +120,7 @@ export function unveilSignings(club: UnveilClub, list: readonly UnveilSigning[],
     clearTimeout(cap);
     window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('keyup', onKeyUp, true);
-    canvas.removeEventListener('webglcontextlost', finish);
+    w.surface.removeEventListener('webglcontextlost', finish);
     if (w.overlay === stage) w.overlay = prevOverlay;
     canvas.style.zIndex = prevZ;
     layer.remove();
@@ -170,7 +170,7 @@ export function unveilSignings(club: UnveilClub, list: readonly UnveilSigning[],
   layer.addEventListener('click', (e) => e.stopPropagation());
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keyup', onKeyUp, true);
-  canvas.addEventListener('webglcontextlost', finish);
+  w.surface.addEventListener('webglcontextlost', finish);
   prevFocus?.blur?.();
   stage.warm(r);
   document.body.appendChild(layer);

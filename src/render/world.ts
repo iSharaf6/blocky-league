@@ -255,9 +255,10 @@ export class World {
    */
   static current: World | null = null;
 
-  constructor(readonly canvas: HTMLCanvasElement) {
+  /** `surface`: what is drawn on, when it is not `canvas` itself (platform/ownClock.ts). Its size and context are there. */
+  constructor(readonly canvas: HTMLCanvasElement, readonly surface: HTMLCanvasElement | OffscreenCanvas = canvas) {
     World.current = this;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas: surface, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     // (Reading each shader's log back holds the whole game until the chip answers. For whoever is writing shaders.)
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;

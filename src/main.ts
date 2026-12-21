@@ -67,7 +67,8 @@ import { canStart, gateNow, gateWhy, onGateChange } from './platform/online';
 import { connectOpen, markHub, openConnect } from './ui/connect';
 import { buzz, installUiHaptics, setHapticsLevel, setHapticsQuiet } from './platform/haptics';
 import { devPortal, inNativeApp, nativePlatform } from './platform/native';
-import { LAST_SEEN_KEY, PaceWatch, kickWebView, minimizeApp, quickReturn, saverWanted, skipFrame, watchDevice, type PowerState } from './platform/device';
+import { FULL_POWER, LAST_SEEN_KEY, PaceWatch, kickWebView, minimizeApp, paceFromShell, quickReturn, saverWanted, skipFrame, watchDevice, type PowerState } from './platform/device';
+import { OwnClock, TopRate, drawingSurface, matchRate } from './platform/ownClock';
 import type { WeatherKind } from './render/weather';
 import { MatchRecoveryStore, RECOVERY_INTERVAL_S, RECOVERY_KEY, RECOVERY_SURVIVED_S, RecoveryGuard, recoveryRequest, recoveryRoute, type PendingMatch } from './game/matchRecovery';
 import { rebuildRecoveryRequest, recoveryContext } from './game/matchRecoveryRequest';
@@ -95,7 +96,11 @@ const frameBudget = new ErrorBudget();
 const bootAt = performance.now();
 const SPLASH_MS = 1100;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const world = new World(canvas);
+/** In the iPhone / iPad or Android app (platform/device.ts). A portal build folds this to false, and all it guards. */
+const APP = (!import.meta.env.VITE_PORTAL || import.meta.env.VITE_PORTAL === 'none') && inNativeApp();
+/** What the game draws on. The iPhone app: one that shows each picture as it is drawn (platform/ownClock.ts). */
+const surface = APP && nativePlatform() === 'ios' ? drawingSurface(canvas) : canvas;
+const world = new World(canvas, surface);
 // A new signing's unveil (ui/signingUnveil.ts) is drawn by this renderer over the whole frame.
 setUnveilWorld(world);
 const input = new Input();
@@ -129,8 +134,6 @@ function rewardSaveGuard(): () => boolean {
  * drill, a returning one on the hub), no link, download or share out of the game, no BACKUP (boot, mainMenu).
  */
 const PORTAL = import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || (import.meta.env.DEV && devPortal());
-/** In the iPhone / iPad or Android app (platform/device.ts). A portal build folds this to false, and all it guards. */
-const APP = (!import.meta.env.VITE_PORTAL || import.meta.env.VITE_PORTAL === 'none') && inNativeApp();
 let session: MatchSession | null = null;
 let demo: MatchSession | null = null;
 /** The main menu (or a screen off it) is up, as opposed to the title screen or a match. */
@@ -1892,19 +1895,32 @@ function liveNow(): boolean {
 const paceWatch = new PaceWatch();
 /** The lighter picture wanted now, and what is on: a change waits for a quiet moment (a canvas reallocation). */
 let saverWant = false;
+/** The phone's power, heat and screen, as the shell last said. */
+let powerNow: PowerState = { ...FULL_POWER };
+/** Whether this match keeps up with a screen faster than 60 (platform/ownClock.ts). */
+const topRate = new TopRate();
+let toppedFor: MatchSession | null = null;
+/** The screen's own beat, for a match while iOS holds the page back. */
+const ownClock = new OwnClock(paceFromShell);
 let saverOn = false;
 /** LOW POWER MODE's one line, said the next time nothing is live, once a visit. */
 let powerNote: 'due' | 'said' | null = null;
 
 function powerChanged(p: PowerState): void {
   saverWant = saverWanted(p);
+  powerNow = p;
   if (saverWant) paceWatch.disarm();
   // (Android's battery saver does not hold the frame rate, so there is nothing to explain there.)
-  if (p.lowPower && powerNote === null && nativePlatform() === 'ios') powerNote = 'due';
+  if (p.lowPower && powerNote === null && nativePlatform() === 'ios' && surface === canvas) powerNote = 'due';
   if (!p.lowPower && powerNote === 'due') powerNote = null;
 }
 
 function tickPower(quiet: boolean): void {
+  if (toppedFor !== session) {
+    toppedFor = session;
+    topRate.reset();
+  }
+  ownClock.want(surface !== canvas && liveNow() && !glLost ? matchRate(powerNow, topRate.topped) : 0);
   if (saverWant !== saverOn && quiet) {
     saverOn = saverWant;
     world.setSaver(saverOn);
@@ -1994,7 +2010,7 @@ function reloadGame(): void {
  */
 let glLost = false;
 let glWait: ReturnType<typeof setTimeout> | undefined;
-canvas.addEventListener('webglcontextlost', (e) => {
+world.surface.addEventListener('webglcontextlost', (e) => {
   // (Tells the browser the game wants the context back: without it, none comes.)
   e.preventDefault();
   glLost = true;
@@ -2004,7 +2020,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
   clearTimeout(glWait);
   glWait = setTimeout(graphicsFailed, CONTEXT_RESTORE_WAIT_MS);
 });
-canvas.addEventListener('webglcontextrestored', () => {
+world.surface.addEventListener('webglcontextrestored', () => {
   clearTimeout(glWait);
   glLost = false;
   console.warn('[stability] graphics context restored');
@@ -2159,15 +2175,30 @@ function appSkips(now: number): boolean {
 }
 function frame(now: number): void {
   try {
-    if (!APP || !appSkips(now)) frameWork(now);
+    // (appSkips first, always: it keeps count of the page's own pace.)
+    if (!APP || (!appSkips(now) && !ownClock.beating(performance.now()))) frameWork(now);
   } catch (e) {
     frameFault('frame', e);
   }
   // (The next frame whatever this one did: one bad frame never freezes the game.)
   requestAnimationFrame(frame);
 }
+if (APP) {
+  // (The shell calls it at each refresh of the screen: DeviceStatePlugin.pace.)
+  (window as unknown as { __blTick: (due: number) => void }).__blTick = (due) => {
+    try {
+      const now = document.hidden ? null : ownClock.beat(due, performance.now());
+      if (now === null) return;
+      const live = liveNow();
+      if (live) topRate.frame((now - last) / 1000, ownClock.hz);
+      if (!skipFrame(now - last, live, !!session)) frameWork(now);
+    } catch (e) {
+      frameFault('frame', e);
+    }
+  };
+}
 function frameWork(now: number): void {
-  const raw = (now - last) / 1000;
+  const raw = Math.max(0, now - last) / 1000;
   const dt = Math.min(0.1, raw);
   last = now;
   // (Our own work this frame, for the dynamic resolution: a CPU-bound hitch is no reason to drop pixels.)

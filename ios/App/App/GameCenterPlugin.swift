@@ -32,7 +32,7 @@ class GameViewController: CAPBridgeViewController {
 /// Measuring the game on a real phone from the Mac (scripts/phone-lab.mjs; never in a release build). The environment
 /// says what to do: BLOCKY_LAB_QUERY opens the page with that query, BLOCKY_LAB is the body of an async JavaScript
 /// function run once the game is up. Its answer, and every console line, go to stdout (devicectl ... launch --console).
-final class Lab {
+final class Lab: NSObject {
     func start(_ screen: CAPBridgeViewController) {
         let env = ProcessInfo.processInfo.environment
         guard let script = env["BLOCKY_LAB"], !script.isEmpty else { return }
@@ -45,7 +45,46 @@ final class Lab {
                 if let url = parts.url { web.load(URLRequest(url: url)) }
             }
             self.wait(web, script, tries: 60)
+            if env["BLOCKY_LAB_SCREEN"] != nil { self.watchScreen(web) }
         }
+    }
+
+    // What the screen really shows, whatever the page believes: at every refresh of the display, which of the web view's
+    // layers have a new picture in them since the last one. Printed once a second, the busiest first.
+    private var link: CADisplayLink?
+    private weak var watched: UIView?
+    private var last: [ObjectIdentifier: ObjectIdentifier] = [:]
+    private var changes: [ObjectIdentifier: (size: CGSize, n: Int)] = [:]
+    private var ticks = 0
+    private var since = CACurrentMediaTime()
+
+    private func watchScreen(_ web: UIView) {
+        watched = web
+        link = CADisplayLink(target: self, selector: #selector(refreshed))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func refreshed() {
+        guard let root = watched?.layer else { return }
+        ticks += 1
+        look(root)
+        let now = CACurrentMediaTime()
+        guard now - since >= 1 else { return }
+        let top = changes.values.sorted { $0.n > $1.n }.prefix(3).map { "\(Int($0.size.width))x\(Int($0.size.height)):\($0.n)" }
+        say("SCREEN refreshes \(ticks) new pictures \(top.joined(separator: " "))")
+        ticks = 0
+        changes = [:]
+        since = now
+    }
+
+    private func look(_ layer: CALayer) {
+        let id = ObjectIdentifier(layer)
+        if let c = layer.contents {
+            let now = ObjectIdentifier(c as AnyObject)
+            if let was = last[id], was != now { changes[id] = (layer.bounds.size, (changes[id]?.n ?? 0) + 1) }
+            last[id] = now
+        }
+        for l in layer.sublayers ?? [] { look(l) }
     }
 
     private func say(_ text: String) {
@@ -143,6 +182,7 @@ public class DeviceStatePlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "get", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "kick", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pace", returnType: CAPPluginReturnPromise),
     ]
     private var observers: [NSObjectProtocol] = []
     private var leaving: UIBackgroundTaskIdentifier = .invalid
@@ -197,11 +237,47 @@ public class DeviceStatePlugin: CAPPlugin, CAPBridgedPlugin {
         case .critical: heat = 3
         default: heat = 0
         }
-        return ["lowPower": info.isLowPowerModeEnabled, "thermal": heat]
+        return ["lowPower": info.isLowPowerModeEnabled, "thermal": heat, "hz": UIScreen.main.maximumFramesPerSecond]
     }
 
     @objc func get(_ call: CAPPluginCall) {
-        call.resolve(state())
+        DispatchQueue.main.async { call.resolve(self.state()) }
+    }
+
+    // The screen's own beat, for a match while iOS holds the page to 30 refreshes a second (src/platform/ownClock.ts): the
+    // page draws one picture a beat. One at a time: a page still busy with the last misses this one, so they never pile up.
+    private var beat: CADisplayLink?
+    private var beatHz: Float = 0
+    private var askedAt: CFTimeInterval = 0
+    private var waiting = false
+
+    @objc func pace(_ call: CAPPluginCall) {
+        let hz = Float(max(0, min(240, call.getInt("hz") ?? 0)))
+        call.resolve()
+        DispatchQueue.main.async {
+            if hz == self.beatHz { return }
+            self.beat?.invalidate()
+            self.beat = nil
+            self.beatHz = hz
+            self.waiting = false
+            guard hz > 0 else { return }
+            let link = CADisplayLink(target: self, selector: #selector(self.refreshed(_:)))
+            // (Past 60, on the screens that go there, needs CADisableMinimumFrameDurationOnPhone in Info.plist.)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: min(hz, 80), maximum: hz, preferred: hz)
+            link.add(to: .main, forMode: .common)
+            self.beat = link
+        }
+    }
+
+    @objc private func refreshed(_ link: CADisplayLink) {
+        // (An answer that never came, a page taken away, is not waited for longer than half a second.)
+        if waiting && link.timestamp - askedAt < 0.5 { return }
+        guard UIApplication.shared.applicationState == .active, let web = bridge?.webView else { return }
+        waiting = true
+        askedAt = link.timestamp
+        web.evaluateJavaScript("window.__blTick&&window.__blTick(\(link.targetTimestamp * 1000));0") { [weak self] _, _ in
+            self?.waiting = false
+        }
     }
 
     @objc func kick(_ call: CAPPluginCall) {
