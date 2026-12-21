@@ -65,8 +65,9 @@
   width: 6px;
   height: 6px;
   background: var(--red);
-  animation: blink 1s steps(2) infinite;
 }
+/* (Only while it shows: see .hud-replay.on b.) */
+.side-cam.on .sc-tag i { animation: blink 1s steps(2) infinite; }
 
 .side-cam .sc-line {
   display: none;

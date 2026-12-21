@@ -158,7 +158,7 @@ export class SkillHud {
    */
   update(frame: Float32Array, camera: Camera, head: number, tell: SkillTellView | null, teachKey: string | null, hidden: boolean, dt: number,
     avoid: SkillAvoid | null = null, man = -1): void {
-    this.root.hidden = hidden;
+    if (this.root.hidden !== hidden) this.root.hidden = hidden;
     if (hidden) return;
     const w = window.innerWidth;
     const h = window.innerHeight;

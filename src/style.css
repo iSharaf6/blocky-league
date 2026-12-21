@@ -1825,6 +1825,8 @@ kbd {
   transition: opacity 0.2s;
   max-width: calc(calc(100 * var(--vw)) - max(12px, var(--sa-left)) - max(12px, var(--sa-right)) - 52px);
 }
+/* (Only while it shows: an animation on something hidden still wakes the screen up every frame.) */
+.hud-replay.on b { animation: blink 1s steps(2) infinite; }
 
 .hud-replay.on,
 .hud-replay.skip-only {
@@ -1849,7 +1851,6 @@ kbd {
   background: var(--red);
   padding: 7px 12px 5px;
   box-shadow: 0 5px 0 var(--red-d);
-  animation: blink 1s steps(2) infinite;
   justify-self: start;
   overflow-wrap: anywhere;
 }

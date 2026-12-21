@@ -2316,6 +2316,9 @@ async function boot(): Promise<void> {
   requestAnimationFrame(frame);
   document.getElementById('boot')?.setAttribute('aria-busy', 'false');
   document.getElementById('boot')?.classList.add('gone');
+  // (Off the page once it has faded: its loading bar went on filling, unseen, behind the whole game, and any running
+  // animation has the browser put every frame on screen again. On a phone that is heat, and heat is frames.)
+  setTimeout(() => document.getElementById('boot')?.remove(), 1200);
   // The browser chrome was grey for the splash; the game itself sits under a sky.
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#5cc8f5');
   ads.loadingDone();

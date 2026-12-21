@@ -927,7 +927,7 @@ export class Trainer {
 
   constructor() {
     this.root.className = 'pitch-trainer';
-    this.root.hidden = true;
+    if (this.root.hidden !== true) this.root.hidden = true;
     this.root.innerHTML = `<svg class="trainer-guide" aria-hidden="true"><line class="trainer-line-shadow"/><line class="trainer-line"/></svg>
       <div class="trainer-card coach bar" role="group" aria-label="Controls">
         <div class="trainer-title coach-title"></div><div class="trainer-actions coach-actions"></div><div class="trainer-detail coach-detail"></div>
@@ -950,9 +950,9 @@ export class Trainer {
 
   /** Hidden (intro, pause, replay, cinematic): nothing is waiting, so the session never holds the sim on a card nobody sees. */
   hide(): void {
-    this.root.hidden = true;
+    if (this.root.hidden !== true) this.root.hidden = true;
     this.waitingFor = null;
-    this.call.hidden = true;
+    if (this.call.hidden !== true) this.call.hidden = true;
     this.callAt = null;
     this.cardUp = false;
     this.manOnScreen.i = this.ballOnScreen.i = -1;
@@ -1093,7 +1093,7 @@ export class Trainer {
     }
     if (this.callB.textContent !== b) this.callB.textContent = b;
     this.call.classList.toggle('now', now);
-    this.call.hidden = false;
+    if (this.call.hidden !== false) this.call.hidden = false;
     const w = window.innerWidth, h = window.innerHeight;
     const o = f.runner * PF;
     const project = (x: number, y: number, z: number) => {
@@ -1221,7 +1221,7 @@ export class Trainer {
       if (m.cfg.firstMatch && m.trainer && !Trainer.taught && !Trainer.lesson) this.stage = 'move';
     }
     if (!m.trainer || m.phase !== 'play' || m.active < 0 || m.players[m.active].sentOff) { this.hide(); return; }
-    this.root.hidden = false;
+    if (this.root.hidden !== false) this.root.hidden = false;
     const lesson = Trainer.lesson;
     const teaching = !lesson && this.teach(m, frame, device, controls);
     // A basics prompt, or the first match's MOVE / PASS step (teach() has drawn that one): the lesson look, in the
