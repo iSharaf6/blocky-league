@@ -1804,9 +1804,9 @@ function menuMusic(): void {
 /**
  * The player has pressed, clicked or touched something in this visit. Until then nothing auto-pauses: a first visit
  * lands in a drill that waits for him, and a portal page that takes focus away while it loads (CrazyGames' QA saw
- * PAUSED over the first drill) must not hide it behind a pause menu.
+ * PAUSED over the first drill) must not hide it behind a pause menu. (The apps: leaving is always meant.)
  */
-let touchedGame = false;
+let touchedGame: boolean = APP;
 for (const kind of ['pointerdown', 'keydown', 'touchstart'] as const) {
   window.addEventListener(kind, () => { touchedGame = true; }, { capture: true, once: true, passive: true });
 }

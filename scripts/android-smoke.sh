@@ -21,6 +21,7 @@ CLOCK='JSON.parse(localStorage.getItem("blockyleague.match.v1") ?? "null")?.save
 
 # (Android's own one-time "Viewing full screen" card would take the first tap.)
 adb shell settings put secure immersive_mode_confirmations confirmed
+adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
 adb install -r "$APK"
 adb logcat -c
 open
@@ -34,21 +35,22 @@ echo "screen: $(page '[innerWidth, innerHeight, devicePixelRatio, navigator.user
 page 'document.querySelector("[data-a=playnow], [data-a=quick]").click()' > /dev/null; sleep 4
 page '[...document.querySelectorAll("#ui .btn-go")].pop()?.click()' > /dev/null
 need "a match under way" "$CLOCK" 60
-sleep 6; shot 3-match
+# (Three, a while apart: one half-drawn frame is the emulator's software GPU, the same one again would be ours.)
+sleep 8; shot 3-match-a; sleep 5; shot 3-match-b; sleep 5; shot 3-match-c
 
 adb shell input keyevent KEYCODE_HOME; sleep 5
 open; need "home and back: paused" "$PAUSED" 20
 sleep 1; shot 4-home-and-back; alive "home and back"
 
-# The whole app, three seconds after it was left: long before the web view would have written anything itself.
+# The whole app, three seconds after it was left (kill -9, as Android's low memory killer does): long before the web
+# view would have written anything itself.
 adb shell input keyevent KEYCODE_HOME; sleep 3
-adb shell am kill $APP; sleep 2
-[ -z "$(adb shell pidof $APP | tr -d '\r')" ] || echo "note: Android kept the app"
+adb shell kill -9 "$(adb shell pidof $APP | tr -d '\r')"; sleep 2
+[ -z "$(adb shell pidof $APP | tr -d '\r')" ] || bad "the test could not kill the app"
 open; need "killed while away: straight back in the match, paused" "$PAUSED" 60
 sleep 2; shot 5-killed; alive "killed while away"
 
 # The page's process alone, what Android reclaims first: the app must bring the game back, not close.
-adb root > /dev/null 2>&1; sleep 4
 p=$(adb shell ps -A | grep -E 'webview.*sandboxed' | awk '{print $2}' | head -1)
 if [ -n "$p" ]; then
   adb shell kill -9 "$p"; sleep 3
