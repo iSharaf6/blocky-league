@@ -32,7 +32,7 @@ import {
 import { ADBLOCKER_NOTE, ads } from '../platform/ads';
 import { buzz } from '../platform/haptics';
 import {
-  FIRST_BUY_MULT, PRODUCT_DOUBLER, PRODUCT_NOADS, PRODUCT_PRO, PRODUCT_STARTER, iap, proOffered, type IapGrant, type IapProduct,
+  FIRST_BUY_MULT, PRODUCT_DOUBLER, PRODUCT_NOADS, PRODUCT_PRO, PRODUCT_STARTER, entryOf, iap, proOffered, setOffered, type IapGrant, type IapProduct,
 } from '../platform/iap';
 import { atmosphereOf, decorBonusParts, decorBonusShort, INCOME_CAP } from '../meta/atmosphere';
 import {
@@ -57,7 +57,7 @@ import { careerState, clubCreate, closeMeta, esc, fmt, mountMeta, onMetaClose, o
 import { openMarket } from './market';
 import { shirtArt } from './menus';
 import { NO_AD_TEXT, adIcon, pixelIcon } from './pixelIcons';
-import { devPortal } from '../platform/native';
+import { devPortal, nativePlatform } from '../platform/native';
 import { faceHtml, hydrateFaces } from './preview';
 import { unveilSignings, unveilWhere } from './signingUnveil';
 import { ShopStage, type StageClub, type StageShow, type StageWear } from './shopStage';
@@ -92,7 +92,7 @@ const STORE_SECS: readonly { sec: StoreSec; label: string }[] = [
 let lastStore: StoreSec = 'gems';
 
 /** A tap on something the app's store can't sell yet (not set up in App Store Connect, offline): said plainly, nothing charged. */
-export const STORE_NOT_READY = "THE APP STORE ISN'T READY YET. TRY AGAIN SOON";
+export const storeNotReady = (): string => `${nativePlatform() === 'android' ? 'GOOGLE PLAY' : 'THE APP STORE'} ISN'T READY YET. TRY AGAIN SOON`;
 
 let open = false;
 /** The shop is on screen (main.ts then leaves a late purchase's message to it). */
@@ -481,6 +481,12 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
         starter && !starter.owned ? offer('starter', starter, pixelIcon('ball', '#ffd23a', 3), 'STARTER PACK', `${fmt(starter.coins)} COINS + ${fmt(starter.gems)} GEMS + GOLD BALL`, 'btn-yellow') : '',
         noAds ? offer('noads', noAds, pixelIcon('film', '#fff', 3), 'REMOVE ADS', 'NO AD BREAKS, FOR GOOD', 'btn-red') : '',
         doubler ? offer('doubler', doubler, pixelIcon('bolt', '#ffd23a', 3), 'COIN DOUBLER', 'EVERY MATCH PAYS X2, FOR GOOD', 'btn-white') : '',
+        // The themed sets: their parts named, and gone from here once the player has any of them (iap.ts setOffered).
+        ...list.flatMap((p) => {
+          const b = BUNDLES.find((x) => x.id === entryOf(p.id)?.set);
+          if (!b || (!p.owned && !setOffered(save, { items: b.parts }))) return [];
+          return [offer('set', p, pixelIcon('star', b.accent, 3), b.name.toUpperCase(), b.parts.map((x) => CAT_LABEL[x.cat].toUpperCase()).join(', '), 'btn-blue')];
+        }),
       ].filter(Boolean);
       main = list2.length
         ? `<div class="sh-offers wide n${list2.length}">${list2.join('')}</div>`
@@ -1758,7 +1764,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       if (!id || busy) return;
       // A stand-in the store can't sell yet: say so, and nothing happens (no purchase is ever faked).
       if (!iap.canSell(id)) {
-        say(STORE_NOT_READY, 'info');
+        say(storeNotReady(), 'info');
         return;
       }
       busy = id;
@@ -1840,7 +1846,9 @@ function grantText(g: IapGrant): string {
   const things: string[] = [];
   if (g.gems) things.push(`+${fmt(g.gems)} GEMS`);
   if (g.coins) things.push(`+${fmt(g.coins)} COINS`);
-  for (const key of g.items) {
+  const set = BUNDLES.find((b) => b.id === entryOf(g.productId)?.set);
+  if (set) things.push(`THE WHOLE ${set.name.toUpperCase()} IS YOURS`);
+  else for (const key of g.items) {
     const [cat, id] = key.split(':') as [ShopCat, string];
     const it = shopItem(cat, id);
     if (it) things.push(`THE ${it.name.toUpperCase()} ${CAT_LABEL[it.cat].toUpperCase()}`);

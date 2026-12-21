@@ -42,7 +42,7 @@ import { clubRating, clubTeam, type ClubState } from './meta/career';
 import { clubRating as presetRating } from './meta/cup';
 import { openCareer } from './ui/career';
 import { careerState, closeMeta, openClub } from './ui/club';
-import { STORE_NOT_READY, openShop, shopOpen } from './ui/shop';
+import { openShop, shopOpen, storeNotReady } from './ui/shop';
 import { captainCard, careerOf, goalOf, roadCard, seasonCard, transfersNews } from './ui/hubInfo';
 import { openMarket } from './ui/market';
 import { applyTextSize } from './ui/textSize';
@@ -64,13 +64,15 @@ import { gameCenterSignInOnce, queueGameCenterSync, syncGameCenter } from './pla
 import { canStart, gateNow, gateWhy, onGateChange } from './platform/online';
 import { connectOpen, markHub, openConnect } from './ui/connect';
 import { buzz, installUiHaptics, setHapticsLevel, setHapticsQuiet } from './platform/haptics';
-import { devPortal, inNativeApp } from './platform/native';
+import { devPortal, inNativeApp, nativePlatform } from './platform/native';
+import { LAST_SEEN_KEY, PaceWatch, kickWebView, minimizeApp, quickReturn, saverWanted, skipFrame, watchDevice, type PowerState } from './platform/device';
 import type { WeatherKind } from './render/weather';
-import { MatchRecoveryStore, RECOVERY_INTERVAL_S, recoveryRequest, recoveryRoute, type PendingMatch } from './game/matchRecovery';
+import { MatchRecoveryStore, RECOVERY_INTERVAL_S, RECOVERY_KEY, RECOVERY_SURVIVED_S, RecoveryGuard, recoveryRequest, recoveryRoute, type PendingMatch } from './game/matchRecovery';
 import { rebuildRecoveryRequest, recoveryContext } from './game/matchRecoveryRequest';
 import { standardCoinReward, skillGoalCoins, MAX_REWARDED_SKILL_GOALS, matchCoinPayout } from './meta/matchEconomy';
 import { maybeAskForReview } from './platform/review';
 import { comebackDev, comebackUi } from './ui/comeback';
+import { trimSpareParts } from './render/characters';
 import { setUnveilWorld } from './ui/signingUnveil';
 import {
   CONTEXT_RESTORE_WAIT_MS, ErrorBudget, ErrorLog, FRAME_ERROR_WINDOW_MS, SaveWatch, installGlobalErrorHandlers, saveBeforeAds, stabilityNotice,
@@ -123,13 +125,19 @@ function rewardSaveGuard(): () => boolean {
  * drill, a returning one on the hub), no link, download or share out of the game, no BACKUP (boot, mainMenu).
  */
 const PORTAL = import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || (import.meta.env.DEV && devPortal());
+/** In the iPhone / iPad or Android app (platform/device.ts). A portal build folds this to false, and all it guards. */
+const APP = (!import.meta.env.VITE_PORTAL || import.meta.env.VITE_PORTAL === 'none') && inNativeApp();
 let session: MatchSession | null = null;
 let demo: MatchSession | null = null;
 /** The main menu (or a screen off it) is up, as opposed to the title screen or a match. */
 let atMenu = false;
-const matchRecovery = new MatchRecoveryStore({
-  getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: k => localStorage.removeItem(k),
-});
+const recoveryDisk = {
+  getItem: (k: string) => localStorage.getItem(k), setItem: (k: string, v: string) => localStorage.setItem(k, v), removeItem: (k: string) => localStorage.removeItem(k),
+};
+const matchRecovery = new MatchRecoveryStore(recoveryDisk);
+/** A resumed match that keeps taking the game down is let go (RecoveryGuard); it has held once this runs out (s). */
+const recoveryGuard = new RecoveryGuard(recoveryDisk);
+let recoveringT = 0;
 let ongoing: { session: MatchSession; request: MatchRequest; tally: Tally; recordPlayed: number; progressXp: number; context: string } | null = null;
 let recoveryT = 0;
 
@@ -825,7 +833,7 @@ function mainMenu(): void {
  */
 async function buyNoAds(): Promise<boolean> {
   if (!iap.canSell(PRODUCT_NOADS)) {
-    menus.toast(STORE_NOT_READY);
+    menus.toast(storeNotReady());
     return false;
   }
   const r = await iap.buy(PRODUCT_NOADS);
@@ -1740,10 +1748,11 @@ function tryResumeMatch(): boolean {
   const pending = matchRecovery.read(save.record.played, save.progress.xp);
   if (!pending) return false;
   const req = rebuildRecoveryRequest(app, pending, standardReward);
-  if (!req) {
+  if (!req || !recoveryGuard.start()) {
     matchRecovery.clear();
     return false;
   }
+  recoveringT = RECOVERY_SURVIVED_S;
   // Saved setup wins over later preferences, while the fresh callbacks settle the original pending fixture.
   void startMatch(req, pending).catch(() => {
     endMatch();
@@ -1847,6 +1856,80 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('blur', () => { checkpointMatch(true); autoPause(); });
 window.addEventListener('pagehide', () => saveBeforeRisk());
+
+// ------------------------------------------------------------------ in the apps (platform/device.ts)
+
+/** When this visit was last alive: one that starts soon after carries straight on (quickReturn, boot). */
+function markSeen(): void {
+  try {
+    localStorage.setItem(LAST_SEEN_KEY, String(Date.now()));
+  } catch {
+    /* (No storage: the title screen, as on a first launch.) */
+  }
+}
+
+/** Something on screen is moving that the player steers or watches (the menus and a paused match are not). */
+function liveNow(): boolean {
+  // (A match's own overlay, the commentary cam in its corner, holds still with it; off the pitch one is a full-screen
+  // scene, a signing's unveil or the awards night.)
+  return session ? !session.paused : world.overlay !== null;
+}
+
+const paceWatch = new PaceWatch();
+/** The lighter picture wanted now, and what is on: a change waits for a quiet moment (a canvas reallocation). */
+let saverWant = false;
+let saverOn = false;
+/** LOW POWER MODE's one line, said the next time nothing is live, once a visit. */
+let powerNote: 'due' | 'said' | null = null;
+
+function powerChanged(p: PowerState): void {
+  saverWant = saverWanted(p);
+  if (saverWant) paceWatch.disarm();
+  // (Android's battery saver does not hold the frame rate, so there is nothing to explain there.)
+  if (p.lowPower && powerNote === null && nativePlatform() === 'ios') powerNote = 'due';
+  if (!p.lowPower && powerNote === 'due') powerNote = null;
+}
+
+function tickPower(quiet: boolean): void {
+  if (saverWant !== saverOn && quiet) {
+    saverOn = saverWant;
+    world.setSaver(saverOn);
+    if (!saverOn) paceWatch.arm();
+  }
+  if (powerNote === 'due' && atMenu && !session) {
+    powerNote = 'said';
+    menus.toast('LOW POWER MODE LIMITS GAMES TO 30 FRAMES A SECOND');
+  }
+}
+
+/** Android's back button or gesture: pause a live match, else the screen's own BACK, else out of the app (the hub). */
+function phoneBack(): void {
+  if (session && !session.paused && !menus.open) {
+    session.requestPause();
+    return;
+  }
+  if (!padNav.goBack()) void minimizeApp();
+}
+
+if (APP) {
+  sfx.useShell();
+  void watchDevice({
+    leave: () => {
+      markSeen();
+      saveBeforeRisk();
+      autoPause();
+      sfx.leaveApp();
+    },
+    back: () => {
+      input.reset();
+      sfx.backInApp();
+    },
+    power: powerChanged,
+    memory: trimSpareParts,
+    backButton: phoneBack,
+  });
+  setInterval(markSeen, 60_000);
+}
 window.addEventListener('resize', () => {
   world.resize();
   canvasRect = canvas.getBoundingClientRect();
@@ -1924,8 +2007,27 @@ function rebuildGraphics(): void {
   world.resize();
   warmed = null;
 }
+/** Whether the game already reloaded itself for its graphics in the last minute (and if not, that it does now). */
+function glReloadedLately(): boolean {
+  const key = 'blocky-league-gl-reload';
+  try {
+    const at = Number(localStorage.getItem(key)) || 0;
+    if (Date.now() - at < 60_000) return true;
+    localStorage.setItem(key, String(Date.now()));
+    return false;
+  } catch {
+    return true;
+  }
+}
 function graphicsFailed(): void {
   saveBeforeRisk();
+  // (In the apps nobody should have to press RELOAD: it loads again by itself and carries on where it was. Once a
+  // minute at most: a phone that can't draw at all gets the panel, never a loop.)
+  if (APP && !glReloadedLately()) {
+    markSeen();
+    location.reload();
+    return;
+  }
   stabilityNotice(null);
   showPanel('graphics', 'GRAPHICS COULD NOT RESTART', [{ label: 'RELOAD', kind: 'go', act: reloadGame }]);
 }
@@ -2027,9 +2129,21 @@ function perfLog(dt: number, work: number): void {
 let last = performance.now();
 /** The match (or menu demo) whose shaders are all compiled (World.warmShaders). */
 let warmed: MatchSession | null = null;
+/** The apps: the web view's own frame gap (ms, smoothed), whatever the game draws on it. */
+let rafAt = performance.now();
+let rafMs = 1000 / 60;
+/** The apps, every frame: watch the web view's pace (PaceWatch). True when this one is not drawn (skipFrame). */
+function appSkips(now: number): boolean {
+  const gap = now - rafAt;
+  rafAt = now;
+  if (gap > 0 && gap < 250) rafMs += (gap - rafMs) * 0.1;
+  const live = liveNow();
+  if (paceWatch.frame(gap / 1000, 1000 / rafMs, !live)) kickWebView();
+  return skipFrame(now - last, live);
+}
 function frame(now: number): void {
   try {
-    frameWork(now);
+    if (!APP || !appSkips(now)) frameWork(now);
   } catch (e) {
     frameFault('frame', e);
   }
@@ -2088,11 +2202,26 @@ function frameWork(now: number): void {
   // mid-move. (The real frame time: a stall over the 0.1 s cap is a hidden app, not a slow GPU. Nothing is drawn
   // while the context is lost, so those frames say nothing about the GPU.)
   const phase = session?.match.phase;
-  if (!glLost) world.adapt(raw, work, !session || session.paused || (phase !== 'play' && phase !== 'shootout'));
+  const quiet = !session || session.paused || (phase !== 'play' && phase !== 'shootout');
+  // (The apps draw the menus every other frame on purpose: that says nothing about the GPU either.)
+  if (!glLost && (!APP || liveNow())) world.adapt(raw, work, quiet);
+  if (APP) tickPower(quiet && !glLost);
+  if (recoveringT > 0 && (recoveringT -= dt) <= 0) recoveryGuard.survived();
   if (PERF_BUILD && inNativeApp()) perfLog(raw, work);
 }
 
+function carriesOn(): boolean {
+  try {
+    return quickReturn(localStorage.getItem(LAST_SEEN_KEY), Date.now(), localStorage.getItem(RECOVERY_KEY) !== null);
+  } catch {
+    return false;
+  }
+}
+
 async function boot(): Promise<void> {
+  // The apps: back a moment after leaving (iOS may have taken the page away meanwhile), or a match left unfinished:
+  // no splash, no title, straight on.
+  const straightOn = APP && carriesOn();
   world.setQuality(save.settings.quality);
   // Bindings before anything reads a key (the title's SPACE / ENTER is fixed; the match keys are the player's).
   setBindings(save.settings.keys, save.settings.pad);
@@ -2139,7 +2268,7 @@ async function boot(): Promise<void> {
       ]),
       new Promise<void>((r) => setTimeout(r, 3000)),
     ]),
-    new Promise<void>((r) => setTimeout(r, PORTAL ? 0 : Math.max(0, SPLASH_MS - (performance.now() - bootAt)))),
+    new Promise<void>((r) => setTimeout(r, PORTAL || straightOn ? 0 : Math.max(0, SPLASH_MS - (performance.now() - bootAt)))),
   ]);
   // The menu's live pitch is built, and drawn once (compiling its shaders), UNDER the splash while it plays:
   // the splash only moves on the compositor, so this work doesn't stall it, and the title then comes in on a
@@ -2215,12 +2344,18 @@ async function boot(): Promise<void> {
       // No focus to take: the first click on the game gives it.
     }
     enter();
+  } else if (straightOn) {
+    // (The shell lets sound start without a tap.)
+    sfx.unlock();
+    enter();
   } else {
     menus.title(() => {
       sfx.unlock();
       enter();
     });
   }
+  // The shell's PageWatch asks for this: the page is up (a dead or blank one is loaded again).
+  if (APP) (window as unknown as { __blAlive?: boolean }).__blAlive = true;
   // Cloud saves (a no-op until a backend is configured): pull the newer copy, then keep pushing changes. Then the
   // silent sign-in (platform/signin.ts: Game Center in the app, else this device's own account), kept up from here on.
   // (The literal check keeps the sign-in code out of the portal builds altogether.)

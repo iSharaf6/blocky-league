@@ -14,6 +14,154 @@ class GameViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(HapticsPlugin())
         bridge?.registerPluginInstance(PurchaseEventsPlugin())
         bridge?.registerPluginInstance(NativeAuthPlugin())
+        bridge?.registerPluginInstance(DeviceStatePlugin())
+        pageWatch.start(self)
+    }
+
+    private let pageWatch = PageWatch()
+}
+
+/// The game is a web page in its own process, and iOS takes that process back when the app has been away and memory is
+/// short. Capacitor loads the page again when it hears of it, but a reload asked for while the app is still in the
+/// background can end in a blank screen that never comes back ("game craches when i leave app and join back"). So on
+/// every return this asks the page whether it is there (src/main.ts sets window.__blAlive once the game is up), gives a
+/// reload already under way its time, and otherwise loads the game afresh. It then carries on where it was left
+/// (src/platform/device.ts quickReturn). At most twice a return: never a loop.
+final class PageWatch {
+    private weak var screen: CAPBridgeViewController?
+    private var observers: [NSObjectProtocol] = []
+    private var wasAway = false
+    private var round = 0
+    private var loads = 0
+
+    private static let every: TimeInterval = 1.5
+    /// Checks in a row without an answer before the page is loaded again (a cold load takes a second or two).
+    private static let patience = 6
+
+    func start(_ screen: CAPBridgeViewController) {
+        self.screen = screen
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.wasAway = true
+            self?.round += 1
+        })
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self, self.wasAway else { return }
+            self.wasAway = false
+            self.round += 1
+            self.loads = 0
+            self.check(self.round, missed: 0)
+        })
+    }
+
+    deinit { observers.forEach { NotificationCenter.default.removeObserver($0) } }
+
+    private func check(_ round: Int, missed: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + PageWatch.every) { [weak self] in
+            guard let self = self, round == self.round, let web = self.screen?.webView else { return }
+            if missed >= PageWatch.patience {
+                guard self.loads < 2, let url = self.screen?.bridge?.config.appStartServerURL else { return }
+                self.loads += 1
+                CAPLog.print("Page did not come back: loading it again")
+                web.stopLoading()
+                web.load(URLRequest(url: url))
+                self.check(round, missed: 0)
+                return
+            }
+            // (A dead process may never answer at all, so the next check is not left to the reply.)
+            var alive = false
+            web.evaluateJavaScript("window.__blAlive === true") { value, _ in alive = (value as? Bool) ?? false }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                guard let self = self, round == self.round, !alive else { return }
+                self.check(round, missed: missed + 1)
+            }
+        }
+    }
+}
+
+/// Low Power Mode, heat and memory for src/platform/device.ts: get() and the 'power' event answer { lowPower, thermal:
+/// 0 nominal ... 3 critical }, 'memory' is the system's warning, and kick() puts the web view back on screen so its
+/// frame clock starts afresh (it can stay at Low Power Mode's 30 frames a second after the mode is off).
+@objc(DeviceStatePlugin)
+public class DeviceStatePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "DeviceStatePlugin"
+    public let jsName = "DeviceState"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "get", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "kick", returnType: CAPPluginReturnPromise),
+    ]
+    private var observers: [NSObjectProtocol] = []
+    private var leaving: UIBackgroundTaskIdentifier = .invalid
+
+    public override func load() {
+        let center = NotificationCenter.default
+        for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
+            // (Both can come on any thread.)
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self else { return }
+                self.notifyListeners("power", data: self.state())
+            })
+        }
+        observers.append(center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.notifyListeners("memory", data: [:])
+        })
+        // A moment in the background for the page to finish saving the match and fading its sound.
+        observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.holdOpen()
+        })
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.letGo()
+            guard let self = self else { return }
+            // (Switched in Settings while the app was away: the page hears it on the way back.)
+            self.notifyListeners("power", data: self.state())
+        })
+    }
+
+    deinit { observers.forEach { NotificationCenter.default.removeObserver($0) } }
+
+    private func holdOpen() {
+        guard leaving == .invalid else { return }
+        leaving = UIApplication.shared.beginBackgroundTask(withName: "Save the match") { [weak self] in self?.letGo() }
+        let id = leaving
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            if self?.leaving == id { self?.letGo() }
+        }
+    }
+
+    private func letGo() {
+        guard leaving != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(leaving)
+        leaving = .invalid
+    }
+
+    private func state() -> [String: Any] {
+        let info = ProcessInfo.processInfo
+        let heat: Int
+        switch info.thermalState {
+        case .fair: heat = 1
+        case .serious: heat = 2
+        case .critical: heat = 3
+        default: heat = 0
+        }
+        return ["lowPower": info.isLowPowerModeEnabled, "thermal": heat]
+    }
+
+    @objc func get(_ call: CAPPluginCall) {
+        call.resolve(state())
+    }
+
+    @objc func kick(_ call: CAPPluginCall) {
+        call.resolve()
+        DispatchQueue.main.async {
+            // (Never under an ad, a payment sheet or Game Center: they are presented over this screen.)
+            guard UIApplication.shared.applicationState == .active, let screen = self.bridge?.viewController,
+                  screen.presentedViewController == nil, let window = screen.view.window,
+                  window.rootViewController === screen else { return }
+            let hold = UIViewController()
+            hold.view.backgroundColor = screen.view.backgroundColor
+            window.rootViewController = hold
+            DispatchQueue.main.async { window.rootViewController = screen }
+        }
     }
 }
 

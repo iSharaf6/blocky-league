@@ -235,15 +235,21 @@ export function cachedPartCount(): number {
   return geoCache.size;
 }
 
-function trimGeoCache(): void {
-  if (geoCache.size <= GEO_KEEP) return;
+/** `to`: how many parts to keep (the apps let go of every spare one on a memory warning: trimSpareParts). */
+function trimGeoCache(to = GEO_KEEP * 0.75, over = GEO_KEEP): void {
+  if (geoCache.size <= over) return;
   for (const [key, g] of geoCache) {
-    if (geoCache.size <= GEO_KEEP * 0.75) break;
+    if (geoCache.size <= to) break;
     if ((geoWorn.get(g) ?? 0) > 0) continue;
     geoCache.delete(key);
     geoWorn.delete(g);
     g.dispose();
   }
+}
+
+/** The system is short of memory: every part nobody is wearing goes (it is built again if somebody needs it). */
+export function trimSpareParts(): void {
+  trimGeoCache(0, 0);
 }
 
 function cached(key: string, build: () => THREE.BufferGeometry): THREE.BufferGeometry {

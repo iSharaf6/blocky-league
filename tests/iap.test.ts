@@ -4,13 +4,13 @@ import { localDay } from '../src/core/day';
 import { selectJourney } from '../src/meta/season';
 import { buyPassWithGems, passActive } from '../src/meta/pass';
 import { WELCOME_GEMS, gems } from '../src/meta/gems';
-import { owns, FREE_AD_COINS, FREE_AD_DAILY_CAP, claimFreeAd, freeAdsLeft } from '../src/meta/shop';
+import { grantItem, owns, FREE_AD_COINS, FREE_AD_DAILY_CAP, claimFreeAd, freeAdsLeft } from '../src/meta/shop';
 import { gemPackBadge } from '../src/ui/storeOffers';
 import type { PurchaseRejection } from '../src/platform/purchaseEvents';
 import { Ads } from '../src/platform/ads';
 import { isSmall, normalizeCloud } from '../src/platform/cloud';
 import {
-  CATALOGUE, FIRST_BUY_MULT, MAX_PRICE_USD, PRODUCT_DOUBLER, PRODUCT_NOADS, PRODUCT_PASS, PRODUCT_PRO, PRODUCT_STARTER, Iap, adFree, applyPurchase, coinDoubler,
+  CATALOGUE, FIRST_BUY_MULT, MAX_PRICE_USD, PRODUCT_DOUBLER, PRODUCT_NOADS, PRODUCT_PASS, PRODUCT_PRO, PRODUCT_STARTER, Iap, setOffered, adFree, applyPurchase, coinDoubler,
   coinsOf, entryOf, gemsOf, isGemPack, proOffered, proWorthUsd,
   type CdvPurchaseGlobal, type CdvTransaction, type IapGrant,
 } from '../src/platform/iap';
@@ -54,12 +54,14 @@ afterEach(() => {
 // ------------------------------------------------------------------ the catalogue and the economy
 
 describe('catalogue and economy', () => {
-  it('sells the ten products under their stable ids, bonuses included (economy v3: money buys gems, never coins)', () => {
+  it('sells the thirteen products under their stable ids, bonuses included (economy v3: money buys gems, never coins)', () => {
     expect(CATALOGUE.map((e) => e.id)).toEqual([
       'bl.gems.100', 'bl.gems.300', 'bl.gems.500', 'bl.gems.1000', 'bl.gems.2000', 'bl.starter', 'bl.noads', 'bl.pass', 'bl.doubler', 'bl.pro',
+      'bl.set.champion', 'bl.set.galaxy', 'bl.set.neon',
     ]);
     expect(CATALOGUE.map((e) => e.kind)).toEqual([
       'consumable', 'consumable', 'consumable', 'consumable', 'consumable', 'non-consumable', 'non-consumable', 'consumable', 'non-consumable', 'non-consumable',
+      'non-consumable', 'non-consumable', 'non-consumable',
     ]);
     expect(CATALOGUE.filter(isGemPack).map(gemsOf)).toEqual([100, 330, 600, 1300, 3000]);
     // No pack sells coins: coins come from playing, or from swapping gems at a shown rate (meta/gems.ts COIN_OFFERS).
@@ -637,6 +639,25 @@ describe('the shelf in the app', () => {
     expect(await iap.buy(PRODUCT_NOADS)).toBe('failed');
     expect(adFree(save)).toBe(false);
     expect(save.coins).toBe(defaultSave().coins);
+  });
+
+  it('a themed set: six looks for one price, only while none of them is owned, back on a restore', () => {
+    for (const e of CATALOGUE.filter((x) => x.set)) {
+      expect(e.items, e.id).toHaveLength(6);
+      const save = defaultSave();
+      expect(setOffered(save, e)).toBe(true);
+      const g = applyPurchase(save, e, 'tx1')!;
+      expect(g.items).toHaveLength(6);
+      expect([g.coins, g.gems, g.noAds]).toEqual([0, 0, false]);
+      expect(setOffered(save, e)).toBe(false);
+      expect(applyPurchase(save, e, 'tx2')).toBeNull();
+      // One part bought with coins first: it is no longer offered (he would pay for that look twice).
+      const some = defaultSave();
+      grantItem(some, e.items[1].cat, e.items[1].id);
+      expect(setOffered(some, e)).toBe(false);
+      // A new phone: the looks come back.
+      expect(applyPurchase(defaultSave(), e, 'owned:x', true)!.items).toHaveLength(6);
+    }
   });
 
   it('a portal build is never a storefront, even inside a native shell', () => {

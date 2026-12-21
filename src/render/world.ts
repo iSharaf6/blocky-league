@@ -84,15 +84,16 @@ const CPU_BOUND = 0.6;
 export const MIN_RATIO = 1;
 
 /** Bound the actual framebuffer, rather than assuming the same DPR costs the same on a phone and a 4K screen. */
-export function resolutionLimits(q: Quality, dpr: number, width: number, height: number, maxDimension = 4096): { max: number; floor: number } {
+export function resolutionLimits(q: Quality, dpr: number, width: number, height: number, maxDimension = 4096, saver = false): { max: number; floor: number } {
   const w = Number.isFinite(width) ? Math.max(1, width) : 1;
   const h = Number.isFinite(height) ? Math.max(1, height) : 1;
   const density = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   const dimension = Number.isFinite(maxDimension) && maxDimension > 0 ? maxDimension : 4096;
   const pixels = q === 'high' ? 4_194_304 : q === 'medium' ? 3_145_728 : 2_097_152;
-  const desired = Math.min(density, q === 'high' ? 2 : q === 'medium' ? 1.5 : 1);
+  // (`saver`: the apps in Low Power Mode or running hot, World.setSaver. HIGH draws as sharp as MEDIUM meanwhile.)
+  const desired = Math.min(density, q === 'high' ? (saver ? 1.5 : 2) : q === 'medium' ? 1.5 : 1);
   const max = Math.min(desired, Math.sqrt(pixels / (w * h)), dimension / Math.max(w, h));
-  return { max, floor: Math.min(max, q === 'high' && density >= 2 ? 1.5 : MIN_RATIO) };
+  return { max, floor: Math.min(max, q === 'high' && density >= 2 ? (saver ? 1.25 : 1.5) : MIN_RATIO) };
 }
 
 export class ResolutionGovernor {
@@ -342,13 +343,7 @@ export class World {
     // is a colour target plus a depth texture, 128 MB at 4096 (32 MB at 2048), and an iOS web view that runs out
     // of memory reloads the page. 2048 over the 72 m frustum is ~1 texel per pixel at 2x there (side by side at
     // 2x the two sizes look the same).
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    const size = Math.min(this.renderer.capabilities.maxTextureSize, q === 'high' ? (coarse ? 2048 : 4096) : q === 'medium' ? 2048 : 1024);
-    if (this.sun.shadow.mapSize.x !== size) {
-      this.sun.shadow.mapSize.set(size, size);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
-    }
+    this.fitShadowMap();
     const shadows = q !== 'low';
     if (this.renderer.shadowMap.enabled !== shadows || this.sun.castShadow !== shadows) {
       // Switching shadows on or off mid-match: the sun stops (or starts) casting too, and every material is
@@ -363,6 +358,32 @@ export class World {
         else mat.needsUpdate = true;
       });
     }
+    this.resize();
+  }
+
+  private fitShadowMap(): void {
+    const q = this.quality;
+    const coarse = matchMedia('(pointer: coarse)').matches;
+    const size = Math.min(this.renderer.capabilities.maxTextureSize, q === 'low' || this.saver ? 1024 : q === 'high' && !coarse ? 4096 : 2048);
+    if (this.sun.shadow.mapSize.x === size) return;
+    this.sun.shadow.mapSize.set(size, size);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+  }
+
+  private saver = false;
+
+  /**
+   * The phone is saving power, or hot (platform/device.ts): fewer pixels and a smaller shadow map, so the slowed-down
+   * GPU still makes every frame. Off again: straight back to full, the governor's history forgotten with it (it would
+   * otherwise climb back a step every RAISE_CALM s, or sit under a ceiling it learned while the phone was slow). A
+   * canvas reallocation, so main.ts calls it at a quiet moment.
+   */
+  setSaver(on: boolean): void {
+    if (on === this.saver) return;
+    this.saver = on;
+    this.fitShadowMap();
+    this.resolutionKey = '';
     this.resize();
   }
 
@@ -419,7 +440,7 @@ export class World {
     const key = `${this.quality} ${dpr} ${w} ${h} ${maxDimension}`;
     if (key !== this.resolutionKey) {
       this.resolutionKey = key;
-      const limits = resolutionLimits(this.quality, dpr, w, h, maxDimension);
+      const limits = resolutionLimits(this.quality, dpr, w, h, maxDimension, this.saver);
       this.ratio = limits.max;
       this.governor.reset(limits.max, limits.floor);
     }

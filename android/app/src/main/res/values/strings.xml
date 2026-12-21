@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Blocky League</string>
+    <string name="title_activity_main">Blocky League</string>
+    <string name="package_name">com.calynx.blockyleague</string>
+    <string name="custom_url_scheme">com.calynx.blockyleague</string>
+    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
+</resources>

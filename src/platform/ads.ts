@@ -9,7 +9,7 @@
  * Everything fails soft: if an SDK can't load, is blocked, or throws, the game just plays.
  */
 import type { AdMobPlugin } from '@capacitor-community/admob';
-import { ADMOB_IOS, ADMOB_KID_SAFE, ADMOB_TEST_IDS } from './adConfig';
+import { ADMOB_KID_SAFE, adTestIds, adUnits } from './adConfig';
 import { inNativeApp } from './native';
 
 type Portal = 'none' | 'crazygames' | 'poki' | 'app';
@@ -506,7 +506,7 @@ export class Ads {
       tagForChildDirectedTreatment: kid,
       tagForUnderAgeOfConsent: kid,
       maxAdContentRating: kid ? m.MaxAdContentRating.General : m.MaxAdContentRating.ParentalGuidance,
-      initializeForTesting: ADMOB_TEST_IDS,
+      initializeForTesting: adTestIds(),
     }), 10_000, undefined);
     this.appPlugin = A;
     this.appModule = m;
@@ -523,7 +523,7 @@ export class Ads {
     const A = this.appPlugin;
     if (!A || this.appLoading[kind] || this.appLoaded[kind]) return;
     this.appLoading[kind] = true;
-    const opts = { adId: ADMOB_IOS[kind], npa: true };
+    const opts = { adId: adUnits()[kind], npa: true };
     const load = kind === 'rewarded' ? A.prepareRewardVideoAd(opts) : A.prepareInterstitial(opts);
     load.then(
       () => {

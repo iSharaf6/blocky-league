@@ -25,6 +25,8 @@ function events() {
 /** A WebAudio stand-in: every context made, its sources started and whether it was closed. */
 function fakeAudio() {
   const made: FakeCtx[] = [];
+  // (The system holds the sound: a new context starts, and stays, interrupted.)
+  let stuck = false;
   const param = () => ({
     value: 0,
     setValueAtTime() { return this; },
@@ -43,7 +45,10 @@ function fakeAudio() {
     resumeTo = 'running';
     resumes = 0;
     destination = this.node();
-    constructor() { made.push(this); }
+    constructor() {
+      made.push(this);
+      if (stuck) this.state = this.resumeTo = 'interrupted';
+    }
     get currentTime() { return this.clock; }
     resume() { this.resumes++; this.state = this.resumeTo; return Promise.resolve(); }
     suspend() { this.state = 'suspended'; return Promise.resolve(); }
@@ -71,7 +76,7 @@ function fakeAudio() {
       return { length: len, getChannelData: (i: number) => data[i] };
     }
   }
-  return { made, FakeCtx };
+  return { made, FakeCtx, setStuck: (v: boolean) => { stuck = v; } };
 }
 
 let win: ReturnType<typeof events>;
@@ -213,5 +218,83 @@ describe('audio after leaving the app', () => {
     s.setMuted(false);
     await flush();
     expect(c.state).toBe('running');
+  });
+});
+
+describe('audio in the apps (useShell): no tap, and never on a context the system interrupted', () => {
+  const app = () => {
+    const s = new Sfx();
+    s.useShell();
+    s.unlock();
+    s.startMusic();
+    return s;
+  };
+  const settle = async (ms = 1000) => {
+    // (A real context's clock moves while it runs.)
+    for (let t = 0; t < ms; t += 50) {
+      const c = audio.made[audio.made.length - 1];
+      if (c.state === 'running') c.clock += 0.05;
+      await vi.advanceTimersByTimeAsync(50);
+    }
+  };
+
+  it('after a real trip away: one fresh context by itself, the interrupted one closed, one music timer', async () => {
+    const s = app();
+    const timers = vi.getTimerCount();
+    s.leaveApp();
+    await away(s, 'interrupted');
+    await vi.advanceTimersByTimeAsync(60_000);
+    await back();
+    s.backInApp();
+    await settle();
+    expect(audio.made).toHaveLength(2);
+    expect(audio.made[0].closed).toBe(true);
+    expect(audio.made[1].state).toBe('running');
+    expect(s.musicState).toBe('menu');
+    expect(vi.getTimerCount()).toBe(timers);
+    s.stopMusic();
+  });
+
+  it('a glance at Control Center keeps the graph', async () => {
+    const s = app();
+    s.leaveApp();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(audio.made[0].state).toBe('suspended');
+    s.backInApp();
+    await settle();
+    expect(audio.made).toHaveLength(1);
+    expect(audio.made[0].state).toBe('running');
+    s.stopMusic();
+  });
+
+  it('a sound the system will not give back is asked for a few times, then waits for a tap: never a loop', async () => {
+    const s = app();
+    s.leaveApp();
+    await vi.advanceTimersByTimeAsync(5000);
+    audio.setStuck(true);
+    s.backInApp();
+    await settle(20_000);
+    const tried = audio.made.length;
+    expect(tried).toBeGreaterThan(1);
+    expect(tried).toBeLessThanOrEqual(5);
+    await settle(20_000);
+    expect(audio.made).toHaveLength(tried);
+    audio.setStuck(false);
+    win.fire('touchstart');
+    await settle(2000);
+    expect(audio.made[audio.made.length - 1].state).toBe('running');
+    s.stopMusic();
+  });
+
+  it('left twice in a row, or back twice, is one trip', async () => {
+    const s = app();
+    s.leaveApp();
+    s.leaveApp();
+    await vi.advanceTimersByTimeAsync(5000);
+    s.backInApp();
+    s.backInApp();
+    await settle();
+    expect(audio.made).toHaveLength(2);
+    s.stopMusic();
   });
 });

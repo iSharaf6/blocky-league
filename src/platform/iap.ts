@@ -24,7 +24,7 @@
 import { IAP_APPLIED_MAX, type SaveData } from '../core/save';
 import { addGems } from '../meta/gems';
 import { activatePass, passActive, passTarget } from '../meta/pass';
-import { creditCoins, grantItem, iapOf, itemKey, type ShopCat } from '../meta/shop';
+import { BUNDLES, creditCoins, grantItem, iapOf, itemKey, owns, type ShopCat } from '../meta/shop';
 import { inNativeApp } from './native';
 import { watchPurchaseRejections, type PurchaseRejection } from './purchaseEvents';
 
@@ -53,6 +53,8 @@ export interface IapEntry {
   pass?: true;
   /** The Coin Doubler: every match pays double coins, for good (main.ts full time). The PRO bundle has it too. */
   doubler?: true;
+  /** A themed set (meta/shop.ts BUNDLES id): `items` are its parts. Offered only while none of them is owned (setOffered). */
+  set?: string;
   /** A tag on the card: an editorial call, keep it true if the prices move. */
   tag?: 'POPULAR' | 'BEST VALUE';
   /** The price to set in the store consoles, in US dollars (docs and the dev store only: the UI shows the store's own string). */
@@ -65,12 +67,19 @@ export const PRODUCT_PASS = 'bl.pass';
 export const PRODUCT_DOUBLER = 'bl.doubler';
 export const PRODUCT_PRO = 'bl.pro';
 
+/** A themed set's parts, straight from the shop's own list, so what is sold for money is what the shop shows. */
+const setParts = (id: string): IapEntry['items'] => BUNDLES.find((b) => b.id === id)?.parts ?? [];
+const themedSet = (set: string, title: string): IapEntry => ({
+  id: `bl.set.${set}`, kind: 'non-consumable', title, coins: 0, gems: 0, bonusPct: 0, items: setParts(set), set, usd: 4.99,
+});
+
 /**
  * What is for sale, in display order (economy v3). The ladder: 100 gems for $0.99, and every bigger pack a better
  * rate (101, 110, 120, 130 and 150 gems a dollar), up to $19.99: no pack above that in a game children play. 100 gems
  * is two replays, or five finished builds, or about 1,500 coins: a real head start, never a wall.
  * The one-time offers are worth more than their price on purpose and say so with real numbers: the Starter Pack
  * (the first purchase) and the PRO bundle (NO ADS, the Coin Doubler and 600 gems: $13.97 of products for $9.99).
+ * The themed sets are looks only (six parts each, listed on the card), and every part can also be earned with coins.
  */
 export const CATALOGUE: readonly IapEntry[] = [
   { id: 'bl.gems.100', kind: 'consumable', title: '100 Gems', coins: 0, gems: 100, bonusPct: 0, items: [], usd: 0.99 },
@@ -83,6 +92,9 @@ export const CATALOGUE: readonly IapEntry[] = [
   { id: PRODUCT_PASS, kind: 'consumable', title: 'Club Pass', coins: 0, gems: 0, bonusPct: 0, items: [], pass: true, usd: 3.99 },
   { id: PRODUCT_DOUBLER, kind: 'non-consumable', title: 'Coin Doubler', coins: 0, gems: 0, bonusPct: 0, items: [], doubler: true, usd: 4.99 },
   { id: PRODUCT_PRO, kind: 'non-consumable', title: 'Pro Bundle', coins: 0, gems: 600, bonusPct: 0, items: [], noAds: true, doubler: true, usd: 9.99 },
+  themedSet('champion', 'Champion Set'),
+  themedSet('galaxy', 'Galaxy Set'),
+  themedSet('neon', 'Neon Nights Set'),
 ];
 
 /** A gem pack (not the pass or a one-time offer): the first buy of each pays double (FIRST_BUY_MULT, IapState.firsts). */
@@ -206,6 +218,11 @@ export function coinDoubler(save: Pick<SaveData, 'iap'>): boolean {
 export function proOffered(save: Pick<SaveData, 'iap'>): boolean {
   const owned = iapOf(save).owned;
   return !owned.includes(PRODUCT_PRO) && !owned.includes(PRODUCT_NOADS) && !owned.includes(PRODUCT_DOUBLER);
+}
+
+/** A themed set is offered while the player has none of its parts: nobody pays again for a look he already owns. */
+export function setOffered(save: SaveData, e: Pick<IapEntry, 'items'>): boolean {
+  return e.items.length > 0 && e.items.every((it) => !owns(save, it.cat, it.id));
 }
 
 /** What the PRO bundle's parts cost bought one by one, in US dollars (the card's "worth" line; tests pin the saving). */
@@ -704,6 +721,7 @@ export class Iap {
     // count as owned through it); the Club Pass once per 30-day pass season.
     if (e.kind === 'non-consumable' && this.owns(id)) return 'failed';
     if ((id === PRODUCT_NOADS && adFree(this.ctx.save)) || (id === PRODUCT_DOUBLER && coinDoubler(this.ctx.save))) return 'failed';
+    if (e.set && !setOffered(this.ctx.save, e)) return 'failed';
     if (e.pass && passActive(this.ctx.save)) return 'failed';
     if (e.pass && iapOf(this.ctx.save).pendingPass) return 'pending';
     if (this.buying) return 'pending';

@@ -144,6 +144,15 @@ export class PadNav {
     }
   }
 
+  /** Android's back button: the screen on top's own BACK. False when there is nothing to go back from (the hub, the title). */
+  goBack(): boolean {
+    const top = this.topScreen();
+    if (!top) return !!(this.root as HTMLElement & { inert?: boolean }).inert || !!this.root.querySelector('.listen');
+    if (top.querySelector('.hub-hero, [data-a="start"]')) return false;
+    this.back(top);
+    return true;
+  }
+
   private back(screen: HTMLElement): void {
     const list = this.targets(screen);
     const btn = list.find((el) => el.matches('[data-a="stay"], [data-a="back"], [data-a="close"], [data-a="later"], .back'));

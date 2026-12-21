@@ -37,7 +37,7 @@ import { PRODUCT_PASS, iap } from '../platform/iap';
 import { closeMeta, esc, fmt, mountMeta, onMetaClose, topBar, type MetaScreen } from './club';
 import { pixelIcon } from './menus';
 import { maskIcon } from './run';
-import { STORE_NOT_READY, openShop } from './shop';
+import { openShop, storeNotReady } from './shop';
 import { sep } from './text';
 import './badges.css';
 
@@ -238,7 +238,7 @@ function render(app: AppContext, scr: MetaScreen, back: () => void, tab: BadgesT
       // The Club Pass, bought here: the store's own sheet confirms it; a store not ready yet says so (nothing charged).
       passBuy: async (el) => {
         if (!iap.canSell(PRODUCT_PASS)) {
-          scr.toast(STORE_NOT_READY, 'info');
+          scr.toast(storeNotReady(), 'info');
           return;
         }
         (el as HTMLButtonElement).disabled = true;

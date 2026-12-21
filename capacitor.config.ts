@@ -1,8 +1,9 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 /**
- * The iPhone / iPad app uses the iOS web bundle (no portal SDK or install prompt), wrapped by
- * Capacitor. Native ads and purchases load only inside the app. `npm run ios` rebuilds and copies it into ios/.
+ * The iPhone / iPad and Android apps use the iOS web bundle (no portal SDK or install prompt), wrapped by
+ * Capacitor. Native ads and purchases load only inside the app. `npm run ios` and `npm run android` rebuild and copy it into ios/ and
+ * android/ (docs/PHONES.md).
  *
  * The iOS bundle carries the optional account/cloud backend; guest play remains available.
  */
@@ -12,6 +13,8 @@ const config: CapacitorConfig = {
   webDir: 'dist-ios',
   // The splash's grey, so nothing flashes white between the launch screen and the game's own loading screen.
   backgroundColor: '#35373b',
+  // The game is full screen and handles the notch itself on Android too.
+  plugins: { SystemBars: { hidden: true, initialViewportFitValueHint: 'cover' } },
   ios: {
     // The page handles the notch itself (viewport-fit=cover and safe-area insets), and never scrolls or bounces.
     contentInset: 'never',

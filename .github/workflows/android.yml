@@ -1,0 +1,88 @@
+name: Android app
+
+# Builds the Android app and starts it on an emulator: opens, leaves, returns, and is killed and opened again, with a
+# picture and the log of each. It publishes nothing. (No secrets are needed; the signed bundle is only made when the
+# owner has added the upload key as repository secrets, docs/PHONES.md.)
+on:
+  push:
+    branches: ['release/**']
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Game bundle into the Android project
+        run: npm run android
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      - name: Test build
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --console=plain
+      - name: Upload key (only if the owner has added it)
+        env:
+          KEY_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEY_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > android/upload.keystore
+            printf 'storeFile=../upload.keystore\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' "$KEY_PASS" "$KEY_PASS" > android/keystore.properties
+          fi
+      - name: Store bundle
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon --console=plain
+      - uses: actions/upload-artifact@v5
+        with:
+          name: blocky-league-android
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v6
+        with:
+          name: blocky-league-android
+          path: app
+      - name: Let the emulator use the machine's own virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/android-smoke.sh app/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: android-smoke
+          path: smoke

@@ -73,6 +73,35 @@ export function recoveryRoute(req: MatchRequest): PendingMatch['route'] {
   return req.scenario ? 'moment' : 'friendly';
 }
 
+/** A saved match gets this many tries at coming back. */
+export const RECOVERY_TRIES = 3;
+export const RECOVERY_TRIES_KEY = 'blockyleague.match.tries';
+/** A resumed match has come back once the game has run this long with it (s). */
+export const RECOVERY_SURVIVED_S = 4;
+
+/**
+ * No crash loops: a resumed match that takes the page down again before RECOVERY_SURVIVED_S would be resumed on the
+ * next launch too, and the next, and the app would never open. Each try is counted first and cleared once it holds.
+ */
+export class RecoveryGuard {
+  constructor(private readonly store: Store) {}
+
+  /** Count a try. False: it has had its tries, so the match is let go (and the count starts again for the next one). */
+  start(): boolean {
+    try {
+      const n = Number(this.store.getItem(RECOVERY_TRIES_KEY)) || 0;
+      if (n >= RECOVERY_TRIES) {
+        this.store.removeItem(RECOVERY_TRIES_KEY);
+        return false;
+      }
+      this.store.setItem(RECOVERY_TRIES_KEY, String(n + 1));
+    } catch { /* No storage: there was no snapshot to loop on either. */ }
+    return true;
+  }
+
+  survived(): void { try { this.store.removeItem(RECOVERY_TRIES_KEY); } catch { /* Never in the way of play. */ } }
+}
+
 /** Local only: an unfinished attack never overwrites the ordinary progress save or another device's match. */
 export class MatchRecoveryStore {
   constructor(private readonly store: Store) {}

@@ -48,6 +48,13 @@ const AWAY_K = 0.55;
 /** The master: its gain into the chain, the music bus (the menu loop was 0.32 into a quieter chain). */
 const MASTER_GAIN = 1;
 const MUSIC_BUS = 0.75;
+/** The apps' way out and back (Sfx.shellWake): the fades, the wait for the audio session to settle, how short a trip
+ * keeps its audio graph, and the tries at getting the sound going before it waits for a tap. */
+const SHELL_FADE_OUT_S = 0.04;
+const SHELL_FADE_IN_S = 0.3;
+const SHELL_SETTLE_MS = 180;
+const SHELL_KEEP_MS = 1500;
+const SHELL_TRIES = 4;
 /** How loud the crowd's own voices are (chants, shouts, reactions) next to the beds. */
 const VOICE_LEVEL = 1;
 /** Tuned on offline renders (src/audio/dev.ts measureMix): a chant sits about 6 dB under a goal roar, the final
@@ -297,6 +304,12 @@ export class Sfx {
   /** The context needs building again from the next tap: iOS left it stuck, or its clock stopped (see wake). */
   private stale = false;
   private aliveTimer: number | null = null;
+  /** In the iPhone / iPad and Android apps (useShell): see shellWake. */
+  private shell = false;
+  /** When the app was left (Date.now(); 0: it wasn't), the return still settling, and the tries at it so far. */
+  private leftAt = 0;
+  private wakeTimer: number | null = null;
+  private wakeTries = 0;
 
   get sfxOn(): boolean { return this.effectsEnabled; }
   set sfxOn(on: boolean) { this.effectsEnabled = on; this.mixAmbience(); }
@@ -451,7 +464,103 @@ export class Sfx {
     }
   }
 
+  // ---- in the apps
+
+  /**
+   * The apps' own way back (the owner: "a lot of audio craches when i quit the app and come back"). Two things differ
+   * from a browser: the shell needs no tap to start sound, and it says when the app is about to leave. A context iOS
+   * has interrupted can come back crackling, silent or at the wrong sample rate, and the web's way (resume it, wait for
+   * a tap, wait for another) left the player listening to that. So here the sound fades out as the app is left, and
+   * after anything longer than a glance at Control Center the graph is built afresh and faded in, with no tap.
+   */
+  useShell(): void {
+    this.shell = true;
+  }
+
+  leaveApp(): void {
+    this.sleep();
+  }
+
+  backInApp(): void {
+    this.wakeTries = 0;
+    this.wake(false);
+  }
+
+  private shellSleep(): void {
+    if (this.wakeTimer !== null) clearTimeout(this.wakeTimer);
+    this.wakeTimer = null;
+    if (this.hidden) return;
+    this.hidden = true;
+    this.leftAt = Date.now();
+    const c = this.ctx;
+    if (!c || (c.state as string) !== 'running') return;
+    const g = this.master.gain;
+    g.cancelScheduledValues(c.currentTime);
+    g.setValueAtTime(g.value, c.currentTime);
+    g.linearRampToValueAtTime(0, c.currentTime + SHELL_FADE_OUT_S);
+    window.setTimeout(() => {
+      if (this.ctx === c && this.hidden && (c.state as string) === 'running') void c.suspend().catch(() => {});
+    }, SHELL_FADE_OUT_S * 1000 + 30);
+  }
+
+  /** Back (or the system took the sound while on screen): once the audio session has settled, and again if it hasn't. */
+  private shellWake(): void {
+    if (!this.ctx || this.wakeTimer !== null || this.wakeTries >= SHELL_TRIES) return;
+    this.wakeTimer = window.setTimeout(() => {
+      this.wakeTimer = null;
+      this.shellBack();
+    }, SHELL_SETTLE_MS * (1 + this.wakeTries * 4));
+  }
+
+  private shellBack(): void {
+    const c = this.ctx;
+    if (!c || this.hidden) return;
+    const away = this.leftAt > 0 ? Date.now() - this.leftAt : 0;
+    this.leftAt = 0;
+    const st = c.state as string;
+    if (st !== 'running' || away > 0 || this.stale) {
+      // (Only a context this game put to sleep itself, a moment ago, is trusted to wake as it was.)
+      if (this.wakeTries === 0 && !this.stale && away < SHELL_KEEP_MS && (st === 'suspended' || st === 'running')) {
+        if (st === 'suspended') void c.resume().catch(() => {});
+      } else this.rebuild();
+      this.fadeIn();
+    }
+    this.wakeTries++;
+    this.shellCheck();
+  }
+
+  /** Is it really playing: running, and its clock moving? If not, another try (SHELL_TRIES in all, then the next tap). */
+  private shellCheck(): void {
+    const c = this.ctx;
+    if (!c) return;
+    if (this.aliveTimer !== null) clearTimeout(this.aliveTimer);
+    const t0 = c.currentTime;
+    this.aliveTimer = window.setTimeout(() => {
+      this.aliveTimer = null;
+      if (this.ctx !== c || this.hidden) return;
+      if ((c.state as string) === 'running' && c.currentTime - t0 >= 0.15) {
+        this.wakeTries = 0;
+        return;
+      }
+      this.stale = true;
+      this.shellWake();
+    }, 600);
+  }
+
+  private fadeIn(): void {
+    const c = this.ctx;
+    if (!c) return;
+    const g = this.master.gain;
+    g.cancelScheduledValues(c.currentTime);
+    g.setValueAtTime(0, c.currentTime);
+    if (!this.muted) g.linearRampToValueAtTime(MASTER_GAIN, c.currentTime + SHELL_FADE_IN_S);
+  }
+
   private sleep(): void {
+    if (this.shell) {
+      this.shellSleep();
+      return;
+    }
     this.hidden = true;
     const c = this.ctx;
     if (c && c.state === 'running') void c.suspend().catch(() => {});
@@ -461,6 +570,11 @@ export class Sfx {
   private wake(gesture: boolean): void {
     if (typeof document === 'undefined' || document.visibilityState === 'hidden') return;
     this.hidden = false;
+    if (this.shell) {
+      if (gesture) this.wakeTries = 0;
+      this.shellWake();
+      return;
+    }
     const c = this.ctx;
     if (!c) return;
     if (gesture && this.stale) {
@@ -500,6 +614,7 @@ export class Sfx {
     // Whatever song was up comes back on the new context (once: the old one is closed first, its timer cleared).
     const song = this.musicTimer !== null ? this.trackId : null;
     const big = this.big;
+    const { part, musicStep } = this;
     this.stopMusic(0);
     this.endCapture();
     this.ctx = null;
@@ -522,7 +637,14 @@ export class Sfx {
     this.unlock();
     if (!this.ctx) return;
     this.setExcitement(this.excitement);
-    if (song) this.playTrack(song, big);
+    if (song) {
+      this.playTrack(song, big);
+      // (In the apps it carries on from the bar it was in: no fanfare again each time the player comes back.)
+      if (this.shell && part) {
+        this.part = part;
+        this.musicStep = musicStep;
+      }
+    }
   }
 
   private startCrowd(): void {
@@ -960,9 +1082,13 @@ export class Sfx {
   setMuted(m: boolean): void {
     this.muted = m;
     if (!this.ctx) return;
+    if (this.shell) this.master.gain.cancelScheduledValues(this.ctx.currentTime);
     this.master.gain.setTargetAtTime(m ? 0 : MASTER_GAIN, this.ctx.currentTime, 0.05);
     // (A full-screen ad can take the audio session; the game's sound comes back when it closes.)
-    if (!m) this.wake(false);
+    if (!m) {
+      this.wakeTries = 0;
+      this.wake(false);
+    }
   }
 
   /** Menu / pause / match transitions share one gate, so weather cannot leak between games. */

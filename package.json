@@ -2,6 +2,10 @@
   "name": "blocky-league",
   "private": true,
   "version": "1.2.0",
+  "phone": {
+    "version": "1.0",
+    "build": 8
+  },
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -18,12 +22,14 @@
     "build:all": "tsc --noEmit && node scripts/release.mjs web crazygames poki itch",
     "build:preview": "NODE_ENV=development vite build --config vite.preview.config.ts && cp dist-preview/preview.html dist-preview/index.html",
     "submission": "node scripts/submission.mjs",
-    "ios": "npm run build:ios && npx cap sync ios",
+    "ios": "npm run build:ios && node scripts/native-shell.mjs ios && npx cap sync ios",
     "economy:model": "node scripts/economy-run.mjs",
-    "assets:brand": "node scripts/export-brand.mjs"
+    "assets:brand": "node scripts/export-brand.mjs",
+    "android": "npm run build:ios && node scripts/native-shell.mjs android && npx cap sync android"
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.1.0",
+    "@capacitor/android": "^8.7.1",
     "@capacitor/app": "^8.1.2",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.5.2",

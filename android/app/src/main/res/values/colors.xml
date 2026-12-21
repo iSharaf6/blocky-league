@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The game's own loading screen (capacitor.config.ts backgroundColor): nothing flashes between the two. -->
+    <color name="splash_grey">#35373B</color>
+    <!-- The icon's sky. -->
+    <color name="ic_launcher_background">#5CC8F5</color>
+</resources>

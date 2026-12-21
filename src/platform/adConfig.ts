@@ -1,17 +1,26 @@
 /**
- * AdMob in the iPhone / iPad app (platform/ads.ts, provider 'app'). Until the owner has an AdMob account these are
- * Google's own TEST ids: test ads show and nothing is earned. Swap in the real ones from the AdMob console (Apps,
- * Blocky League iOS, Ad units) here, and the app id in ios/App/App/Info.plist (GADApplicationIdentifier); see
- * docs/APP_STORE.md.
+ * AdMob in the iPhone / iPad and Android apps (platform/ads.ts, provider 'app'): Google's ads for apps (AdSense is its
+ * websites-only sister, and is not allowed inside one). The ids are in adUnits.json, the one place to change them:
+ * until the owner's own are there they are Google's TEST ids, whose ads show and earn nothing. The app ids in it reach
+ * Info.plist and strings.xml through scripts/native-shell.mjs. See docs/PHONES.md.
  */
-export const ADMOB_IOS = {
-  interstitial: 'ca-app-pub-3940256099942544/4411468910',
-  rewarded: 'ca-app-pub-3940256099942544/1712485313',
-};
+import units from './adUnits.json';
+import { nativePlatform } from './native';
+
+export interface AdUnits {
+  interstitial: string;
+  rewarded: string;
+}
+
+/** This phone's ad units (AdMob gives each store's app its own). */
+export function adUnits(): AdUnits {
+  return nativePlatform() === 'android' ? units.android : units.ios;
+}
 
 /** Still on Google's test ids (a test build: fine to play, earns nothing). */
-// (Marked pure: a build that never reads it, a portal's, then drops this file and its ids altogether.)
-export const ADMOB_TEST_IDS = /* @__PURE__ */ ADMOB_IOS.rewarded.startsWith('ca-app-pub-3940256099942544/');
+export function adTestIds(): boolean {
+  return adUnits().rewarded.startsWith('ca-app-pub-3940256099942544/');
+}
 
 /**
  * Kid-safe ads. Blocky League is made to appeal to kids, so every request is child-directed (COPPA) and under the
