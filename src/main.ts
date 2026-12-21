@@ -101,7 +101,9 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 /** In the iPhone / iPad or Android app (platform/device.ts). A portal build folds this to false, and all it guards. */
 const APP = (!import.meta.env.VITE_PORTAL || import.meta.env.VITE_PORTAL === 'none') && inNativeApp();
 /** What the game draws on. The iPhone app: one that shows each picture as it is drawn (platform/ownClock.ts). */
-const surface = APP && nativePlatform() === 'ios' ? drawingSurface(canvas) : canvas;
+// (Apple's simulator says so itself, GameCenterPlugin.swift, and draws on the page's own.
+// Dev: ?surface=page draws on the page's own canvas, to compare the two on a phone.)
+const surface = APP && nativePlatform() === 'ios' && !('__blSimulator' in window) && !(import.meta.env.DEV && /[?&]surface=page/.test(location.search)) ? drawingSurface(canvas) : canvas;
 const world = new World(canvas, surface);
 // A new signing's unveil (ui/signingUnveil.ts) is drawn by this renderer over the whole frame.
 setUnveilWorld(world);

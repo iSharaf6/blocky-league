@@ -17,6 +17,13 @@ class GameViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(NativeAuthPlugin())
         bridge?.registerPluginInstance(DeviceStatePlugin())
         pageWatch.start(self)
+        #if targetEnvironment(simulator)
+        // Apple's simulator draws 3D in software, and pictures handed over one by one (src/platform/ownClock.ts) bring the
+        // whole Mac to a crawl there. A real iPhone does them as fast as the page's own or faster, sixteen times
+        // overloaded too (measured on an iPhone 15, 21 December 2026). Not in a build for a phone at all.
+        bridge?.webView?.configuration.userContentController.addUserScript(
+            WKUserScript(source: "window.__blSimulator = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        #endif
         #if DEBUG
         lab.start(self)
         #endif

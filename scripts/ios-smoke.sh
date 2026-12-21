@@ -40,7 +40,8 @@ up() {
 away() { within 90 xcrun simctl launch "$SIM" com.apple.Preferences > /dev/null; sleep "$1"; }
 
 within 90 xcrun simctl install "$SIM" "$APP_PATH"
-within 90 xcrun simctl launch "$SIM" $APP; sleep 30
+# (The first launch after a cold start waits for the simulator to finish its own housekeeping: up to four minutes.)
+within 240 xcrun simctl launch "$SIM" $APP; sleep 30
 shot 1-title; up "opening"
 first=$(page)
 first_app=$(running)
