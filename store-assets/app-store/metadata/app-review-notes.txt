@@ -17,3 +17,6 @@ Google AdMob, with every request marked as child directed. The app does not trac
 
 OPTIONAL SIGN IN
 Sign in is only for backing progress up and moving it between devices. It can be skipped, and the account can be deleted inside the app from the ACCOUNT panel. There is no chat and no online play in the app. INVITE FRIENDS only opens the phone's own share sheet.
+
+GAME CENTER
+Achievements and three leaderboards (goals, wins, win streak). They fill in from playing and can be opened from the BADGES screen. No purchase or ad is ever needed for one.

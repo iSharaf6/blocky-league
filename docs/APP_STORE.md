@@ -9,7 +9,7 @@ Apple is enabled, while Google setup and console achievements are still in progr
 
 - **Monetization interfaces:** Google AdMob ads (rewarded and between matches) and in-app purchases (gem packs,
   Starter Pack, NO ADS, Club Pass, Coin Doubler, PRO bundle). The design is docs/ECONOMY.md (economy v3).
-- **Game Center:** 78 achievements (900 points), made in App Store Connect on 23 December 2026. The four leaderboards are written down below and not made yet.
+- **Game Center:** 78 achievements (900 points), made in App Store Connect on 23 December 2026. Three leaderboards, made the same day: goals, wins, win streak.
 - **Uploaded build:** version **1.0**, build **8** (22 December 2026), attached to version 1.0 in App Store Connect, bundle id **com.calynx.blockyleague**, iOS 15 and later, iPhone and iPad.
 
 ## TestFlight testers' build: 7, 9 October 2026
@@ -164,8 +164,8 @@ public-release work. TestFlight approval does not approve a public App Store ver
      Review notes for each gem pack: "Gems are the premium currency. They never buy anything random: every use is a
      stated outcome at a shown price (finish a stadium build, replay a lost cup tie, a Scouting Network tier, coins
      at a fixed rate, the Club Pass). The first purchase of each pack grants double."
-   - **Game Center:** turn it on for the app, then add the 78 achievements and the 4 leaderboards below, each
-     achievement with its image from `store-assets/game-center/<id>.png`. (Achievements: made, 23 December 2026.)
+   - **Game Center:** turn it on for the app, then add the 78 achievements and the 3 leaderboards below, each
+     achievement with its image from `store-assets/game-center/<id>.png`. (All made, 23 December 2026.)
    - Fill in the fields below, pick the uploaded build, and add the in-app purchases to the version.
 7. **Try it first:** the TestFlight tab, then add yourself as an internal tester and install it on your iPhone.
    Purchases there are free sandbox ones. Check:
@@ -407,7 +407,9 @@ Once one is live it can never be removed, so never rename or reuse an id.
 
 ## Game Center leaderboards
 
-All four use score format Integer, submission type Best Score, sort High to Low (src/meta/leaderboards.ts).
+The first three are in App Store Connect since 23 December 2026: score format Integer, submission type Best Score, sort High to Low
+(src/meta/leaderboards.ts), pictures in `store-assets/game-center-boards/`. **Best Season was left out on purpose:** the permanent Club Journey
+sends it no score, so it would always be empty.
 
 | ID | Name | Type | Description | Suffix |
 |---|---|---|---|---|
@@ -418,11 +420,11 @@ All four use score format Integer, submission type Best Score, sort High to Low 
 
 Apple has no calendar-month recurring leaderboard (its longest repeat is 30 days, which drifts off the months), so
 Best Season is a Classic board of each player's best month. This is now a legacy compatibility board: permanent
-Club Journey IDs submit no score to it. Keep its existing live ID and definition; goals, wins and streaks remain active.
+Club Journey IDs submit no score to it. It was never made in App Store Connect; goals, wins and streaks are the active ones.
 
 ## Notes for the reviewer (App Review Information)
 
-The words are in [app-review-notes.txt](../store-assets/app-store/metadata/app-review-notes.txt), written for build 8. Paste
+The words are in [app-review-notes.txt](../store-assets/app-store/metadata/app-review-notes.txt), written for build 9. Paste
 them once the contact's name, phone and email are in.
 
 For build 7 beta review, use the current [TestFlight review notes](../store-assets/app-store/metadata/testflight-review-notes.txt),
