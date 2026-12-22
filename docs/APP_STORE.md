@@ -74,7 +74,9 @@ How the submission was put together, for the next version:
 4. A tab that was open before a change can show the old build number. Reload before believing it.
 5. Apple took about 24 minutes to process build 9. A build cannot be swapped while the version is in review without taking it out.
 
-After approval: link the app to its store page in AdMob, put up `app-ads.txt`, and publish AdMob's consent message for Europe.
+After approval: link the app to its store page in AdMob. That is the only step left. Already done: `app-ads.txt` is live at
+<https://isharaf6.github.io/app-ads.txt> with the publisher number the app uses, and the public privacy page was updated on
+23 December 2026 (one-file commit on `main`; the public game itself was not changed).
 
 ## How the app makes money
 
@@ -118,10 +120,12 @@ public-release work. TestFlight approval does not approve a public App Store ver
    2. In that app, create two ad units: **Rewarded** and **Interstitial**.
    3. Put the real ids in `src/platform/adUnits.json` (done for the iPhone, 23 December 2026): `npm run ios` copies
       them everywhere else. On Google's **test** ids the app shows test ads and earns nothing.
-   4. Privacy and messaging: create the **GDPR** message (Google's consent form for Europe) and publish it.
-   5. After the app is live, link it to the App Store listing in AdMob. Then add an **app-ads.txt** file with the
-      line AdMob gives you at the root of your developer website: a repo named `iSharaf6.github.io` with
-      `app-ads.txt` in it serves `https://isharaf6.github.io/app-ads.txt`.
+   4. Privacy and messaging: **leave the GDPR message off.** Every request here is tagged under the age of consent
+      (`ADMOB_KID_SAFE`), and Google's guide says its consent tool then asks nobody. Without a message the tool answers
+      with an error, and `initApp` in `src/platform/ads.ts` goes on to load ads. If one is ever published, test Europe
+      with the debug geography first: a "required" answer with no form would stop ads there.
+   5. After the app is live, link it to the App Store listing in AdMob. The **app-ads.txt** file is already up at
+      `https://isharaf6.github.io/app-ads.txt` (repo `iSharaf6.github.io`, branch `gh-pages`).
 5. **Xcode:** Settings, Accounts, add your Apple ID. Then:
    ```bash
    npm run ios

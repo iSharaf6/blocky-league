@@ -13,8 +13,8 @@ into the same kind of Google account. The game already uses it, on Google's **te
 3. Put the six ids in [`src/platform/adUnits.json`](../src/platform/adUnits.json). An app id has a `~`, an ad unit has a `/`.
    `npm run ios` and `npm run android` copy them everywhere else, and stop if any are mixed up.
 4. AdMob checks you own the app with a file called `app-ads.txt` at the **root** of the website in your store listing.
-   That is `https://isharaf6.github.io/app-ads.txt`, not `/blocky-league/`, so it needs a repository named
-   `iSharaf6.github.io` with that one file in it. AdMob shows the exact line to put in. Ads can be limited until it passes.
+   **Done:** it is live at <https://isharaf6.github.io/app-ads.txt> (repository `iSharaf6.github.io`), with the publisher
+   number both apps use. AdMob checks it once the app has a store page to link to. Ads can be limited until then.
 
 Never tap your own real ads to test them: Google closes accounts for it. Test with the ids that are in there now.
 
