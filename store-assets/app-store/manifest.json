@@ -1,5 +1,5 @@
 {
-  "made": "2026-12-22T06:39:14.956Z",
+  "made": "2026-12-22T06:44:15.370Z",
   "by": "scripts/store-art/make.mjs, from the current game",
   "files": [
     {
@@ -327,24 +327,24 @@
       "type": "banner",
       "width": 5244,
       "height": 2950,
-      "bytes": 2047227,
-      "sha256": "c01b4d5bc0828822369f1a8e1b07ea3e46683bc88fd5d48df00e655925ef97e0"
+      "bytes": 1571648,
+      "sha256": "0ec43cdb1d6218929f52872e7ba941ffe02184ba5506800414cb8ffeb8c17d00"
     },
     {
       "path": "store-assets/app-store/creative/header-3840x1646.png",
       "type": "banner",
       "width": 3840,
       "height": 1646,
-      "bytes": 989208,
-      "sha256": "e0de2adedcbfe4b7bd275cee21ccdc36c0d8ca2a8f68f17b3df610d953c9fd1b"
+      "bytes": 832402,
+      "sha256": "54ccd2dc9a2f6e07e7fad00da13d1a0ff781ae8c0518663da53060110cad06b4"
     },
     {
       "path": "store-assets/app-store/creative/search-3840x2560.png",
       "type": "banner",
       "width": 3840,
       "height": 2560,
-      "bytes": 923612,
-      "sha256": "d206c2a6b9c06a7ac2283a1229d58d55c8843dff1f334260b0b090fd0fe09a78"
+      "bytes": 723413,
+      "sha256": "bf1a918262b985c4bde9fc76d48b83a783b78ceb761ec9e5a40278338c658881"
     },
     {
       "path": "store-assets/google-play-feature-1024x500.png",

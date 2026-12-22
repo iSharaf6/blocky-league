@@ -25,7 +25,8 @@ Everything in them is in the game. The celebrations, the squads and the moon are
 earned by playing buy them); the screenshots with buttons are the real touch layout with a phone's own safe areas. The
 moments are staged with the dev hooks and shot in Chromium, not on a device. The banners are the
 owner's CrazyGames cover (our striker, the keeper at full stretch, the ball going in), staged again in the real game at
-each size.
+each size. Apple crops its two (an upright phone shows the middle three fifths of the header), so those keep him, the keeper,
+the ball and the title in the middle.
 
 The squads, the T Rex and the stadium worlds are only in the phone apps, so a picture for CrazyGames or Poki must never
 show them: a cover must not promise what that build does not sell.
