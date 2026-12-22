@@ -228,20 +228,15 @@ The keyword field avoids words already used in the localized name, subtitle and 
 |---|---|
 | Header | `creative/header-3840x1646.png` (3840 × 1646); the alternative `creative/universal-5244x2950.png` (5244 × 2950) is also valid. Upload one header. |
 | Search Results | `creative/search-3840x2560.png` (3840 × 2560) |
-| iPhone medium display | `screenshots/iphone-medium/` (2622 × 1206), all five in filename order |
-| iPhone largest display | `screenshots/iphone-large/` (2868 × 1320), all five in filename order |
-| iPad 13" | `screenshots/ipad-13/` (2752 × 2064), all five in filename order |
+| iPhone medium display | `screenshots/iphone-medium/` (2622 × 1206), all ten in filename order |
+| iPhone largest display | `screenshots/iphone-large/` (2868 × 1320), all ten in filename order |
+| iPad 13" | `screenshots/ipad-13/` (2752 × 2064), all ten in filename order |
 
-Screenshot order is **Score screamers**, **Pass and move**, **Blitz power ups**, **Road to Glory**, **Bend it**.
-The PNGs are opaque RGB; the [asset manifest](../store-assets/app-store/manifest.json) records dimensions,
-capture context and SHA-256 hashes. The [asset README](../store-assets/app-store/README.md) describes the
-reproduction workflow and [review gallery](../store-assets/app-store/index.html). Contact sheets are review aids
-and must not be uploaded as screenshots. The previous `store-assets/screenshots/` set is superseded.
-
-Screenshots use the current game with Chromium touch emulation, safe-area insets and staged development hooks;
-they are not installed-iOS captures. The short caption band reduces the game viewport height. Creative assets
-use the game's models and poses with a promotional camera. Verify the corresponding gameplay on the approved
-TestFlight build before a public release; native WebKit rendering and performance can differ.
+Order: SCORE SCREAMERS, PICK YOUR SQUAD, RIDE A T REX, WIN THE CUP, BUILD YOUR CLUB, PLAY ON THE MOON, FACE THE PRESS, SURF
+THE PITCH, BEND IT IN, POWER UP. All opaque RGB PNG; `node scripts/store-art/make.mjs manifest` checks every size and hash
+into the [manifest](../store-assets/app-store/manifest.json). The [README](../store-assets/app-store/README.md) says how they
+are made and the [gallery](../store-assets/app-store/index.html) shows them all. They are staged moments of the real game in
+Chromium, not captures from an iPhone, so look at the same moments in the TestFlight build before release.
 
 The app icon comes from the build (`store-assets/ios-app-icon-1024.png`); App Store Connect takes no separate upload.
 

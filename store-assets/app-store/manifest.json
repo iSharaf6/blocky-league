@@ -1,409 +1,470 @@
 {
-  "capturedAt": "2026-10-08T14:36:18.729Z",
-  "method": "Current game renderer and UI in Chromium touch emulation; creative cameras staged separately.",
-  "sources": {
-    "creative": "https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications",
-    "screenshots": "https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications",
-    "guidance": "https://developer.apple.com/app-store/asset-best-practices/"
-  },
+  "made": "2026-12-22T06:10:57.293Z",
+  "by": "scripts/store-art/make.mjs, from the current game",
   "files": [
     {
-      "path": "store-assets/app-store/creative/universal-5244x2950.png",
-      "width": 5244,
-      "height": 2950,
-      "channels": 3,
-      "bytes": 1365083,
-      "sha256": "1dd2022595b81d2153458e6e0fe25f0e6248d76ecc6afee87d36bb8addcbf673",
-      "type": "creative",
-      "placement": "universal-header-search",
-      "wordmark": {
-        "x": 1862,
-        "y": 266,
-        "width": 1520,
-        "height": 497
-      }
+      "path": "store-assets/app-store/screenshots/iphone-large/01-score-screamers.png",
+      "type": "screenshot",
+      "width": 2868,
+      "height": 1320,
+      "bytes": 891001,
+      "sha256": "a99e0405ae27db88a9632eaea70909350db7e95c96178ca13ede91dfbdfcc8d1"
     },
     {
-      "path": "store-assets/app-store/creative/header-3840x1646.png",
-      "width": 3840,
-      "height": 1646,
-      "channels": 3,
-      "bytes": 1031590,
-      "sha256": "0327fc7c43c96738220db481bd711db956443b54185e4f140ebdc8a09f0f1c02",
-      "type": "creative",
-      "placement": "product-page-header",
-      "wordmark": {
-        "x": 1364,
-        "y": 148,
-        "width": 1112,
-        "height": 364
-      }
+      "path": "store-assets/app-store/screenshots/iphone-large/02-pick-your-squad.png",
+      "type": "screenshot",
+      "width": 2868,
+      "height": 1320,
+      "bytes": 548807,
+      "sha256": "c070ad3536325b1c109771d87901927dcf36c6876d36a3f64f320bc9f7cdad25"
     },
     {
-      "path": "store-assets/app-store/creative/search-3840x2560.png",
-      "width": 3840,
-      "height": 2560,
-      "channels": 3,
-      "bytes": 864412,
-      "sha256": "bd4260b05b5118e8dd36ceba5c471dce26f14ab0fbdd3904aa4b3ffe4fa9578a",
-      "type": "creative",
-      "placement": "search-results",
-      "wordmark": {
-        "x": 1364,
-        "y": 230,
-        "width": 1112,
-        "height": 364
-      }
+      "path": "store-assets/app-store/screenshots/iphone-large/03-ride-a-t-rex.png",
+      "type": "screenshot",
+      "width": 2868,
+      "height": 1320,
+      "bytes": 878136,
+      "sha256": "0c8b964cf69b48a9f45844ddd5961549ca623214e823e89689f7be771c86cc3c"
+    },
+    {
+      "path": "store-assets/app-store/screenshots/iphone-large/04-win-the-cup.png",
+      "type": "screenshot",
+      "width": 2868,
+      "height": 1320,
+      "bytes": 1334892,
+      "sha256": "f1f1b504ab7479fa311c7615bd09d2fd986df15b2857f37e9434e714292918fe"
+    },
+    {
+      "path": "store-assets/app-store/screenshots/iphone-large/05-build-your-club.png",
+      "type": "screenshot",
+      "width": 2868,
+      "height": 1320,
+      "bytes": 255512,
+      "sha256": "162607423cbe5fffcf0fae0c46357c8615a57ed3f70beaa0aa135d423a9734d0"
+    },
+    {
+      "path": "store-assets/app-store/screenshots/iphone-large/06-play-on-the-moon.png",
+      "type": "screenshot",
+      "width": 2868,
+      "height": 1320,
+      "bytes": 897731,
+      "sha256": "1942d48ae6599431a65f0810d6886947880e2fe50ff2669d5cf11a1136d9e1fc"
+    },
+    {
+      "path": "store-assets/app-store/screenshots/iphone-large/07-face-the-press.png",
+      "type": "screenshot",
+      "width": 2868,
+      "height": 1320,
+      "bytes": 395335,
+      "sha256": "3c6874907ff025a69396df01d0277f8b17b4e04f9c3816bfc12ac9993ba75f46"
+    },
+    {
+      "path": "store-assets/app-store/screenshots/iphone-large/08-surf-the-pitch.png",
+      "type": "screenshot",
+      "width": 2868,
+      "height": 1320,
+      "bytes": 900536,
+      "sha256": "4cb3ff50709df23818dd088303c6711c493450abbbca413a50a9ae8ee75515a8"
+    },
+    {
+      "path": "store-assets/app-store/screenshots/iphone-large/09-bend-it-in.png",
+      "type": "screenshot",
+      "width": 2868,
+      "height": 1320,
+      "bytes": 541472,
+      "sha256": "44dbf87752ca5ee2351276558e164d83fcdad372daacbf3e9b61d2dc86f0ca77"
+    },
+    {
+      "path": "store-assets/app-store/screenshots/iphone-large/10-power-up.png",
+      "type": "screenshot",
+      "width": 2868,
+      "height": 1320,
+      "bytes": 410749,
+      "sha256": "d9f9981a3fcde68f7ada5ab279a1809bbb9ae7645d238ddf20bcb7b3109eb606"
     },
     {
       "path": "store-assets/app-store/screenshots/iphone-medium/01-score-screamers.png",
+      "type": "screenshot",
       "width": 2622,
       "height": 1206,
-      "channels": 3,
-      "bytes": 329398,
-      "sha256": "b9b8c0034686338d80a4e7613b01f884174311369b23bd534ae1373c8cff39e8",
-      "type": "screenshot",
-      "caption": "SCORE SCREAMERS",
-      "device": "iphone-medium",
-      "safeArea": {
-        "left": 47,
-        "right": 47,
-        "bottom": 21
-      },
-      "gameViewport": {
-        "width": 874,
-        "height": 354,
-        "dpr": 3
-      }
+      "bytes": 761692,
+      "sha256": "2ae2df6bc31956d12da2e974196b85a0191b56d073cf9f19311da45cfb148422"
     },
     {
-      "path": "store-assets/app-store/screenshots/iphone-medium/02-pass-and-move.png",
+      "path": "store-assets/app-store/screenshots/iphone-medium/02-pick-your-squad.png",
+      "type": "screenshot",
       "width": 2622,
       "height": 1206,
-      "channels": 3,
-      "bytes": 235330,
-      "sha256": "afa8691192d112b4f430e93cdc16f7ec9a127b1fb695f0510caba2ef95ac5441",
-      "type": "screenshot",
-      "caption": "PASS AND MOVE",
-      "device": "iphone-medium",
-      "safeArea": {
-        "left": 47,
-        "right": 47,
-        "bottom": 21
-      },
-      "gameViewport": {
-        "width": 874,
-        "height": 354,
-        "dpr": 3
-      }
+      "bytes": 432336,
+      "sha256": "8a90e0eae0a671860f79472c8b1484cb083bde392ad03e142d5f310dca788114"
     },
     {
-      "path": "store-assets/app-store/screenshots/iphone-medium/03-blitz-power-ups.png",
+      "path": "store-assets/app-store/screenshots/iphone-medium/03-ride-a-t-rex.png",
+      "type": "screenshot",
       "width": 2622,
       "height": 1206,
-      "channels": 3,
-      "bytes": 256344,
-      "sha256": "0996e0f8598b0d2b319a7fd8f364aefe5828567c3150579aa211891a1cee673c",
-      "type": "screenshot",
-      "caption": "BLITZ POWER UPS",
-      "device": "iphone-medium",
-      "safeArea": {
-        "left": 47,
-        "right": 47,
-        "bottom": 21
-      },
-      "gameViewport": {
-        "width": 874,
-        "height": 354,
-        "dpr": 3
-      }
+      "bytes": 784540,
+      "sha256": "dc74e87afc6d75c353a7dc8ecaf4b025ebf3aa016f6972de55d531eb320fc3ac"
     },
     {
-      "path": "store-assets/app-store/screenshots/iphone-medium/05-bend-it.png",
+      "path": "store-assets/app-store/screenshots/iphone-medium/04-win-the-cup.png",
+      "type": "screenshot",
       "width": 2622,
       "height": 1206,
-      "channels": 3,
-      "bytes": 425518,
-      "sha256": "c522bb568a8671b61d325dd6b076eb22669fc93bb70e00ec7dcea02d1388647f",
-      "type": "screenshot",
-      "caption": "BEND IT",
-      "device": "iphone-medium",
-      "safeArea": {
-        "left": 47,
-        "right": 47,
-        "bottom": 21
-      },
-      "gameViewport": {
-        "width": 874,
-        "height": 354,
-        "dpr": 3
-      }
+      "bytes": 1196772,
+      "sha256": "b159ebb382cb1d75acc4431ee0ed22f0e1d829b814df667b1d0d076fb0fe0020"
     },
     {
-      "path": "store-assets/app-store/screenshots/iphone-large/01-score-screamers.png",
-      "width": 2868,
-      "height": 1320,
-      "channels": 3,
-      "bytes": 375635,
-      "sha256": "7e9da48d281f15918367cd5784f8308880909a761efa77751e1d58ca74ed0edd",
+      "path": "store-assets/app-store/screenshots/iphone-medium/05-build-your-club.png",
       "type": "screenshot",
-      "caption": "SCORE SCREAMERS",
-      "device": "iphone-large",
-      "safeArea": {
-        "left": 62,
-        "right": 62,
-        "bottom": 21
-      },
-      "gameViewport": {
-        "width": 956,
-        "height": 388,
-        "dpr": 3
-      }
+      "width": 2622,
+      "height": 1206,
+      "bytes": 209437,
+      "sha256": "f0a5aae5368f49bf388580c021fcb91b3e5e6e7c32a773fa4c3ad3586a1227ed"
     },
     {
-      "path": "store-assets/app-store/screenshots/iphone-large/02-pass-and-move.png",
-      "width": 2868,
-      "height": 1320,
-      "channels": 3,
-      "bytes": 267268,
-      "sha256": "b0acb2834230ea6243f4d644ff43233bbbf35fdb7180ec3015024ecf7c892e50",
+      "path": "store-assets/app-store/screenshots/iphone-medium/06-play-on-the-moon.png",
       "type": "screenshot",
-      "caption": "PASS AND MOVE",
-      "device": "iphone-large",
-      "safeArea": {
-        "left": 62,
-        "right": 62,
-        "bottom": 21
-      },
-      "gameViewport": {
-        "width": 956,
-        "height": 388,
-        "dpr": 3
-      }
+      "width": 2622,
+      "height": 1206,
+      "bytes": 781025,
+      "sha256": "3cac5d02bef426b5cd90771a38c2e9905ad33a114a841b4c17f2bb7ab0a88af7"
     },
     {
-      "path": "store-assets/app-store/screenshots/iphone-large/03-blitz-power-ups.png",
-      "width": 2868,
-      "height": 1320,
-      "channels": 3,
-      "bytes": 289833,
-      "sha256": "80ddcad7d0510d9a5cb30cfc32234c777d3bb3b578272eee7bd27c3254aefa49",
+      "path": "store-assets/app-store/screenshots/iphone-medium/07-face-the-press.png",
       "type": "screenshot",
-      "caption": "BLITZ POWER UPS",
-      "device": "iphone-large",
-      "safeArea": {
-        "left": 62,
-        "right": 62,
-        "bottom": 21
-      },
-      "gameViewport": {
-        "width": 956,
-        "height": 388,
-        "dpr": 3
-      }
+      "width": 2622,
+      "height": 1206,
+      "bytes": 352126,
+      "sha256": "b90534da6f3e969ae310f1adee1da7579eb7f6df0435bf4d4f4c6d356dfea11b"
     },
     {
-      "path": "store-assets/app-store/screenshots/iphone-large/05-bend-it.png",
-      "width": 2868,
-      "height": 1320,
-      "channels": 3,
-      "bytes": 480797,
-      "sha256": "6e8e69729dfe43cf215e2a295d55123c09b98d7739ac1c1c2658eb1f6f4c7b1f",
+      "path": "store-assets/app-store/screenshots/iphone-medium/08-surf-the-pitch.png",
       "type": "screenshot",
-      "caption": "BEND IT",
-      "device": "iphone-large",
-      "safeArea": {
-        "left": 62,
-        "right": 62,
-        "bottom": 21
-      },
-      "gameViewport": {
-        "width": 956,
-        "height": 388,
-        "dpr": 3
-      }
+      "width": 2622,
+      "height": 1206,
+      "bytes": 791053,
+      "sha256": "064b7a10951a69eeeb741b765152686ea32cad2e65007842250c0ea489af9f09"
+    },
+    {
+      "path": "store-assets/app-store/screenshots/iphone-medium/09-bend-it-in.png",
+      "type": "screenshot",
+      "width": 2622,
+      "height": 1206,
+      "bytes": 484693,
+      "sha256": "803a55348c3e4f2dc8f4dc062b6d05e61f74a1cdada5340c0b9d7b728bd6e031"
+    },
+    {
+      "path": "store-assets/app-store/screenshots/iphone-medium/10-power-up.png",
+      "type": "screenshot",
+      "width": 2622,
+      "height": 1206,
+      "bytes": 313551,
+      "sha256": "78f9c804ae5fbb805ea716c598a451191931cd363eec4ad757724019a89a1572"
     },
     {
       "path": "store-assets/app-store/screenshots/ipad-13/01-score-screamers.png",
+      "type": "screenshot",
       "width": 2752,
       "height": 2064,
-      "channels": 3,
-      "bytes": 497113,
-      "sha256": "427e1f1d2e0b98ef4bed717114fe893cdef459ebc4a755380b205019a8599ac9",
-      "type": "screenshot",
-      "caption": "SCORE SCREAMERS",
-      "device": "ipad-13",
-      "safeArea": {
-        "left": 0,
-        "right": 0,
-        "bottom": 20
-      },
-      "gameViewport": {
-        "width": 1376,
-        "height": 924,
-        "dpr": 2
-      }
+      "bytes": 812770,
+      "sha256": "cdfdb698404647ecfb93f2d4f6278172b07104e6e7e371859a438ba2633dd1f6"
     },
     {
-      "path": "store-assets/app-store/screenshots/ipad-13/02-pass-and-move.png",
+      "path": "store-assets/app-store/screenshots/ipad-13/02-pick-your-squad.png",
+      "type": "screenshot",
       "width": 2752,
       "height": 2064,
-      "channels": 3,
-      "bytes": 343066,
-      "sha256": "e813b0a68a90c367554f4d07fbf725dce6e15353d4a3688b388718d8e3b1f6d4",
-      "type": "screenshot",
-      "caption": "PASS AND MOVE",
-      "device": "ipad-13",
-      "safeArea": {
-        "left": 0,
-        "right": 0,
-        "bottom": 20
-      },
-      "gameViewport": {
-        "width": 1376,
-        "height": 924,
-        "dpr": 2
-      }
+      "bytes": 501124,
+      "sha256": "351e3222eac1dc4bce543c7506ac864bfa97c82eac1d42f63497c835fc84c1a0"
     },
     {
-      "path": "store-assets/app-store/screenshots/ipad-13/03-blitz-power-ups.png",
+      "path": "store-assets/app-store/screenshots/ipad-13/03-ride-a-t-rex.png",
+      "type": "screenshot",
       "width": 2752,
       "height": 2064,
-      "channels": 3,
-      "bytes": 366222,
-      "sha256": "a998a0a5b363299d17a283584cbf239d234a16671528e23ebb15a1497fb244c0",
-      "type": "screenshot",
-      "caption": "BLITZ POWER UPS",
-      "device": "ipad-13",
-      "safeArea": {
-        "left": 0,
-        "right": 0,
-        "bottom": 20
-      },
-      "gameViewport": {
-        "width": 1376,
-        "height": 924,
-        "dpr": 2
-      }
+      "bytes": 957437,
+      "sha256": "6e3f637d9f021a7d3684311b7e9d26ad1ea74c8c71b4bfd058414e49bf386b5a"
     },
     {
-      "path": "store-assets/app-store/screenshots/ipad-13/05-bend-it.png",
+      "path": "store-assets/app-store/screenshots/ipad-13/04-win-the-cup.png",
+      "type": "screenshot",
       "width": 2752,
       "height": 2064,
-      "channels": 3,
-      "bytes": 548404,
-      "sha256": "755d7260d37355a4db510e0ab24b5e1ea0017e06a2564dc40be53fccf2a70b87",
-      "type": "screenshot",
-      "caption": "BEND IT",
-      "device": "ipad-13",
-      "safeArea": {
-        "left": 0,
-        "right": 0,
-        "bottom": 20
-      },
-      "gameViewport": {
-        "width": 1376,
-        "height": 924,
-        "dpr": 2
-      }
+      "bytes": 1181199,
+      "sha256": "68cb86c0ae7ed56c6eae6f514975e16eee7c0dd72d7d9a922c862fa034ec9246"
     },
     {
-      "path": "store-assets/app-store/screenshots/ipad-13/04-road-to-glory.png",
+      "path": "store-assets/app-store/screenshots/ipad-13/05-build-your-club.png",
+      "type": "screenshot",
       "width": 2752,
       "height": 2064,
-      "channels": 3,
-      "bytes": 276734,
-      "sha256": "26784075f6f00504f49bffe34b1d7e5e5382dfbfdbaed4266008e3f894d9c55a",
+      "bytes": 306285,
+      "sha256": "b2f6d1a445534d4eddd89b4b17e5f4f822e548ab8b25090a648d626d7a96cee5"
+    },
+    {
+      "path": "store-assets/app-store/screenshots/ipad-13/06-play-on-the-moon.png",
       "type": "screenshot",
-      "caption": "ROAD TO GLORY",
-      "device": "ipad-13",
-      "safeArea": {
-        "left": 0,
-        "right": 0,
-        "bottom": 20
-      },
-      "gameViewport": {
-        "width": 1376,
-        "height": 924,
-        "dpr": 2
-      }
+      "width": 2752,
+      "height": 2064,
+      "bytes": 1480430,
+      "sha256": "6b0e493b307b5792814e55af63f7f498fc1503c2a45f7151dcd2f68f90ecf11f"
     },
     {
-      "path": "store-assets/app-store/screenshots/iphone-medium/04-road-to-glory.png",
-      "width": 2622,
-      "height": 1206,
-      "channels": 3,
-      "bytes": 120474,
-      "sha256": "0639bf003bdfcda3a0f6ac53608482bb857b6719f3d3ad53fd270138c79ca3c1",
+      "path": "store-assets/app-store/screenshots/ipad-13/07-face-the-press.png",
       "type": "screenshot",
-      "caption": "ROAD TO GLORY",
-      "captionBand": {
-        "height": 96,
-        "pixelCell": 12
-      },
-      "device": "iphone-medium",
-      "safeArea": {
-        "left": 47,
-        "right": 47,
-        "bottom": 21
-      },
-      "gameViewport": {
-        "width": 874,
-        "height": 370,
-        "dpr": 3
-      }
+      "width": 2752,
+      "height": 2064,
+      "bytes": 501894,
+      "sha256": "351595d1caddbaa0eb2171d7457a92d1af281a527ca54d6fe05effef1d592523"
     },
     {
-      "path": "store-assets/app-store/screenshots/iphone-large/04-road-to-glory.png",
-      "width": 2868,
-      "height": 1320,
-      "channels": 3,
-      "bytes": 163589,
-      "sha256": "559e8c101bdd69a39c37d195bfe44953fc97903ada9ba8d8f7c3f5be7c3776c0",
+      "path": "store-assets/app-store/screenshots/ipad-13/08-surf-the-pitch.png",
       "type": "screenshot",
-      "caption": "ROAD TO GLORY",
-      "captionBand": {
-        "height": 96,
-        "pixelCell": 12
-      },
-      "device": "iphone-large",
-      "safeArea": {
-        "left": 62,
-        "right": 62,
-        "bottom": 21
-      },
-      "gameViewport": {
-        "width": 956,
-        "height": 408,
-        "dpr": 3
-      }
+      "width": 2752,
+      "height": 2064,
+      "bytes": 912556,
+      "sha256": "1dcbac47579110a7425042b7edf08acf609d0ea7da90ad1e059a3caca6ba8c87"
     },
     {
-      "path": "store-assets/app-store/previews/iphone-medium-contact.png",
-      "width": 2136,
-      "height": 698,
-      "channels": 3,
-      "bytes": 725343,
-      "sha256": "0d36386c14c97d5225c17bb4c769466a7a3deff36a7d5e6cb534bf1ebe964a9f",
-      "type": "preview"
+      "path": "store-assets/app-store/screenshots/ipad-13/09-bend-it-in.png",
+      "type": "screenshot",
+      "width": 2752,
+      "height": 2064,
+      "bytes": 594596,
+      "sha256": "2ff376f3721ffddaef766166ac38db919e0272601c5bd4c4645a9f70a19dfcb3"
     },
     {
-      "path": "store-assets/app-store/previews/iphone-large-contact.png",
-      "width": 2136,
-      "height": 698,
-      "channels": 3,
-      "bytes": 731369,
-      "sha256": "712241e3ad0b2991bbc34c58b932fbbc385f1f12bcd3208bf33d6ddfd5ead246",
-      "type": "preview"
+      "path": "store-assets/app-store/screenshots/ipad-13/10-power-up.png",
+      "type": "screenshot",
+      "width": 2752,
+      "height": 2064,
+      "bytes": 492253,
+      "sha256": "eb7034937fc6ec255caf3c5ac9979ec3ed695ca0db6f4ce3ca98ab8606a5ed47"
     },
     {
-      "path": "store-assets/app-store/previews/ipad-13-contact.png",
-      "width": 2136,
-      "height": 1092,
-      "channels": 3,
-      "bytes": 1007559,
-      "sha256": "88da0377b145315a51dd06122f13222f562ae6ecabc42b3ab8ecbfdf87904c67",
-      "type": "preview"
+      "path": "store-assets/screenshots/play-phone/01-score-screamers.png",
+      "type": "screenshot",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 501739,
+      "sha256": "dd3a8efbcd0cbbd4ea750671b4ab48c714d16b6d2bf1e27dc345791faf13f6c5"
+    },
+    {
+      "path": "store-assets/screenshots/play-phone/02-pick-your-squad.png",
+      "type": "screenshot",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 284033,
+      "sha256": "bc66e3f2b4cd6e89b9030076e1c102c7bf5b464b4b5b6d57ce0ee284669446ff"
+    },
+    {
+      "path": "store-assets/screenshots/play-phone/03-ride-a-t-rex.png",
+      "type": "screenshot",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 581851,
+      "sha256": "d8e36a02f4c359d98d9eec7be0d407972700bb5330fe73529b931ff56a2812f7"
+    },
+    {
+      "path": "store-assets/screenshots/play-phone/04-win-the-cup.png",
+      "type": "screenshot",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 377656,
+      "sha256": "a5355d3c0d9da594e9f37aec1ab07f33fb80c0a6a471734b6f2ddd489c84f57d"
+    },
+    {
+      "path": "store-assets/screenshots/play-phone/05-build-your-club.png",
+      "type": "screenshot",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 167671,
+      "sha256": "f138c1632ad5be073523d25ad62d052caed76dfb43271b12922dfc416fdd2296"
+    },
+    {
+      "path": "store-assets/screenshots/play-phone/06-play-on-the-moon.png",
+      "type": "screenshot",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 602864,
+      "sha256": "d5a7ecc849cd59f7e9b286f1e89e4346fc993120e8187fdbf760c32b2a345bd0"
+    },
+    {
+      "path": "store-assets/screenshots/play-phone/07-face-the-press.png",
+      "type": "screenshot",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 235195,
+      "sha256": "3364af3ad14c4fba46466a36b68516b1fc1366ba1bf0d86747fd69cea2b0e065"
+    },
+    {
+      "path": "store-assets/screenshots/play-phone/08-surf-the-pitch.png",
+      "type": "screenshot",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 559060,
+      "sha256": "deb2f66205c9eaa1f63566c03a68763da537490a91ae4b2467cd4dc8c335a049"
+    },
+    {
+      "path": "store-assets/screenshots/play-phone/09-bend-it-in.png",
+      "type": "screenshot",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 370348,
+      "sha256": "eee8c36d3a4d07f659d9993be3a5c4c0a9c4f1e2e6cdcc9ce720d2b7b4fba81c"
+    },
+    {
+      "path": "store-assets/screenshots/play-phone/10-power-up.png",
+      "type": "screenshot",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 278140,
+      "sha256": "bea5fff72b0652256d9b903d44aed834f32df4ee1644ad25805d3b1b88e239eb"
+    },
+    {
+      "path": "store-assets/app-store/creative/universal-5244x2950.png",
+      "type": "poster",
+      "width": 5244,
+      "height": 2950,
+      "bytes": 6627595,
+      "sha256": "203ccdc46c8adff61968248fe2eac286dfcf35ba3c528e85469649e1d11bf969"
+    },
+    {
+      "path": "store-assets/app-store/creative/header-3840x1646.png",
+      "type": "poster",
+      "width": 3840,
+      "height": 1646,
+      "bytes": 3749536,
+      "sha256": "62bb8d9be9fe5c194878f0a8ed75a718bd27cb82120c71f4de1656d2e72ad903"
+    },
+    {
+      "path": "store-assets/app-store/creative/search-3840x2560.png",
+      "type": "poster",
+      "width": 3840,
+      "height": 2560,
+      "bytes": 3745558,
+      "sha256": "166c4cf351c9a524ed47d78818f2ce57568853bef18ef77a890df4b93605b29e"
+    },
+    {
+      "path": "store-assets/google-play-feature-1024x500.png",
+      "type": "poster",
+      "width": 1024,
+      "height": 500,
+      "bytes": 574412,
+      "sha256": "4bc5d76e7a916e04498ca4ee65a3d58873d0f7a9d452998b43f0ce38276817a3"
+    },
+    {
+      "path": "store-assets/keyart-1920x1080.png",
+      "type": "poster",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1671675,
+      "sha256": "f946d2bca709ac46c3c0570363abdb3d02b8e389eb793cabb03c4ef96f5cf94a"
+    },
+    {
+      "path": "store-assets/ios-product-page-1200x630.png",
+      "type": "poster",
+      "width": 1200,
+      "height": 630,
+      "bytes": 736985,
+      "sha256": "8010a4e7bd737ff1df2323bb9a90a1668cfb0c8b9b6f7a5733b7a642cb6e467c"
+    },
+    {
+      "path": "store-assets/blocky-league-logo-1200x630.png",
+      "type": "poster",
+      "width": 1200,
+      "height": 630,
+      "bytes": 736985,
+      "sha256": "8010a4e7bd737ff1df2323bb9a90a1668cfb0c8b9b6f7a5733b7a642cb6e467c"
+    },
+    {
+      "path": "public/og-image.png",
+      "type": "poster",
+      "width": 1200,
+      "height": 630,
+      "bytes": 736985,
+      "sha256": "8010a4e7bd737ff1df2323bb9a90a1668cfb0c8b9b6f7a5733b7a642cb6e467c"
+    },
+    {
+      "path": "store-assets/itch-cover-630x500.png",
+      "type": "poster",
+      "width": 630,
+      "height": 500,
+      "bytes": 342284,
+      "sha256": "a11f96d32b32690689f4488532fb1a7bbbc7b66b24871ffa13ca79d5d9410d4f"
+    },
+    {
+      "path": "store-assets/poki-thumbnail-1024x1024.png",
+      "type": "poster",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 833258,
+      "sha256": "2cf507ed3af2b32ee614fa59e1d7908539604b8f2fdcd582ecc24ce00da4381e"
+    },
+    {
+      "path": "store-assets/gamedistribution-512x512.png",
+      "type": "poster",
+      "width": 512,
+      "height": 512,
+      "bytes": 276585,
+      "sha256": "e9f19cb910a548ef6e84cc003e4106159bef48fbda49b3cde791ba5c91be91f9"
+    },
+    {
+      "path": "store-assets/gamedistribution-512x384.png",
+      "type": "poster",
+      "width": 512,
+      "height": 384,
+      "bytes": 241613,
+      "sha256": "b801c300b9e7f837c62e8074234869b2061727911003954c498ca1ce693185f0"
+    },
+    {
+      "path": "store-assets/gamedistribution-200x120.png",
+      "type": "poster",
+      "width": 200,
+      "height": 120,
+      "bytes": 48590,
+      "sha256": "04f85525703eac1bca352c42cb01b892d79bfc76f9463371bff032a2688874b6"
+    },
+    {
+      "path": "store-assets/gamedistribution-1280x720.png",
+      "type": "poster",
+      "width": 1280,
+      "height": 720,
+      "bytes": 820635,
+      "sha256": "9a5a42c81602a6b3626143ce6fd361d36d59333cecacb1c8a75adf4335c1b39d"
+    },
+    {
+      "path": "store-assets/gamedistribution-1280x550.png",
+      "type": "poster",
+      "width": 1280,
+      "height": 550,
+      "bytes": 727880,
+      "sha256": "b182141671b7402e6f4f9ee337b7a8c6650cecedb602de6fa610f2a5dc4950f9"
+    },
+    {
+      "path": "store-assets/covers/landscape-1920x1080.png",
+      "type": "poster",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1671675,
+      "sha256": "f946d2bca709ac46c3c0570363abdb3d02b8e389eb793cabb03c4ef96f5cf94a"
+    },
+    {
+      "path": "store-assets/covers/portrait-800x1200.png",
+      "type": "poster",
+      "width": 800,
+      "height": 1200,
+      "bytes": 817890,
+      "sha256": "cfaa5cb68224a30f1ff219f571ebc65fb05eeccbd5ebf70260c48e86db28cc5e"
+    },
+    {
+      "path": "store-assets/covers/square-800x800.png",
+      "type": "poster",
+      "width": 800,
+      "height": 800,
+      "bytes": 546282,
+      "sha256": "6164b31580d9150ee047cccf84b2839b44b4f534ba91b33badd259a95a709a64"
     }
   ]
 }

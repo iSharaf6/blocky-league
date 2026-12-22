@@ -194,7 +194,7 @@ a missing file with a procedural placeholder):
 
 | File | Use |
 |---|---|
-| `blocky-league-logo-1200x630.png` | Master horizontal Blocky League logo / social card |
+| `blocky-league-logo-1200x630.png` | The poster as a card |
 | `ios-app-icon-1024.png` | Apple App Store icon source (opaque 1024×1024; Apple applies the corner mask) |
 | `ios-product-page-1200x630.png` | iOS product-page / campaign key art |
 | `google-play-icon-512.png` | Google Play icon source (safe-zone composition) |
@@ -205,9 +205,11 @@ a missing file with a procedural placeholder):
 | `poki-thumbnail-1024x1024.png` | Poki static thumbnail (≥ 628×628, full bleed, no text) |
 | `gamedistribution-512x512.png`, `-512x384.png`, `-200x120.png` | GameDistribution's mandatory thumbnails |
 | `itch-cover-630x500.png` | itch.io cover image |
-| `keyart-1920x1080.png` | Key art for your own site and social posts (the horizontal lockup over the same moment as the covers) |
+| `keyart-1920x1080.png` | Key art for your own site and social posts |
 | `gamedistribution-1280x720.png`, `-1280x550.png` | GameDistribution's optional banner sizes |
-| `screenshots/{ios-6.9,ios-6.5,ipad-13,play-phone,play-tablet-7}/` | App Store and Google Play screenshots (docs/BRAND.md) |
+| `app-store/screenshots/{iphone-large,iphone-medium,ipad-13}/` | App Store screenshots, ten each (store-assets/app-store/README.md) |
+| `screenshots/play-phone/` | Google Play screenshots, phone and tablets |
+| `covers/` | The poster in CrazyGames' three sizes, not in use |
 | `logo/` | The logo as transparent PNGs and SVGs, and on sky |
 | `public/og-image.png` (1200×630) | Social link preview for the web build |
 

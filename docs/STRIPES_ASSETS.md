@@ -1,5 +1,9 @@
 # Blue and red stripes in the art (12 December 2026)
 
+**22 December 2026:** every store picture in `store-assets/` was made again without the stripes (`scripts/store-art/`), and the
+old screenshots and `scripts/capture-app-store.mjs` are gone. What is left with the old kit is history: the October campaign and
+the copies under `release/`.
+
 FC Barcelona's lawyers, through CrazyGames, say blue and garnet vertical stripes infringe their EU trade mark
 001526441. The owner: "please do remove any combo of blue and red stripes in the game".
 

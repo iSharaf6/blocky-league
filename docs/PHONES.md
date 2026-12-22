@@ -73,7 +73,8 @@ For every later upload raise `phone.build` in `package.json` by one first.
 
 3. On GitHub, Settings, Secrets and variables, Actions: `ANDROID_KEYSTORE_B64` (the file, from `base64 -i upload.keystore`)
    and `ANDROID_KEYSTORE_PASSWORD`. The **Android app** workflow then makes a signed `app-release.aab` to upload to Play.
-4. Store listing art is in `store-assets/`: `google-play-icon-512.png`, `google-play-feature-1024x500.png`, `screenshots/`.
+4. Store listing art is in `store-assets/`: `google-play-icon-512.png`, `google-play-feature-1024x500.png`, `screenshots/play-phone/`
+   (the same ten for the phone and both tablets).
 5. Target audience: children can play, so answer the Families questions that way. The app asks for no advertising id
    and only ever requests child-directed, G-rated, non-personalised ads.
 
