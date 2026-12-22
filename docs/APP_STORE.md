@@ -10,9 +10,9 @@ Apple is enabled, while Google setup and console achievements are still in progr
 - **Monetization interfaces:** Google AdMob ads (rewarded and between matches) and in-app purchases (gem packs,
   Starter Pack, NO ADS, Club Pass, Coin Doubler, PRO bundle). The design is docs/ECONOMY.md (economy v3).
 - **Game Center:** 21 achievement definitions and four leaderboard definitions are prepared; console configuration and native device verification remain pending.
-- **Uploaded build:** version **1.0**, build **7**, bundle id **com.calynx.blockyleague**, iOS 15 and later, iPhone and iPad.
+- **Uploaded build:** version **1.0**, build **8** (22 December 2026), attached to version 1.0 in App Store Connect, bundle id **com.calynx.blockyleague**, iOS 15 and later, iPhone and iPad.
 
-## Current TestFlight build — 9 October 2026
+## TestFlight testers' build: 7, 9 October 2026
 
 App Store Connect app ID: `6819288055`. Version **1.0 (7)** is uploaded, processed and **Approved** for external
 TestFlight testing. It is the only build in the private **Kareem First Beta** group, which has zero testers,
@@ -50,9 +50,10 @@ Seen saved on the page, both English (US) and English (Australia). Nothing has b
 
 | Part | State |
 |---|---|
+| Build | **8**, uploaded and processed 22 December 2026, attached in place of build 7. No tester group has it |
 | Names, subtitles, promotional text, descriptions, keywords, URLs | In, the December words |
 | Header and search pictures | In: the roaring striker and the ball on fire (`creative/`), checked in Apple's Device Preview on iPhone and iPad |
-| Screenshots | In: ten each for iPhone medium, iPhone large and iPad 13"; Australia uses the same ones |
+| Screenshots | In: ten each for iPhone medium, iPhone large and iPad 13"; Australia uses the same ones. All in the framed look: checker colour, title on top, the game in a rounded frame |
 | Price and countries | Free. 174 countries, all but China mainland, which wants a security assessment and an AI declaration first |
 | Privacy policy | In, both languages |
 | Age rating | In: 9+ in 171 countries, 12+ Vietnam, 16+ Australia and Brazil, All in Korea |
@@ -61,9 +62,9 @@ Seen saved on the page, both English (US) and English (Australia). Nothing has b
 
 Still to do before **Add for Review**:
 
-1. Build 8, with real AdMob ids in `src/platform/adUnits.json`. The draft still has build 7.
+1. Build 9, with real AdMob ids in `src/platform/adUnits.json`. Build 8 shows Google's test ads, so it must not be the one submitted.
 2. The in-app products ([PHONES.md](PHONES.md), section 2). None exist yet, and a product id can never be used twice.
-3. The owner: Apple's updated developer agreement; the App Review contact's name, phone and email (Apple will not save the
+3. The owner: the App Review contact's name, phone and email (Apple will not save the
    reviewer notes without them); Publish on App Privacy; the content rights declaration; the final submit.
 
 ## How the app makes money
