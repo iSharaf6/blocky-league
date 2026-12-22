@@ -19,7 +19,7 @@ Never tap your own real ads to test them: Google closes accounts for it. Test wi
 
 ## 2. The 21 products
 
-Create them with **exactly** these ids in App Store Connect and in Play Console. An id can never be reused.
+**App Store Connect: done, 22 December 2026** (all 21). Play Console: still to do, with **exactly** these ids. An id can never be reused.
 
 | Id | Type (Apple / Google) | Price | What it is |
 |---|---|---|---|

@@ -63,7 +63,9 @@ Seen saved on the page, both English (US) and English (Australia). Nothing has b
 Still to do before **Add for Review**:
 
 1. Build 9, with real AdMob ids in `src/platform/adUnits.json`. Build 8 shows Google's test ads, so it must not be the one submitted.
-2. The in-app products ([PHONES.md](PHONES.md), section 2). None exist yet, and a product id can never be used twice.
+2. The 21 in-app products exist since 22 December 2026, each with its price, 174 countries, name, description, shop picture and
+   note, and each opened again afterwards to check. Status: Prepare for Submission. The first ones must go to review **together
+   with the app version**, so add all 21 to the same submission.
 3. The owner: the App Review contact's name, phone and email (Apple will not save the
    reviewer notes without them); Publish on App Privacy; the content rights declaration; the final submit.
 
@@ -130,10 +132,9 @@ public-release work. TestFlight approval does not approve a public App Store ver
    - Bundle ID `com.calynx.blockyleague`, SKU `blocky-league-ios`.
 
    Then:
-   - **In-App Purchases:** create the ten products in the table below (the same as docs/MONETIZATION.md section 1:
-     ids, types, prices). Each needs a display name, a description and a review screenshot. Use a screenshot of the
-     shop's STORE tab from the simulator. The four coin packs of the old economy (`bl.coins.*`) are gone: if any
-     was already created, leave it out of the version (an id can never be reused, so do not delete and recreate).
+   - **In-App Purchases:** the 21 products below, as they stand in App Store Connect. The ids, types and prices are the game's own
+     (`src/platform/iap.ts`). An id can never be changed or used again, so never delete one. The four coin packs of the old
+     economy (`bl.coins.*`) are gone.
 
      | Product ID | Type | Price (US$) | Display name | Description |
      |---|---|---|---|---|
@@ -142,11 +143,22 @@ public-release work. TestFlight approval does not approve a public App Store ver
      | `bl.gems.500` | Consumable | 4.99 | 600 Gems | 500 gems and 100 bonus gems. |
      | `bl.gems.1000` | Consumable | 9.99 | 1,300 Gems | 1,000 gems and 300 bonus gems. |
      | `bl.gems.2000` | Consumable | 19.99 | 3,000 Gems | 2,000 gems and 1,000 bonus gems. |
-     | `bl.starter` | Non-Consumable | 1.99 | Starter Pack | 2,000 coins, 150 gems and the Gold ball. One time only. |
-     | `bl.noads` | Non-Consumable | 3.99 | No Ads | No ad breaks between matches. |
-     | `bl.pass` | Consumable | 3.99 | Club Pass | Permanent Club Pass for the selected Journey: coins, gems and six identity pieces on its 30 tiers. |
+     | `bl.starter` | Non-Consumable | 1.99 | Starter Pack | 2,000 coins, 300 gems and the gold ball. |
+     | `bl.noads` | Non-Consumable | 3.99 | No Ads | Removes full screen ads. Reward ads stay optional. |
+     | `bl.pass` | Consumable | 3.99 | Club Pass | The Club Pass awards for one 30 day season. |
      | `bl.doubler` | Non-Consumable | 4.99 | Coin Doubler | Every match pays double coins, for good. |
-     | `bl.pro` | Non-Consumable | 9.99 | Pro Bundle | No Ads, the Coin Doubler and 600 gems in one. |
+     | `bl.pro` | Non-Consumable | 9.99 | Pro Bundle | No ads, double match coins for good and 600 gems. |
+     | `bl.set.champion` | Non-Consumable | 6.99 | Champion Set | A team of gold statues, 6 more looks and 300 gems. |
+     | `bl.set.galaxy` | Non-Consumable | 9.99 | Galaxy Set | Moon stadium, astronaut team, 6 more looks, 300 gems. |
+     | `bl.set.neon` | Non-Consumable | 9.99 | Neon Nights Set | Neon City stadium, robot team, 6 more looks, 300 gems. |
+     | `bl.set.dino` | Non-Consumable | 9.99 | Dino Set | Volcano island, dinosaur team, 6 more looks, 300 gems. |
+     | `bl.set.deepsea` | Non-Consumable | 9.99 | Deep Sea Set | Sea bed stadium, shark team, 6 more looks, 300 gems. |
+     | `bl.set.candy` | Non-Consumable | 9.99 | Candy Set | Candy Land, gingerbread team, 6 more looks, 300 gems. |
+     | `bl.set.castle` | Non-Consumable | 9.99 | Kingdom Set | Castle stadium, knights, dragon, throne and 300 gems. |
+     | `bl.set.pirate` | Non-Consumable | 6.99 | Pirate Set | Pirate team, 2 celebrations, goal song and 300 gems. |
+     | `bl.set.alien` | Non-Consumable | 6.99 | Alien Set | Alien team, celebration, goal song and 300 gems. |
+     | `bl.set.rock` | Non-Consumable | 6.99 | Skeleton Set | Skeleton team, celebration, goal song and 300 gems. |
+     | `bl.set.showstopper` | Non-Consumable | 4.99 | Showstoppers | T Rex ride, golden throne, DJ drop and jetpack. |
 
      Review notes for each gem pack: "Gems are the premium currency. They never buy anything random: every use is a
      stated outcome at a shown price (finish a stadium build, replay a lost cup tie, a Scouting Network tier, coins
