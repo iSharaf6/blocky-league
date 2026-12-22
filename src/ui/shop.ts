@@ -61,7 +61,7 @@ import { careerState, clubCreate, closeMeta, esc, fmt, mountMeta, onMetaClose, o
 import { openMarket } from './market';
 import { shirtArt } from './menus';
 import { NO_AD_TEXT, adIcon, pixelIcon } from './pixelIcons';
-import { devPortal, nativePlatform } from '../platform/native';
+import { devPortal, inNativeApp, nativePlatform } from '../platform/native';
 import { faceHtml, hydrateFaces } from './preview';
 import { unveilSignings, unveilWhere } from './signingUnveil';
 import { ShopStage, type StageClub, type StageShow, type StageWear } from './shopStage';
@@ -491,8 +491,8 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
       <div class="sh-foot">
         ${iap.storefront ? `<button class="btn btn-white sh-restore" data-a="restore" ${off}>${busy === 'restore' ? 'ONE MOMENT' : 'RESTORE'}</button>` : ''}
         <p class="sh-fine">${iap.storefront && !iap.available ? '<b>STORE NOT READY YET.</b> ' : ''}No cash value. Gems and coins never buy anything random. Signature items are cosmetic.${
-          // (ONLINE is in the web builds only: a portal has no such mode to speak of.)
-          import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || (import.meta.env.DEV && devPortal()) ? '' : ' Online friendlies use preset teams.'}</p>
+          // (ONLINE is in the web builds only: a portal and the phone app have no such mode to speak of.)
+          import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || (import.meta.env.DEV && devPortal()) || inNativeApp() ? '' : ' Online friendlies use preset teams.'}</p>
       </div>`;
   };
 

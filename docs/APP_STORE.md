@@ -44,28 +44,26 @@ and OAuth secret are configured and its public build flag is enabled. Game Cente
 product configuration remain pending; guest gameplay and local saving are available. No public App Store version
 has been submitted.
 
-## Applied listing draft — 9 October 2026
+## The listing draft in App Store Connect, 22 December 2026
 
-The authenticated App Store Connect session saved the English (US) and English (Australia) names and subtitles
-shown below, plus version 1.0 promotional text, description, keywords, support and marketing URLs. Games > Sports
-and Casual are saved. Build **1.0 (7)** is attached to the version draft. These changes remain an unpublished
-App Store listing; external TestFlight approval is a separate status.
+Seen saved on the page, both English (US) and English (Australia). Nothing has been submitted.
 
-The English (US) header and search creative are accepted, each with one asset in its slot. English (Australia)
-explicitly uses those English (US) creative assets. The age questionnaire is saved with the observed regional
-ratings documented below. The owner's content-rights declaration remains unset.
+| Part | State |
+|---|---|
+| Names, subtitles, promotional text, descriptions, keywords, URLs | In, the December words |
+| Header and search pictures | In: the roaring striker and the ball on fire (`creative/`), checked in Apple's Device Preview on iPhone and iPad |
+| Screenshots | In: ten each for iPhone medium, iPhone large and iPad 13"; Australia uses the same ones |
+| Price and countries | Free. 174 countries, all but China mainland, which wants a security assessment and an AI declaration first |
+| Privacy policy | In, both languages |
+| Age rating | In: 9+ in 171 countries, 12+ Vietnam, 16+ Australia and Brazil, All in Korea |
+| Paid Apps Agreement, bank, tax | Active (seen on the Business page) |
 
-English (US) has five accepted screenshots in each of the medium iPhone, largest iPhone and iPad 13-inch slots,
-in filename order 01–05. The final phone career captures use a thinner caption band so the complete fixture
-reward line and bottom controls fit. English (Australia) displays those same five final screenshots per slot
-through **Using Existing Assets**; its custom upload count is zero because the English (US) assets are inherited.
+Still to do before **Add for Review**:
 
-The final local export pack has three creative assets, fifteen screenshots and three review contact sheets.
-Independent validation matched all 21 files to their manifest dimensions, opaque RGB channels, byte counts and
-SHA-256 hashes. The screenshot captions and all three device contact sheets were inspected against the game's
-features, and all three career captures were checked at original resolution. The final manifest timestamp is
-`2026-10-08T14:36:18.729Z` (9 October in Australia/Sydney). The app icon is byte-identical to the native build's
-1024-pixel source icon.
+1. Build 8, with real AdMob ids in `src/platform/adUnits.json`. The draft still has build 7.
+2. The in-app products ([PHONES.md](PHONES.md), section 2). None exist yet, and a product id can never be used twice.
+3. The owner: Apple's updated developer agreement; the App Review contact's name, phone and email (Apple will not save the
+   reviewer notes without them); Publish on App Privacy; the content rights declaration; the final submit.
 
 ## How the app makes money
 
@@ -169,9 +167,9 @@ public-release work. TestFlight approval does not approve a public App Store ver
 | Subtitle (30 max) | Voxel soccer. Build your club. (English AU, 30); Voxel football. Build a club. (English US, 29) |
 | Category | Games. Subcategories: Sports, then Casual (live App Store Connect picker checked 9 October 2026; Arcade is absent) |
 | Content rights | Unset in live App Store Connect (dialog canceled 9 October 2026); the owner's content-rights declaration remains pending. |
-| Age rating | Live questionnaire saved 9 October 2026: advertising Yes; infrequent cartoon/fantasy violence; Loot Boxes Yes for randomized scout cards. Native chat, UGC, unrestricted web access, gambling and contests No. Observed live ratings: **9+ in 171 countries**, **12+ Vietnam**, **16+ Australia and Brazil**, **All in Korea**. |
+| Age rating | Live questionnaire saved 22 December 2026: advertising Yes; infrequent cartoon/fantasy violence; infrequent guns or other weapons (the ninjas' swords, a cannon in one celebration); location sharing and dating No; Loot Boxes Yes for randomized scout cards. Native chat, UGC, unrestricted web access, gambling and contests No. Observed live ratings: **9+ in 171 countries**, **12+ Vietnam**, **16+ Australia and Brazil**, **All in Korea**. |
 | Copyright | 2026 Calynx |
-| Price | Free, all countries |
+| Price | Free, 174 countries (not China mainland) |
 | Sign-in required for review | No |
 
 **Age-rating evidence:** `src/meta/shop.ts` `openPack` spends 1 Scout Ticket for a Scout Pack or 3 for an Elite Pack; `rollPack` draws a randomized functional player card. The daily free pack is also randomized. Source checks confirm that tickets come from the initial save grant, daily challenges and gifts; they cannot be purchased with money, gems or coins, and the paid Club Pass does not grant them. Odds are displayed before opening.
@@ -350,17 +348,8 @@ Club Journey IDs submit no score to it. Keep its existing live ID and definition
 
 ## Notes for the reviewer (App Review Information)
 
-> Blocky League is a single-player football game. No account or login is needed. The app is landscape only on iPhone and iPad.
->
-> To start: tap TAP TO PLAY, then LEARN THE BASICS (three practice drills) or QUICK MATCH, then KICK OFF. Move with the left thumbstick; pushing it fully sprints. The buttons on the right pass, shoot and tackle.
->
-> ROAD TO GLORY, MOMENTS, CLUB RUN and BLITZ unlock after you score your first goal in any match.
->
-> Ads (Google AdMob, family-rated, child-directed, no tracking): optional rewarded videos (SHOP, STORE: FREE COINS and FREE GEMS; "double" offers at full time and on the daily gift; a replay of a lost cup tie; a new daily deal), each capped per day, and an occasional full-screen ad before a later kick-off. Ad breaks wait until all full-time scenes finish and at least eight seconds have passed on the results screen; an immediate rematch skips the ad. No ad interrupts play or half time.
->
-> In-app purchases are in SHOP, STORE: five gem packs (the first buy of each pays double), a Starter Pack, NO ADS (removes the full-screen ads), the Club Pass (a permanent paid track for the selected Club Journey, also shown in BADGES, JOURNEYS), the Coin Doubler and the PRO bundle, with RESTORE PURCHASES. Gems are also earned by playing. Gems buy only stated outcomes at a shown price, each confirmed with one tap: coins at a fixed rate, finishing a stadium build, a replay of a lost cup tie, a Scouting Network tier (a guaranteed prospect quality, never a chance), the Club Pass. Player scout packs in SHOP, SCOUT cost Scout Tickets, which are earned by playing and can't be bought with money, gems or coins; their odds are shown.
->
-> Game Center achievements and leaderboards may be unavailable while their console configuration is completed. The native purchase interface can also be unavailable until its products are configured. Core guest gameplay remains available. After some wins the app may show Apple's own rating prompt.
+The words are in [app-review-notes.txt](../store-assets/app-store/metadata/app-review-notes.txt), written for build 8. Paste
+them once the contact's name, phone and email are in.
 
 For build 7 beta review, use the current [TestFlight review notes](../store-assets/app-store/metadata/testflight-review-notes.txt),
 which also disclose earned-ticket randomized packs and the observed age ratings. Recheck service status before a

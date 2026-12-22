@@ -23,10 +23,20 @@ PITCH, BEND IT IN, POWER UP. All are opaque RGB PNG. `previews/` and `index.html
 
 Everything in them is in the game. The celebrations, the squads and the moon are cosmetics from the shop and the club (coins
 earned by playing buy them); the screenshots with buttons are the real touch layout with a phone's own safe areas. The
-moments are staged with the dev hooks and shot in Chromium, not on a device. The banners are the
+moments are staged with the dev hooks and shot in Chromium, not on a device. The web shops' and Google Play's banners are the
 owner's CrazyGames cover (our striker, the keeper at full stretch, the ball going in), staged again in the real game at
-each size. Apple crops its two (an upright phone shows the middle three fifths of the header), so those keep him, the keeper,
-the ball and the title in the middle.
+each size.
+
+Apple's three (`creative/`) are their own picture, `shots.charge`: the striker roaring, the ball on fire coming out of the
+screen, two team mates charging in behind. What Apple's own Device Preview shows of them (measured 22 December 2026):
+
+| Picture | iPhone, upright | iPad |
+|---|---|---|
+| Header | the middle 78% of its width, with round buttons over both top corners | the full width, but only the middle 60% of its height |
+| Search results | whole | whole |
+
+So in the header every face and the ball sit between 21% and 79% down, and there is no title: an iPad would cut it in half,
+and the app's name is printed right under it.
 
 The squads, the T Rex and the stadium worlds are only in the phone apps, so a picture for CrazyGames or Poki must never
 show them: a cover must not promise what that build does not sell.

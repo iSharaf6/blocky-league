@@ -45,9 +45,32 @@ export const shots = {
       a.w.scene.traverse((o) => { if (o.name === 'photographers') o.visible = false; }); }, v);
     await p.evaluate(`(${camAt})(${JSON.stringify(v.cam)})`); return p;
   },
+  /**
+   * The App Store banners: our striker roaring, the ball on fire coming out of the picture, two team mates charging in behind.
+   * v.men: [player, x, z from the goal, facing, face, legs]; v.ball: [x, y, z, size]; v.from: where the fire starts; v.cam as cover's, then the tilt.
+   */
+  async charge(b, v) {
+    const p = await open(b, { ...v, top: 0, q: 'quick=1&level=4&tod=day&wear=ball:classic' }); await hideUi(p);
+    await p.evaluate(async (v) => { const a = __art, { bl, s, place, open: go, HALF_L } = a, G = -HALF_L; a.freeze(); bl.step(760); const m = s.match; go(); a.full();
+      m.players.forEach((q, i) => place(i, 0, 25 + i, 0)); const [bx, by, bz, size] = v.ball;
+      v.men.forEach(([i, x, z, f, , run], n) => { place(i, G + x, z, f); const q = m.players[i]; if (n) { q.runPhase = run; q.vel.x = Math.cos(f) * 6; q.vel.z = -Math.sin(f) * 6; } else Object.assign(q, { state: 'kick', stateT: 0.27, kickT: 0.45, kickLeg: 1 }); });
+      m.ball.owner = -1; m.ball.lastTouch = v.men[0][0]; Object.assign(m.ball.pos, { x: G + bx, y: by, z: bz }); m.ball.vel.x = m.ball.vel.y = m.ball.vel.z = 0;
+      const { setCharacterFill, voxelMaterial } = await __imp('/src/render/characters.ts'); setCharacterFill(0.36); const { faceGeometry } = await __imp('/src/render/sceneStage.ts'); const { SKIN } = await __imp('/src/render/palette.ts'); const V = await __imp('/src/render/voxel.ts');
+      a.w.sunOffset.set(36, 38, -24); a.w.setShadowSize(16); a.w.focusShadows(G + 5, 0); a.refresh();
+      ['marker', 'rivalRing', 'markerRing', 'arrow', 'powerBar', 'targetRing', 'aim', 'pipFill', 'pipEdge', 'passBar', 'passFill', 'passRing', 'passArrow', 'landingRing', 'reticle', 'nameTag'].forEach((k) => { if (s.view[k]) s.view[k].visible = false; }); s.view.setTeamRings(false); s.view.setMarkerVisible(false); s.view.referee.group.visible = false;
+      s.view.ball.scale.setScalar(size); s.view.ball.rotation.set(0.8, 0.2, 0.35); m.players.forEach((q, i) => { if (!v.men.some((x) => x[0] === i)) s.view.players[i].group.visible = false; });
+      v.men.forEach(([i, , , , mood], n) => { const g = s.view.players[i], hd = g.rig.head; if (!n) { hd.rotation.y += 0.2; g.rig.legR.rotation.set(0, 0, 0.7); } g.group.updateMatrixWorld(true);
+        const me = new hd.constructor(faceGeometry(mood, SKIN[m.players[i].def.look.skin % SKIN.length]), voxelMaterial ?? V.voxelMaterial); me.matrixAutoUpdate = false; me.matrix.copy(hd.matrixWorld); me.frustumCulled = false; a.w.scene.add(me); me.updateMatrixWorld(true); });
+      s.effects.clear(); const o = s.view.ball.position, [fx, fy, fz] = v.from, k = 0.62;
+      for (let i = 0; i < 210; i++) { const t = (i + 1) / 216, j = (q) => Math.sin(i * 12.9898 + q * 7.7) * (0.03 + 0.3 * t * t) * k; s.effects.trailBit(G + fx + (o.x - G - fx) * t + j(1), fy + (o.y - fy) * t + j(2), fz + (o.z - fz) * t + j(3), [0xffd23a, 0xff8a2b, 0xfff3b0, 0xe8443a, 0xffb52e][i % 5], (0.04 + 0.17 * t * (0.6 + 0.4 * Math.sin(i * 5.1))) * k, 1); }
+      s.effects.update(0.03); a.w.scene.traverse((q) => { if (q.name === 'photographers') q.visible = false; });
+      const c = a.w.camera, [x, y, z, tx, ty, tz, fov, tilt] = v.cam; c.position.set(G + x, y, z); c.lookAt(G + tx, ty, tz); c.rotateZ(tilt); c.fov = fov; c.updateProjectionMatrix(); a.w.render(); }, v); return p;
+  },
   async trex(b, v) {
     const p = await match(b, v, 'tod=day&wear=celebration:trexride,look:squadshark,ball:classic'); await hideUi(p);
-    await p.evaluate(() => { __art.freeze(); __bl.step(420); __art.score(); __bl.step(224); __art.full(); __art.w.render(); }); return p;
+    await p.evaluate(() => { __art.freeze(); __bl.step(420); __art.score(); __bl.step(224); __art.full();
+      // (Without its roar's rings of sound: in a still they read as a scribble.)
+      __art.s.view.celeb.props.rings.clear(); __art.w.render(); }); return p;
   },
   async moon(b, v) {
     const p = await match(b, v, 'tod=night&wear=celebration:jetpack,look:squadastro,decor:worldmoon,ball:classic'); await hideUi(p);

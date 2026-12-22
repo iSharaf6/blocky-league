@@ -2,11 +2,10 @@
 
 Rewritten 22 December 2026 for version 1.0, build 8, to say what the new screenshots show. These files are ready to paste into App Store Connect; they do not change the live listing. `metadata.json` is a reference manifest, not an App Store Connect API request.
 
-**Not in App Store Connect yet.** What is saved there is the October text. That session saved both locales' names and subtitles, version 1.0 promotional text,
-descriptions, keywords, support and marketing URLs on 9 October 2026. Games > Sports and Casual were saved.
-Build 1.0 (7) is attached to the App Store version draft and approved separately for external TestFlight testing;
-no public App Store version has been submitted. See [APP_STORE.md](../../../docs/APP_STORE.md) for live artwork,
-age-rating and private beta status. The source files remain the copy reference rather than a publishing mechanism.
+**In the App Store Connect draft since 22 December 2026**, both languages, seen saved on the page. The exception is
+`app-review-notes.txt`: Apple will not save the reviewer notes until the App Review contact's name, phone and email are in,
+and those are the owner's to type. Nothing has been submitted. The build on the draft is still 1.0 (7); it needs build 8.
+See [APP_STORE.md](../../../docs/APP_STORE.md) for the rest of the draft.
 
 | Field | English (Australia) | English (US) | Limit |
 |---|---|---|---|
@@ -26,7 +25,7 @@ The native app hides online friendlies and goal-clip downloads. Public copy omit
 
 Each locale folder contains `name.txt`, `subtitle.txt`, `promotional-text.txt`, `description.txt` and `keywords.txt`. Trim the final newline when pasting single-line fields. The same values and counts are in `metadata.json`.
 
-`testflight-beta-description.txt` goes in TestFlight > Test Information > Beta App Description. `testflight-what-to-test.txt` goes in the selected build's What to Test field. `testflight-review-notes.txt` is for TestFlight App Review notes. Keep the beta service-status sentence current when native purchases, Game Center and Apple sign-in have been verified. The feedback email is `calynx@zohomail.com.au`; reviewer contact details belong to the developer, not the first tester.
+`app-review-notes.txt` goes in the version page's App Review Information > Notes. `testflight-beta-description.txt` goes in TestFlight > Test Information > Beta App Description. `testflight-what-to-test.txt` goes in the selected build's What to Test field. `testflight-review-notes.txt` is for TestFlight App Review notes. Keep the beta service-status sentence current when native purchases, Game Center and Apple sign-in have been verified. The feedback email is `calynx@zohomail.com.au`; reviewer contact details belong to the developer, not the first tester.
 
 ## Verification and sources
 

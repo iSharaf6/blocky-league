@@ -49,14 +49,16 @@ const LOOK = {
   box: { man: [7.35, 1.05, -0.42], cam: [10.85, 0.6, 0.15, 0, 2.6, -0.55, 52], word: [0.62, 0.04, 0.2] },
 };
 /**
- * Apple crops its two banners on an upright phone (the middle three fifths of the width) and an iPad, so these keep him, the
- * keeper, the ball and the title inside Apple's safe area: 43% by 40% of the header, 56% by 40% of the search picture.
+ * Apple's banners (shots.charge). As its own preview shows them: an upright iPhone cuts the header to the middle 78% of its width
+ * and puts buttons over its two top corners; an iPad cuts it to the middle 60% of its height. So every face and the ball sit
+ * between 21% and 79% down, and the header has no title: it would be cut in half on an iPad, and the app's name is right under it.
+ * The search picture is shown whole.
  */
 const APPLE = {
-  header: { man: [7.75, 1.42, -0.36], cam: [11.6, 0.6, 0.15, 0, 2.6, 0.05, 45], word: [0.568, 0.22, 0.175] },
-  search: { man: [7.0, 1.34, -0.36], cam: [10.85, 0.6, 0.15, 0, 2.75, 0.05, 60], word: [0.6, 0.245, 0.135] },
-  universal: { man: [7.0, 1.2, -0.36], cam: [10.85, 0.6, 0.15, 0, 2.7, 0.05, 56], word: [0.585, 0.215, 0.15] },
+  header: { men: [[9, 8.1, 0.8, -0.48, 'shout'], [10, 6.3, 3.05, -0.3, 'joy', 0.6], [8, 6.0, -3.3, 0.05, 'joy', 0.4]], ball: [8.8, 1.2, -0.74, 1.1], from: [8.4, 0.5, 0.22], cam: [10.85, 0.8, 0.02, 0, 3.5, 0, 52, 0.03] },
+  search: { men: [[9, 8.15, 0.72, -0.48, 'shout'], [10, 6.4, 2.5, -0.3, 'joy', 0.6], [8, 6.1, -2.75, 0.05, 'joy', 0.4]], ball: [8.85, 1.5, -0.7, 1.2], from: [8.4, 0.5, 0.22], cam: [10.85, 0.85, 0.02, 0, 1.68, 0, 57, 0.03], word: [0.5, 0.68, 0.28] },
 };
+APPLE.universal = { ...APPLE.header, cam: [10.85, 0.8, 0.02, 0, 2.9, 0, 55, 0.03] };
 const lookFor = (w, h, f = '') => APPLE[(/creative\/(\w+)/.exec(f) ?? [])[1]] ?? (w / h > 2.2 ? LOOK.wide : w / h > 2 ? LOOK.play : w / h > 1.6 ? LOOK.land : w / h > 1.42 ? LOOK.photo : LOOK.box);
 const WORDMARK = uri(readFileSync(ROOT + 'store-assets/logo/blocky-league-wordmark.svg'), 'svg+xml');
 /** Every banner and cover: file, width, height, { bare: no lettering }. */
@@ -76,8 +78,8 @@ if (what === 'banners') {
   await pool(BANNERS.filter(([f]) => which === 'all' || which.split(',').some((q) => f.includes(q))), async ([file, w, h, o]) => {
     // (Drawn at least 1311 wide, whatever the size asked for, so that the small ones are the same picture made smaller.)
     const dpr = Math.max(1, w / 1311), k = Math.max(1, 1311 / w), cw = Math.round((w * k) / dpr), ch = Math.round((h * k) / dpr), look = lookFor(w, h, file);
-    const p = await shots.cover(b, { ...COVER, ...look, w: cw, h: ch, dpr }); const raw = await p.screenshot({ type: 'png' }); await p.context().close(); const [x, y, t] = look.word;
-    const buf = await render(b, `<img src="${uri(raw)}" style="position:absolute;inset:0;width:100%;height:100%">${o?.bare ? '' : `<img src="${WORDMARK}" style="position:absolute;left:${x * cw}px;top:${y * ch}px;height:${t * ch}px;transform:translateX(-50%)">`}`, cw, ch, dpr);
+    const p = await (look.men ? shots.charge(b, { ...look, side: 0, bottom: 0, w: cw, h: ch, dpr }) : shots.cover(b, { ...COVER, ...look, w: cw, h: ch, dpr })); const raw = await p.screenshot({ type: 'png' }); await p.context().close(); const [x, y, t] = look.word ?? [];
+    const buf = await render(b, `<img src="${uri(raw)}" style="position:absolute;inset:0;width:100%;height:100%">${o?.bare || !look.word ? '' : `<img src="${WORDMARK}" style="position:absolute;left:${x * cw}px;top:${y * ch}px;height:${t * ch}px;transform:translateX(-50%)">`}`, cw, ch, dpr);
     await put(file, await sharp(buf).resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).removeAlpha().png({ compressionLevel: 9 }).toBuffer());
   });
   await b.close();

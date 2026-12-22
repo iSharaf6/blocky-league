@@ -1,5 +1,5 @@
 {
-  "made": "2026-12-22T06:44:15.370Z",
+  "made": "2026-12-22T07:10:07.011Z",
   "by": "scripts/store-art/make.mjs, from the current game",
   "files": [
     {
@@ -23,8 +23,8 @@
       "type": "screenshot",
       "width": 2868,
       "height": 1320,
-      "bytes": 878136,
-      "sha256": "0c8b964cf69b48a9f45844ddd5961549ca623214e823e89689f7be771c86cc3c"
+      "bytes": 882472,
+      "sha256": "11c7a60808143b5ca5d8bc1a27fb46b9f2289dd13f167e4cbbe43d34079b9659"
     },
     {
       "path": "store-assets/app-store/screenshots/iphone-large/04-win-the-cup.png",
@@ -103,8 +103,8 @@
       "type": "screenshot",
       "width": 2622,
       "height": 1206,
-      "bytes": 784540,
-      "sha256": "dc74e87afc6d75c353a7dc8ecaf4b025ebf3aa016f6972de55d531eb320fc3ac"
+      "bytes": 779298,
+      "sha256": "f9cfad714972dd44ad0ce98ee16f481761d87bad893cd8a0b9d73f6a7d1b16ce"
     },
     {
       "path": "store-assets/app-store/screenshots/iphone-medium/04-win-the-cup.png",
@@ -183,8 +183,8 @@
       "type": "screenshot",
       "width": 2752,
       "height": 2064,
-      "bytes": 957437,
-      "sha256": "6e3f637d9f021a7d3684311b7e9d26ad1ea74c8c71b4bfd058414e49bf386b5a"
+      "bytes": 967025,
+      "sha256": "90301d68e361d1aa144753f4b5cfae480cd01bf4baa808e2f7946050fd7b2491"
     },
     {
       "path": "store-assets/app-store/screenshots/ipad-13/04-win-the-cup.png",
@@ -263,8 +263,8 @@
       "type": "screenshot",
       "width": 1920,
       "height": 1080,
-      "bytes": 581851,
-      "sha256": "d8e36a02f4c359d98d9eec7be0d407972700bb5330fe73529b931ff56a2812f7"
+      "bytes": 574306,
+      "sha256": "bcbf4895faed33d2feb99cb0fafb2b9ee7738c030b8fb714dd1912560a530d3b"
     },
     {
       "path": "store-assets/screenshots/play-phone/04-win-the-cup.png",
@@ -327,24 +327,24 @@
       "type": "banner",
       "width": 5244,
       "height": 2950,
-      "bytes": 1571648,
-      "sha256": "0ec43cdb1d6218929f52872e7ba941ffe02184ba5506800414cb8ffeb8c17d00"
+      "bytes": 1751492,
+      "sha256": "60ef78e87d36598afb677ee5db03ca15a6d2fc84c858723c4d3e1770293844b7"
     },
     {
       "path": "store-assets/app-store/creative/header-3840x1646.png",
       "type": "banner",
       "width": 3840,
       "height": 1646,
-      "bytes": 832402,
-      "sha256": "54ccd2dc9a2f6e07e7fad00da13d1a0ff781ae8c0518663da53060110cad06b4"
+      "bytes": 853115,
+      "sha256": "0b2f078911acc19dc4e516dd157b461718c463f024331e23a166c17989e3b98e"
     },
     {
       "path": "store-assets/app-store/creative/search-3840x2560.png",
       "type": "banner",
       "width": 3840,
       "height": 2560,
-      "bytes": 723413,
-      "sha256": "bf1a918262b985c4bde9fc76d48b83a783b78ceb761ec9e5a40278338c658881"
+      "bytes": 807387,
+      "sha256": "63b6755162cf658dc8054e89f5444d1ff7bc375661c46e0303174697f9f77955"
     },
     {
       "path": "store-assets/google-play-feature-1024x500.png",
