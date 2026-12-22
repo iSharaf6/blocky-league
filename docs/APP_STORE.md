@@ -56,6 +56,7 @@ Seen saved on the page, both English (US) and English (Australia). Nothing has b
 | Price and countries | Free. 174 countries, all but China mainland, which wants a security assessment and an AI declaration first |
 | Privacy policy | In, both languages |
 | Age rating | In: 9+ in 171 countries, 12+ Vietnam, 16+ Australia and Brazil, All in Korea |
+| App Privacy | All 12 data types answered as in the tables below, saved as a draft, **not published** |
 | Paid Apps Agreement, bank, tax | Active (seen on the Business page) |
 
 Still to do before **Add for Review**:
@@ -259,8 +260,8 @@ Privacy questionnaire below; it does not assert that the app or its SDKs collect
 ## App Privacy (the questionnaire)
 
 The native app now offers optional accounts and cloud progress saving. Players can continue locally without an
-account. Update the live App Store Connect questionnaire before submitting this build: the source change alone
-does not update Apple's console. The account backend receives a linked user ID, game progress and, when supplied
+account. The live questionnaire was filled in from the two tables below on 22 December 2026 and waits for the owner to
+press Publish; change it there too if these change. The account backend receives a linked user ID, game progress and, when supplied
 by the chosen sign-in provider, email/display name. It is used for account access and restoring progress, not tracking.
 
 | Account data type | Linked to the user | Used for tracking | Purpose |
