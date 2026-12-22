@@ -1543,11 +1543,11 @@ export class Hud {
     // hint placed while it was off): the hint stays above it, as the trainer's bar does. (A shootout drops it: null.)
     const radar = this.rectOf('.hud-radar', false);
     // Each slot sits above whatever is under it: the minimap (bottom centre on a landscape screen), the player chip.
-    const lowSlot = (k: string, l: number, maxW: number, align: 'l' | 'c' | 'r') => {
+    const lowSlot = (k: string, l: number, maxW: number, align: 'l' | 'c' | 'r', over: (Rect | null)[] = [radar, chip]) => {
       const a = size(maxW);
       const x = align === 'r' ? l + maxW - a.w : align === 'c' ? Math.max(ll, Math.min(lr - a.w, (W - a.w) / 2)) : l;
       let bt = bottom;
-      for (const q of [radar, chip]) if (q && q.t > H * 0.5 && q.l < x + a.w && q.r > x) bt = Math.max(bt, H - q.t + 8);
+      for (const q of over) if (q && q.t > H * 0.5 && q.l < x + a.w && q.r > x) bt = Math.max(bt, H - q.t + 8);
       slots.push({ k, low: true, r: { l: x, r: x + a.w, t: H - bt - a.h, b: H - bt }, maxW, bottom: bt });
     };
     lowSlot('lowC', ll, lr - ll, 'c');
@@ -1557,9 +1557,13 @@ export class Hud {
       lowSlot('lowR', lr - lowHalf, lowHalf, 'r');
     }
     lowSlot('low', ll, lr - ll, 'l');
+    // A phone has no halves to give: over a set piece the minimap is off, and its place on the very edge is clear of the
+    // ball the slots above it can land on. (It moves back up as the minimap returns: see `solid`.)
+    const radarOff = this.radarHidden;
+    if (radarOff && radar) lowSlot('floor', ll, lr - ll, 'c', [chip]);
     const ball = this.ballOnScreen();
     // Controls a tall corner slot could run into (the landscape phone's button column starts high).
-    const solid = [btns, stick, chip].filter((q): q is Rect => !!q);
+    const solid = [btns, stick, chip, radarOff ? null : radar].filter((q): q is Rect => !!q);
     const cost = (s: Slot, i: number) => {
       let c = i * 60; // a small bias down the preference list
       for (const gr of goals) c += overlapArea(s.r, gr, 8) * 4;

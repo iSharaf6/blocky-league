@@ -122,6 +122,14 @@ export function playPress(app: AppContext, st: CareerState, nm: NextMatch, onDon
   const under = [...root.children].filter((x): x is HTMLElement => x instanceof HTMLElement && x.classList.contains('screen'));
   for (const x of under) x.classList.add('pr-under');
   root.appendChild(el);
+  // How far in the cards come, so that the camera keeps the captain clear of them.
+  const measure = (): void => {
+    const all = el.getBoundingClientRect();
+    if (all.width > 0) stage.cards = (all.right - side.getBoundingClientRect().left) / all.width;
+  };
+  measure();
+  const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+  sized?.observe(el);
   const prevFocus = document.activeElement as HTMLElement | null;
   prevFocus?.blur?.();
   const prevOverlay = world.overlay;
@@ -141,6 +149,7 @@ export function playPress(app: AppContext, st: CareerState, nm: NextMatch, onDon
     over = true;
     current = null;
     window.removeEventListener('keydown', onKey, true);
+    sized?.disconnect();
     world.surface.removeEventListener('webglcontextlost', lost);
     if (world.overlay === stage) world.overlay = prevOverlay;
     try {

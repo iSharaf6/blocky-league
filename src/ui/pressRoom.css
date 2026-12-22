@@ -340,3 +340,12 @@
 @media (prefers-reduced-motion: reduce) {
   .pr-title, .pr-ask, .pr-ans, .pr-card, .pr-mood, .pr-bar i { animation: none; }
 }
+
+/* The smaller iPads: the cards a little slimmer, so the captain's face stays clear of them. */
+@container app (min-height: 700px) and (max-width: 1100px) {
+  .screen.pr-screen { --side: 392px; }
+  .pr-ans { padding: 12px 14px 12px 14px; gap: 14px; }
+  .pr-ic { width: 64px; height: 64px; }
+  .pr-ic .picon { width: 42px; height: 42px; }
+  .pr-tx b { font-size: 22px; }
+}

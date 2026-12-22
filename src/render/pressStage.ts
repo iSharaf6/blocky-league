@@ -204,6 +204,11 @@ class Puppet {
   }
 }
 
+/** The squarest frame (width over height) the shots are used in as they are: see aim(). */
+const WIDE = 1.9;
+/** The share of the frame's right the shots leave to the cards: past it (a phone's notch pushes them in) see aim(). */
+const CARDS = 0.375;
+
 /** `next`: how much waiting it has left (it runs down faster the busier the cameras are); `size`: 1 as it goes off, 0 out. */
 interface Flash { sprite: THREE.Sprite; next: number; size: number }
 
@@ -217,6 +222,8 @@ export class PressStage {
   onFrame: ((dt: number) => void) | null = null;
   /** What to draw: the runner keeps it up to date (ui/pressRoom.ts). */
   readonly cue: PressCue = { phase: 'intro', t: 0, time: 0, mood: 'nervous', tone: 'balanced', act: 0, fit: 'fine', asker: 0, good: 1 };
+  /** The share of the frame's width, from the right, that the answer cards take (ui/pressRoom.ts measures it). */
+  cards = 0;
   private readonly frame: PressFrame = newPressFrame();
   private readonly scene = new THREE.Scene();
   private readonly cam = new THREE.PerspectiveCamera(30, 2, 0.1, 60);
@@ -755,9 +762,14 @@ export class PressStage {
     const l = this.frame.lens;
     const { x: w, y: h } = this.size;
     this.cam.aspect = w / h;
-    this.cam.fov = l.fov;
-    // (The cards have the right of the frame: the picture's middle goes to the middle of what is left.)
-    this.cam.setViewOffset(w, h, l.shift * w, 0, w, h);
+    // (The shots are made for a wide frame. On a squarer one, an iPad's, keep their width and let more of the room in
+    // above and below: with the height kept instead, the sides went, and the captain was behind the cards.)
+    // (The cards have the right of the frame: the picture's middle goes to the middle of what is left. Where they come
+    // further in than that, on a phone with a notch, it goes further too and steps back a little: they were on his face.)
+    const over = l.shift > 0 ? Math.min(0.12, Math.max(0, this.cards - CARDS)) : 0;
+    const back = Math.max(1, WIDE / this.cam.aspect) * (1 + over * 1.7);
+    this.cam.fov = back === 1 ? l.fov : (2 * Math.atan(Math.tan((l.fov * Math.PI) / 360) * back) * 180) / Math.PI;
+    this.cam.setViewOffset(w, h, (l.shift + over * 0.55) * w, 0, w, h);
     this.cam.position.set(l.px, l.py, l.pz);
     this.cam.lookAt(l.tx, l.ty, l.tz);
     this.cam.updateMatrixWorld();
