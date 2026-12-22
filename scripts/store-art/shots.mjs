@@ -30,6 +30,21 @@ export const shots = {
       s.effects.update(0.03); }, v.tall);
     await p.evaluate(`(${camAt})(${JSON.stringify(v.tall ? [6.0, 0.6, -9.6, 2.9, 2.35, 0, 46] : [5.5, 0.6, -8.4, 2.45, 2.2, 0, 41])})`); return p;
   },
+  /** The owner's cover: our striker facing us, the keeper at full stretch, the ball going in. v.cam: [x, y, z, tx, ty, tz, fov] from the goal. */
+  async cover(b, v) {
+    const p = await open(b, { ...v, top: 0, q: 'quick=1&level=' + (v.level ?? 4) + '&tod=day&wear=ball:classic' }); await hideUi(p);
+    await p.evaluate(async (v) => { const a = __art, { bl, s, place, open: go, HALF_L } = a, G = -HALF_L; a.freeze(); bl.step(760); const m = s.match; go(); a.full();
+      m.players.forEach((q, i) => place(i, 0, 25 + i, 0)); const [sx, sz, sf] = v.man;
+      place(9, G + sx, sz, sf); Object.assign(m.players[9], { state: 'kick', stateT: 0.27, kickT: 0.45, kickLeg: 1 });
+      place(11, G + 0.9, v.keep, v.kf ?? 0); Object.assign(m.players[11], { state: 'dive', stateT: 0.3, y: 1.0, diveDir: v.dir ?? -1 });
+      m.ball.owner = -1; m.ball.lastTouch = 9; Object.assign(m.ball.pos, { x: G + 0.75, y: v.ball[0], z: v.ball[1] }); m.ball.vel.x = m.ball.vel.y = m.ball.vel.z = 0;
+      const { setCharacterFill } = await __imp('/src/render/characters.ts'); setCharacterFill(0.25); a.w.sunOffset.set(26, 44, -22); a.w.setShadowSize(16); a.w.focusShadows(G + 5, 0); a.refresh();
+      ['marker', 'rivalRing', 'markerRing', 'arrow', 'powerBar', 'targetRing', 'aim', 'pipFill', 'pipEdge', 'passBar', 'passFill', 'passRing', 'passArrow', 'landingRing', 'reticle', 'nameTag'].forEach((k) => { if (s.view[k]) s.view[k].visible = false; }); s.view.setTeamRings(false); s.view.setMarkerVisible(false); s.view.referee.group.visible = false; s.view.ball.scale.setScalar(1.35);
+      m.players.forEach((q, i) => { if (i !== 9 && i !== 11) s.view.players[i].group.visible = false; }); s.effects.clear(); s.effects.update(0.03);
+      // (No photographers: at this size they read as people cut off at the waist.)
+      a.w.scene.traverse((o) => { if (o.name === 'photographers') o.visible = false; }); }, v);
+    await p.evaluate(`(${camAt})(${JSON.stringify(v.cam)})`); return p;
+  },
   async trex(b, v) {
     const p = await match(b, v, 'tod=day&wear=celebration:trexride,look:squadshark,ball:classic'); await hideUi(p);
     await p.evaluate(() => { __art.freeze(); __bl.step(420); __art.score(); __bl.step(224); __art.full(); __art.w.render(); }); return p;

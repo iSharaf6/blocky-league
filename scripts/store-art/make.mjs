@@ -2,20 +2,17 @@
 /**
  * Store art: every picture a shop asks for, out of the real game.
  *
- *   node scripts/store-art/make.mjs cast [names]            the characters and the empty ground (store-assets/characters/)
- *   node scripts/store-art/make.mjs posters [names]         every banner and cover
+ *   node scripts/store-art/make.mjs banners [names]         every banner and cover
  *   node scripts/store-art/make.mjs shots iphone-large      the ten store screenshots of one device (or: all)
  *   node scripts/store-art/make.mjs manifest                sizes, hashes and the contact sheets
  *
- * Tools and settings: scripts/store-art/stage.mjs. Order: cast, posters, shots all, manifest.
+ * Tools and settings: scripts/store-art/stage.mjs. Order: banners, shots all, manifest.
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { ROOT, launch, pool, sharp, sheet } from './stage.mjs';
 import { shots, shift } from './shots.mjs';
-import { CREAM, YEL, framed, full, panels, render, word as W } from './compose.mjs';
-import { cast, ground, rex } from './cast.mjs';
-import { layFor, poster } from './poster.mjs';
+import { CREAM, YEL, framed, full, panels, render, uri, word as W } from './compose.mjs';
 
 /** Devices: CSS pixels, density, the safe area (side, bottom), and the folder. tall = a squarer screen. */
 export const DEVICES = {
@@ -39,23 +36,41 @@ export const SET = [
   { id: '09-bend-it-in', from: ['bend'], make: ([a], v) => full(a, [[W('BEND'), W('IT IN', YEL)]], v.w, v.h, px(v), hud(v), false) },
   { id: '10-power-up', from: ['blitz'], make: ([a], v) => full(a, [[W('POWER'), W('UP', YEL)]], v.w, v.h, px(v), hud(v), false) },
 ];
-/** Every banner and cover: file, width, height, { bare: no lettering, plain: regular players only }. */
-export const POSTERS = [
+/**
+ * The banners: the owner's CrazyGames cover (our striker, the keeper at full stretch, the ball going in), staged again at each
+ * size. man: where he stands from the goal, and his turn; cam: the lens; word: the title's middle, top and height.
+ */
+const COVER = { level: 4, keep: -0.95, dir: -1, ball: [2.12, -2.95], dpr: 1, side: 0, bottom: 0 };
+const LOOK = {
+  wide: { man: [7.75, 1.95, -0.42], cam: [11.4, 0.6, 0.15, 0, 2.3, -0.5, 42], word: [0.745, 0.05, 0.31] },
+  play: { man: [7.75, 1.85, -0.42], cam: [11.4, 0.6, 0.15, 0, 2.3, -0.5, 42], word: [0.715, 0.05, 0.28] },
+  land: { man: [7.75, 1.62, -0.42], cam: [11.4, 0.6, 0.15, 0, 2.3, -0.5, 44], word: [0.735, 0.045, 0.27] },
+  photo: { man: [7.75, 1.45, -0.42], cam: [11.5, 0.6, 0.15, 0, 2.35, -0.5, 47], word: [0.7, 0.045, 0.235] },
+  box: { man: [7.35, 1.05, -0.42], cam: [10.85, 0.6, 0.15, 0, 2.6, -0.55, 52], word: [0.62, 0.04, 0.2] },
+};
+const lookFor = (w, h) => (w / h > 2.2 ? LOOK.wide : w / h > 2 ? LOOK.play : w / h > 1.6 ? LOOK.land : w / h > 1.42 ? LOOK.photo : LOOK.box);
+const WORDMARK = uri(readFileSync(ROOT + 'store-assets/logo/blocky-league-wordmark.svg'), 'svg+xml');
+/** Every banner and cover: file, width, height, { bare: no lettering }. */
+export const BANNERS = [
   ['store-assets/app-store/creative/universal-5244x2950.png', 5244, 2950], ['store-assets/app-store/creative/header-3840x1646.png', 3840, 1646],
   ['store-assets/app-store/creative/search-3840x2560.png', 3840, 2560], ['store-assets/google-play-feature-1024x500.png', 1024, 500],
   ['store-assets/keyart-1920x1080.png', 1920, 1080], ['store-assets/ios-product-page-1200x630.png', 1200, 630],
   ['store-assets/blocky-league-logo-1200x630.png', 1200, 630], ['public/og-image.png', 1200, 630], ['store-assets/itch-cover-630x500.png', 630, 500],
-  ['store-assets/poki-thumbnail-1024x1024.png', 1024, 1024, { bare: true, plain: true }], ['store-assets/gamedistribution-512x512.png', 512, 512],
+  ['store-assets/poki-thumbnail-1024x1024.png', 1024, 1024, { bare: true }], ['store-assets/gamedistribution-512x512.png', 512, 512],
   ['store-assets/gamedistribution-512x384.png', 512, 384], ['store-assets/gamedistribution-200x120.png', 200, 120, { bare: true }],
   ['store-assets/gamedistribution-1280x720.png', 1280, 720], ['store-assets/gamedistribution-1280x550.png', 1280, 550],
-  ['store-assets/covers/landscape-1920x1080.png', 1920, 1080, { plain: true }], ['store-assets/covers/portrait-800x1200.png', 800, 1200, { plain: true }], ['store-assets/covers/square-800x800.png', 800, 800, { plain: true }],
 ];
 const [what, which = 'all'] = process.argv.slice(2);
 const put = async (file, buf) => { mkdirSync((ROOT + file).replace(/\/[^/]+$/, ''), { recursive: true }); writeFileSync(ROOT + file, buf); const m = await sharp(buf).metadata(); console.log(file, `${m.width}x${m.height}`, m.channels === 3 ? 'RGB' : 'ALPHA', Math.round(buf.length / 1024) + ' KB'); };
-if (what === 'cast') { const b = await launch(); await cast(b, which); if (which !== 'all') { await b.close(); process.exit(0); } await rex(b); for (const t of ['day', 'sunset', 'night']) await ground(b, t); await b.close(); }
-else if (what === 'posters') {
+if (what === 'banners') {
   const b = await launch();
-  await pool(POSTERS.filter(([f]) => which === 'all' || which.split(',').some((q) => f.includes(q))), async ([file, w, h, o]) => { const dpr = Math.max(1, w / 1311); const cw = Math.round(w / dpr), ch = Math.round(h / dpr); const buf = await poster(b, cw, ch, layFor(w, h, o?.bare, o?.plain), dpr, o); await put(file, await sharp(buf).resize(w, h, { fit: 'fill' }).removeAlpha().png({ compressionLevel: 9 }).toBuffer()); });
+  await pool(BANNERS.filter(([f]) => which === 'all' || which.split(',').some((q) => f.includes(q))), async ([file, w, h, o]) => {
+    // (Drawn at least 1311 wide, whatever the size asked for, so that the small ones are the same picture made smaller.)
+    const dpr = Math.max(1, w / 1311), k = Math.max(1, 1311 / w), cw = Math.round((w * k) / dpr), ch = Math.round((h * k) / dpr), look = lookFor(w, h);
+    const p = await shots.cover(b, { ...COVER, ...look, w: cw, h: ch, dpr }); const raw = await p.screenshot({ type: 'png' }); await p.context().close(); const [x, y, t] = look.word;
+    const buf = await render(b, `<img src="${uri(raw)}" style="position:absolute;inset:0;width:100%;height:100%">${o?.bare ? '' : `<img src="${WORDMARK}" style="position:absolute;left:${x * cw}px;top:${y * ch}px;height:${t * ch}px;transform:translateX(-50%)">`}`, cw, ch, dpr);
+    await put(file, await sharp(buf).resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).removeAlpha().png({ compressionLevel: 9 }).toBuffer());
+  });
   await b.close();
 } else if (what === 'shots') {
   const only = process.argv[4]?.split(','); let bad = 0; const b = await launch();
@@ -78,6 +93,6 @@ else if (what === 'posters') {
     for (const f of list) { await add(`${at}/${f}`, 'screenshot'); const m = files.at(-1); if (m.width !== v.w * v.dpr || m.height !== v.h * v.dpr) throw new Error(`${m.path} is ${m.width}x${m.height}`); }
     await sheet(await Promise.all(list.map(async (f) => [f.slice(3, -4), readFileSync(`${ROOT}${at}/${f}`)])), `${ROOT}store-assets/app-store/previews/${name}-contact.jpg`, 2, 900);
   }
-  for (const [file, w, h] of POSTERS) { await add(file, 'poster'); const m = files.at(-1); if (m.width !== w || m.height !== h) throw new Error(`${file} is ${m.width}x${m.height}`); }
+  for (const [file, w, h] of BANNERS) { await add(file, 'banner'); const m = files.at(-1); if (m.width !== w || m.height !== h) throw new Error(`${file} is ${m.width}x${m.height}`); }
   writeFileSync(ROOT + 'store-assets/app-store/manifest.json', JSON.stringify({ made: new Date().toISOString(), by: 'scripts/store-art/make.mjs, from the current game', files }, null, 2) + '\n'); console.log(files.length, 'pictures checked');
-} else console.log('cast | posters | shots <device|all> [ids] | manifest');
+} else console.log('banners [names] | shots <device|all> [ids] | manifest');

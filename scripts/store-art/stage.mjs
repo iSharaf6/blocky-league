@@ -4,13 +4,9 @@
  * BLOCKY_ART_CHROME=/path/to/chrome for a browser that is already there, BLOCKY_ART_URL for a dev server that is running.
  */
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..') + '/';
-/** The characters cut out of the game, for the posters (and anything else that wants one). */
-export const CAST_DIR = ROOT + 'store-assets/characters/';
-mkdirSync(CAST_DIR, { recursive: true });
 const need = (name) => { for (const base of [process.env.BLOCKY_ART_NODE_MODULES && join(process.env.BLOCKY_ART_NODE_MODULES, 'x.cjs'), import.meta.url]) { if (!base) continue; try { return createRequire(base)(name); } catch { /* the next place */ } } throw new Error(`Store art needs ${name}: see the top of scripts/store-art/stage.mjs`); };
 const { chromium } = need('playwright');
 export const sharp = need('sharp');

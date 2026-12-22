@@ -1,5 +1,5 @@
 {
-  "made": "2026-12-22T06:19:41.337Z",
+  "made": "2026-12-22T06:39:14.956Z",
   "by": "scripts/store-art/make.mjs, from the current game",
   "files": [
     {
@@ -324,147 +324,123 @@
     },
     {
       "path": "store-assets/app-store/creative/universal-5244x2950.png",
-      "type": "poster",
+      "type": "banner",
       "width": 5244,
       "height": 2950,
-      "bytes": 6627595,
-      "sha256": "203ccdc46c8adff61968248fe2eac286dfcf35ba3c528e85469649e1d11bf969"
+      "bytes": 2047227,
+      "sha256": "c01b4d5bc0828822369f1a8e1b07ea3e46683bc88fd5d48df00e655925ef97e0"
     },
     {
       "path": "store-assets/app-store/creative/header-3840x1646.png",
-      "type": "poster",
+      "type": "banner",
       "width": 3840,
       "height": 1646,
-      "bytes": 3749536,
-      "sha256": "62bb8d9be9fe5c194878f0a8ed75a718bd27cb82120c71f4de1656d2e72ad903"
+      "bytes": 989208,
+      "sha256": "e0de2adedcbfe4b7bd275cee21ccdc36c0d8ca2a8f68f17b3df610d953c9fd1b"
     },
     {
       "path": "store-assets/app-store/creative/search-3840x2560.png",
-      "type": "poster",
+      "type": "banner",
       "width": 3840,
       "height": 2560,
-      "bytes": 3745558,
-      "sha256": "166c4cf351c9a524ed47d78818f2ce57568853bef18ef77a890df4b93605b29e"
+      "bytes": 923612,
+      "sha256": "d206c2a6b9c06a7ac2283a1229d58d55c8843dff1f334260b0b090fd0fe09a78"
     },
     {
       "path": "store-assets/google-play-feature-1024x500.png",
-      "type": "poster",
+      "type": "banner",
       "width": 1024,
       "height": 500,
-      "bytes": 574412,
-      "sha256": "4bc5d76e7a916e04498ca4ee65a3d58873d0f7a9d452998b43f0ce38276817a3"
+      "bytes": 417426,
+      "sha256": "56bb6f13d31620e57e3c5a0384b481c811b42e7423230beb551622f81141d04e"
     },
     {
       "path": "store-assets/keyart-1920x1080.png",
-      "type": "poster",
+      "type": "banner",
       "width": 1920,
       "height": 1080,
-      "bytes": 1671675,
-      "sha256": "f946d2bca709ac46c3c0570363abdb3d02b8e389eb793cabb03c4ef96f5cf94a"
+      "bytes": 839845,
+      "sha256": "d9d2f5f40f156ec3171e6a5a8cc1475085e368d0312484dbff67dc66091403da"
     },
     {
       "path": "store-assets/ios-product-page-1200x630.png",
-      "type": "poster",
+      "type": "banner",
       "width": 1200,
       "height": 630,
-      "bytes": 736985,
-      "sha256": "8010a4e7bd737ff1df2323bb9a90a1668cfb0c8b9b6f7a5733b7a642cb6e467c"
+      "bytes": 528031,
+      "sha256": "ecdbf3142d172b57464d8acc0e6d9c91696152424934a3e8828f5fba5a9cf2d7"
     },
     {
       "path": "store-assets/blocky-league-logo-1200x630.png",
-      "type": "poster",
+      "type": "banner",
       "width": 1200,
       "height": 630,
-      "bytes": 736985,
-      "sha256": "8010a4e7bd737ff1df2323bb9a90a1668cfb0c8b9b6f7a5733b7a642cb6e467c"
+      "bytes": 527148,
+      "sha256": "db174f89c6b1098e3f2b63fb3e5f5bd56c362ac7fc91261f544fda634d13d85d"
     },
     {
       "path": "public/og-image.png",
-      "type": "poster",
+      "type": "banner",
       "width": 1200,
       "height": 630,
-      "bytes": 736985,
-      "sha256": "8010a4e7bd737ff1df2323bb9a90a1668cfb0c8b9b6f7a5733b7a642cb6e467c"
+      "bytes": 528242,
+      "sha256": "f42c0509456dde4e3241875a38f6623f517cfc24d9eea2b7cbfcb9587dba6701"
     },
     {
       "path": "store-assets/itch-cover-630x500.png",
-      "type": "poster",
+      "type": "banner",
       "width": 630,
       "height": 500,
-      "bytes": 342284,
-      "sha256": "a11f96d32b32690689f4488532fb1a7bbbc7b66b24871ffa13ca79d5d9410d4f"
+      "bytes": 234523,
+      "sha256": "12c745c807f419ba75cf4076bbf4872b1065b7ca55b5ad9eeda204ec0253a7f7"
     },
     {
       "path": "store-assets/poki-thumbnail-1024x1024.png",
-      "type": "poster",
+      "type": "banner",
       "width": 1024,
       "height": 1024,
-      "bytes": 613605,
-      "sha256": "5e08e829b9eb243c8442eaf27f7e15989d5427a1e7cdbde88324d796deb1ee8c"
+      "bytes": 475666,
+      "sha256": "f3b224cc6bb583c9d51f0da83f405aa54375d1f2b9da1d9089e157d9412e823c"
     },
     {
       "path": "store-assets/gamedistribution-512x512.png",
-      "type": "poster",
+      "type": "banner",
       "width": 512,
       "height": 512,
-      "bytes": 276585,
-      "sha256": "e9f19cb910a548ef6e84cc003e4106159bef48fbda49b3cde791ba5c91be91f9"
+      "bytes": 197764,
+      "sha256": "27587fedfe1a13b1b90e1e21cebf2dffce7fb2b15d587e8442fb9c6672223e31"
     },
     {
       "path": "store-assets/gamedistribution-512x384.png",
-      "type": "poster",
+      "type": "banner",
       "width": 512,
       "height": 384,
-      "bytes": 241613,
-      "sha256": "b801c300b9e7f837c62e8074234869b2061727911003954c498ca1ce693185f0"
+      "bytes": 168018,
+      "sha256": "1e87abc32151df3956b30dd411e1ac4b731adb7bc9eb52d5266eebaf5a621906"
     },
     {
       "path": "store-assets/gamedistribution-200x120.png",
-      "type": "poster",
+      "type": "banner",
       "width": 200,
       "height": 120,
-      "bytes": 48590,
-      "sha256": "04f85525703eac1bca352c42cb01b892d79bfc76f9463371bff032a2688874b6"
+      "bytes": 31271,
+      "sha256": "be236b59709de8122bf4b16bab317ccf273505175ac3cf8ad521180964db547d"
     },
     {
       "path": "store-assets/gamedistribution-1280x720.png",
-      "type": "poster",
+      "type": "banner",
       "width": 1280,
       "height": 720,
-      "bytes": 820635,
-      "sha256": "9a5a42c81602a6b3626143ce6fd361d36d59333cecacb1c8a75adf4335c1b39d"
+      "bytes": 586992,
+      "sha256": "b25a8f4012d805126d6f8c81d0296b140f689c02054f582a36cf8035b64dbbc1"
     },
     {
       "path": "store-assets/gamedistribution-1280x550.png",
-      "type": "poster",
+      "type": "banner",
       "width": 1280,
       "height": 550,
-      "bytes": 727880,
-      "sha256": "b182141671b7402e6f4f9ee337b7a8c6650cecedb602de6fa610f2a5dc4950f9"
-    },
-    {
-      "path": "store-assets/covers/landscape-1920x1080.png",
-      "type": "poster",
-      "width": 1920,
-      "height": 1080,
-      "bytes": 1328809,
-      "sha256": "f0cdff0b2e6b7254500485e86c7a773941e6de9eba9026b910c63758d964d590"
-    },
-    {
-      "path": "store-assets/covers/portrait-800x1200.png",
-      "type": "poster",
-      "width": 800,
-      "height": 1200,
-      "bytes": 655990,
-      "sha256": "5929f1f41e85e6dec55336ec56e5a832a55547b3bd9d5440e10acba2fa5955c8"
-    },
-    {
-      "path": "store-assets/covers/square-800x800.png",
-      "type": "poster",
-      "width": 800,
-      "height": 800,
-      "bytes": 459631,
-      "sha256": "bab6e2a2f294413459532450050c8b8caed932f5bff803fe03fccd16b032cc9b"
+      "bytes": 523108,
+      "sha256": "a4a080247a518ae878160e677978673bf0cde97bbb34dad434883ec3bc85b3e8"
     }
   ]
 }

@@ -2021,6 +2021,7 @@ export class Stadium {
   private buildPhotographers(): void {
     const crew = buildPitchsideCrew(this.opt.seed ?? 42);
     this.flashSpots.push(...crew.flashSpots);
+    crew.mesh.name = 'photographers';
     this.group.add(crew.mesh);
   }
 

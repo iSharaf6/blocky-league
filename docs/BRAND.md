@@ -76,7 +76,7 @@ The icon safe zones were measured from the pixels (the content's bounding box or
 | `blocky-league-logo-stacked-on-sky-1600x1600.png` | 1600×1600 RGB, 49.1 KB | On `#5cc8f5` |
 | `blocky-league-logo-horizontal-on-sky-2400x800.png` | 2400×800 RGB, 39.5 KB | On `#5cc8f5` |
 | `blocky-league-mark-on-sky-1024.png` | 1024×1024 RGB, 38.7 KB | On `#5cc8f5` |
-| `../blocky-league-logo-1200x630.png` | 1200×630 RGB | The poster, as a card |
+| `../blocky-league-logo-1200x630.png` | 1200×630 RGB | The cover, as a card |
 
 The SVGs are standalone (`xmlns`, a `viewBox`, `role="img"`) and scale to any size.
 
@@ -98,14 +98,13 @@ web-only block, so the portal zips carry them too (four files, 1.2 KB).
 
 ### Covers and thumbnails (`store-assets/`)
 
-One poster in every shape (22 Dec 2026, `scripts/store-art/poster.mjs`): the square ball on fire in front, kicked by our
-striker, with the shark, the robot, the astronaut, the pirate and a T Rex with his rider behind it, in the real stadium.
-Every character is the game's own model, posed and cut out (`store-assets/characters/`). The wordmark is the only text, and
-the pictures that must carry none (Poki, and the 200x120 where it could not be read) have the cast fill the frame.
+The owner's CrazyGames cover in every other shape (22 Dec 2026, `make.mjs banners`): our striker facing us, the keeper at
+full stretch, the ball going in, a full stand behind. It is staged in the real game at each size, so nothing is stretched.
+Keep it this simple: a busier poster with the squads and a T Rex was made first and he turned it down. The wordmark is the
+only text, and the pictures that must carry none (Poki, and the 200x120 where it could not be read) leave it off.
 
 The three `crazygames-*` covers are the ones live on CrazyGames (the striker and the keeper, navy and gold) and were left
-alone. `store-assets/covers/` holds the new poster in the same three sizes, ready if they are to be swapped. Those and Poki's
-show regular players only: the squads and the T Rex are not sold in the portal builds.
+alone: the owner wants to keep them (22 Dec 2026).
 
 | File | Size | Title | Spec met |
 |---|---|---|---|
@@ -132,7 +131,7 @@ words at the most, no hyphens, dashes or dots.
 ## How the files are made, and `npm run assets`
 
 The logo and icons come from `src/ui/gameLogo.ts` through `npm run assets:brand` (and `node scripts/native-shell.mjs
-android-art` for Android's launcher icons). The posters and screenshots come from the running game through
+android-art` for Android's launcher icons). The banners and screenshots come from the running game through
 `scripts/store-art/make.mjs`.
 
 `scripts/gen-assets.mjs` (`npm run assets`) is only a procedural fallback, a tiny voxel ray caster, and **it never

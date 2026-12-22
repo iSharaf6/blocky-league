@@ -23,22 +23,22 @@ PITCH, BEND IT IN, POWER UP. All are opaque RGB PNG. `previews/` and `index.html
 
 Everything in them is in the game. The celebrations, the squads and the moon are cosmetics from the shop and the club (coins
 earned by playing buy them); the screenshots with buttons are the real touch layout with a phone's own safe areas. The
-moments are staged with the dev hooks and shot in Chromium, not on a device. The banners and covers are posters: the game's
-own characters, cut out and arranged round the square ball in front of the real stadium.
+moments are staged with the dev hooks and shot in Chromium, not on a device. The banners are the
+owner's CrazyGames cover (our striker, the keeper at full stretch, the ball going in), staged again in the real game at
+each size.
 
-The squads, the T Rex and the stadium worlds are only in the phone apps, so the pictures for CrazyGames and Poki
-(`../covers/`, `../poki-thumbnail-1024x1024.png`) show regular players: a cover must not promise what that build does not sell.
+The squads, the T Rex and the stadium worlds are only in the phone apps, so a picture for CrazyGames or Poki must never
+show them: a cover must not promise what that build does not sell.
 
 ## Make them again
 
     npm run dev                                             # on port 5173
     export BLOCKY_ART_URL=http://localhost:5173             # and BLOCKY_ART_NODE_MODULES, BLOCKY_ART_CHROME if needed
-    node scripts/store-art/make.mjs cast                    # the characters, about 30 seconds
-    node scripts/store-art/make.mjs posters                 # every banner and cover
+    node scripts/store-art/make.mjs banners                 # every banner and cover
     node scripts/store-art/make.mjs shots iphone-large      # or iphone-medium, ipad-13, play-phone, all
     node scripts/store-art/make.mjs manifest                # checks every size, writes manifest.json and the previews
 
-`stage.mjs` says which tools it needs (playwright and sharp). `shots.mjs` holds the moments, `poster.mjs` the poster layouts.
+`stage.mjs` says which tools it needs (playwright and sharp). `shots.mjs` holds the moments, `make.mjs` the banners' cameras.
 
 ## Apple's pages
 
