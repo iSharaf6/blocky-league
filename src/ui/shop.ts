@@ -492,7 +492,7 @@ function shopScreen(app: AppContext, tab0: ShopTab, back: () => void, backLabel:
         ${iap.storefront ? `<button class="btn btn-white sh-restore" data-a="restore" ${off}>${busy === 'restore' ? 'ONE MOMENT' : 'RESTORE'}</button>` : ''}
         <p class="sh-fine">${iap.storefront && !iap.available ? '<b>STORE NOT READY YET.</b> ' : ''}No cash value. Gems and coins never buy anything random. Signature items are cosmetic.${
           // (ONLINE is in the web builds only: a portal and the phone app have no such mode to speak of.)
-          import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || (import.meta.env.DEV && devPortal()) || inNativeApp() ? '' : ' Online friendlies use preset teams.'}</p>
+          inNativeApp() ? '' : import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki' || (import.meta.env.DEV && devPortal()) ? '' : ' Online friendlies use preset teams.'}</p>
       </div>`;
   };
 
