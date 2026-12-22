@@ -234,7 +234,7 @@ The keyword field avoids words already used in the localized name, subtitle and 
 Order: SCORE SCREAMERS, PICK YOUR SQUAD, RIDE A T REX, WIN THE CUP, BUILD YOUR CLUB, PLAY ON THE MOON, FACE THE PRESS, SURF
 THE PITCH, BEND IT IN, POWER UP. All opaque RGB PNG; `node scripts/store-art/make.mjs manifest` checks every size and hash
 into the [manifest](../store-assets/app-store/manifest.json). The [README](../store-assets/app-store/README.md) says how they
-are made and the [gallery](../store-assets/app-store/index.html) shows them all. They are staged moments of the real game in
+are made and the [gallery](../store-assets/app-store/index.html) shows everything that goes up (made by `node scripts/store-art/review.mjs`). They are staged moments of the real game in
 Chromium, not captures from an iPhone, so look at the same moments in the TestFlight build before release.
 
 The app icon comes from the build (`store-assets/ios-app-icon-1024.png`); App Store Connect takes no separate upload.
