@@ -205,7 +205,7 @@ body {
   font-size: clamp(38px, calc(6 * var(--vw)), 76px);
 }
 
-/* The title's lockup (src/ui/gameLogo.ts: the voxel-ball mark over the pixel wordmark, one crisp SVG). */
+/* The title's lockup (src/ui/gameLogo.ts: the square ball over the pixel wordmark, one crisp SVG). */
 .logo.lockup {
   line-height: 0;
   letter-spacing: 0;

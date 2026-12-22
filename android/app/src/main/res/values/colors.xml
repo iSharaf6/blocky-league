@@ -2,6 +2,6 @@
 <resources>
     <!-- The game's own loading screen (capacitor.config.ts backgroundColor): nothing flashes between the two. -->
     <color name="splash_grey">#35373B</color>
-    <!-- The icon's sky. -->
-    <color name="ic_launcher_background">#5CC8F5</color>
+    <!-- The icon's yellow (scripts/native-shell.mjs android-art paints the same one). -->
+    <color name="ic_launcher_background">#FFD23A</color>
 </resources>

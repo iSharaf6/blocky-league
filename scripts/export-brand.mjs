@@ -11,15 +11,16 @@ const out = resolve('store-assets/logo');
 await mkdir(out, { recursive: true });
 const standalone = svg => svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
 async function save(path, data) { await mkdir(dirname(path), { recursive: true }); await writeFile(path, data); }
-async function png(svg, path, alpha = true) {
+async function png(svg, path, alpha = true) { // alpha false: opaque (every such picture paints its own background)
   let image = sharp(Buffer.from(standalone(svg)));
   if (!alpha) image = image.flatten({ background: art.LOGO_SKY }).removeAlpha();
   await save(path, await image.png().toBuffer());
 }
-function square(size, scale = 0.84) {
+/** The app icon: the square ball on the game's yellow. */
+function square(size, scale = 0.8, background = art.LOGO_YELLOW) {
   const { body, box: [x, y, w, h] } = art.markBody();
   const factor = size * scale / Math.max(w, h);
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" fill="${art.LOGO_SKY}"/><g transform="translate(${(size - w * factor)/2 - x*factor} ${(size-h*factor)/2-y*factor}) scale(${factor})">${body}</g></svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" fill="${background}"/><g transform="translate(${(size - w * factor)/2 - x*factor} ${(size-h*factor)/2-y*factor}) scale(${factor})">${body}</g></svg>`;
 }
 const designs = [
   ['blocky-league-mark', art.markSvg(1024)],
@@ -32,13 +33,15 @@ for (const [name, svg] of designs) {
   await png(svg, resolve(out, name+'.png'));
 }
 const icon = square(1024);
-for (const path of ['store-assets/ios-app-icon-1024.png','store-assets/logo/blocky-league-mark-on-sky-1024.png','ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png']) await png(icon, resolve(path), false);
+for (const path of ['store-assets/ios-app-icon-1024.png','ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png']) await png(icon, resolve(path), false);
+await png(square(1024, 0.8, art.LOGO_SKY), resolve(out, 'blocky-league-mark-on-sky-1024.png'), false);
 for (const size of [192, 512]) {
   await png(square(size), resolve(`public/icons/icon-${size}.png`), false);
   await png(square(size, 0.66), resolve(`public/icons/maskable-${size}.png`), false);
 }
 await png(square(180), resolve('public/apple-touch-icon.png'), false);
-await png(square(512,0.66), resolve('store-assets/google-play-icon-512.png'), false);
+// (Google Play rounds the corners itself and wants the art inside the middle three quarters.)
+await png(square(512,0.75), resolve('store-assets/google-play-icon-512.png'), false);
 
 // The square mark shares its optical centre with the icon; each favicon has a
 // transparent backdrop and an independent render at its final resolution.

@@ -1,5 +1,17 @@
 # Blocky League brand and store art
 
+## The square ball (22 December 2026)
+
+The mark is now the SQUARE BALL: a football that is a block, drawn by the owner. It replaces the round voxel ball on
+its square of pitch everywhere (what older sections below say about that mark is history). It is flat shapes in
+`src/ui/gameLogo.ts` (`BALL_FACES`): an ink silhouette `#14151c`, then the top `#ffffff`, the front `#fffdf5` and the
+side `#cdced1`. It carries its own ink outline, so it sits on any background, the title's green pitch included.
+
+- **App icon:** the square ball on the game's yellow `#ffd23a`, 80% of the width. Android's launcher icons come from
+  the same picture (`node scripts/native-shell.mjs android-art`; the yellow is also in `values/colors.xml`).
+- **Lockups:** the square ball beside or above the unchanged wordmark, on sky (the word LEAGUE is the icon's yellow).
+- **After any change:** `npm run assets:brand`, then `node scripts/native-shell.mjs android-art`.
+
 ## App Store refresh — 9 October 2026
 
 The current App Store set lives in `store-assets/app-store/`. Its manifest and README are the current upload
@@ -34,18 +46,14 @@ layout ends up different.
 
 The art style is Crossy Road's: chunky voxels, flat saturated colours, hard shadows, no gradients on the objects.
 
-- **The mark.** The game's own voxel football sits on a small square of pitch with one white touchline, and casts
-  a hard sun shadow on the grass. It is drawn as an orthographic three-quarter view with the renderer's face tints
-  (top 1.0, sides 0.9). The ball uses the game's algorithm (`buildBallGeometry` in `src/render/characters.ts`: a
-  sphere on a voxel grid with twelve icosahedron patches) on a 16³ grid, so the pentagons read at icon size.
+- **The mark.** The square ball: a football that is a block, flat shapes with one ink outline (see the top of this
+  file).
 - **The wordmark.** "BLOCKY" in cream over "LEAGUE" in yellow. It uses Silkscreen Bold's own pixel grid (the glyph
   bitmaps were read back from the game's font), with a dark outline and a chunky drop, like the title screen.
 - **The lockups.** Stacked (mark above the wordmark), horizontal (mark left, wordmark right), and the mark alone.
 - **One source.** Everything is crisp SVG built in `src/ui/gameLogo.ts` (`logoSvg`, `wordmarkSvg`, `markSvg`). It
   has no font dependency. The in-game title (`src/ui/menus.ts` `title()`) and every store file come from these same
-  functions. The title passes `markOutline: 0.25`: an ink outline round the mark's silhouette, as thick as the
-  wordmark's, because there the pitch tile sits on the game's own green pitch and would otherwise melt into it.
-  Store art on sky leaves the outline off.
+  functions.
 - **Pixel-exact type.** The wordmark always starts on a whole cell of the lockup. Store art sizes the lockup at a
   whole multiple of 4 px per cell, so every letter edge lands on a pixel.
 
@@ -53,12 +61,11 @@ The art style is Crossy Road's: chunky voxels, flat saturated colours, hard shad
 
 | Token | Hex | Use |
 |---|---|---|
-| `LOGO_INK` | `#26262e` | Outline, drop, the ball's patches, caption shadow |
+| `LOGO_INK` | `#26262e` | The wordmark's outline and drop, caption shadow |
 | `LOGO_CREAM` | `#fbfbf4` | "BLOCKY", the touchline, caption words |
-| `LOGO_YELLOW` | `#ffd23a` | "LEAGUE", a caption's last word |
-| `LOGO_SKY` | `#5cc8f5` | Icon background, caption strip, the game's `theme-color` |
-| Grass A / B | `#a2d65c` / `#88c247` | The mown stripes of the pitch tile |
-| Ball | `#fbfbf6` / `#26262e` | Panels / patches (the game's classic ball) |
+| `LOGO_YELLOW` | `#ffd23a` | "LEAGUE", the app icon's background, a caption's last word |
+| `LOGO_SKY` | `#5cc8f5` | Behind the lockups, caption strip, the game's `theme-color` |
+| Square ball | `#14151c` / `#ffffff` / `#fffdf5` / `#cdced1` | Ink / top / front / side |
 
 ### Rules
 
@@ -94,8 +101,8 @@ The SVGs are standalone (`xmlns`, a `viewBox`, `role="img"`) and scale to any si
 
 | File | Size | Spec met |
 |---|---|---|
-| `store-assets/ios-app-icon-1024.png` | 1024×1024, colour type 2 (RGB, no alpha), 38.5 KB | Apple: 1024×1024, square corners (the system masks them), opaque. The mark fills the central 84%, with even margins: left 82, right 81, top 171 and bottom 170 px |
-| `store-assets/google-play-icon-512.png` | 512×512, colour type 6 (32-bit RGBA, every pixel opaque), 13.8 KB | Play: 512×512, 32-bit PNG, 1024 KB or less, full-bleed square (Play applies the mask and shadow). The whole mark sits inside the central 66%: content from 87 to 424 px, margins 87 px each side |
+| `store-assets/ios-app-icon-1024.png` | 1024×1024 RGB, no alpha | Apple: 1024×1024, square corners (the system masks them), opaque. The square ball is 80% of the width, centred |
+| `store-assets/google-play-icon-512.png` | 512×512 RGB, no alpha | Play: 512×512, 1024 KB or less, full-bleed square (Play applies the mask and shadow). The square ball is 75% of the width, centred |
 | `public/icons/icon-192.png`, `icon-512.png` | 192², 512² RGB | PWA "any" icons: the mark in the central 84% |
 | `public/icons/maskable-192.png`, `maskable-512.png` | 192², 512² RGB | PWA "maskable": the farthest mark pixel is 0.386 to 0.388 of the side from the centre, inside the 0.40 safe circle |
 | `public/apple-touch-icon.png` | 180×180 RGB | iOS home screen (web): mark in the central 84% |

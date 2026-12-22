@@ -590,7 +590,7 @@ export class Menus {
     }
     const d = this.mount(`
       <div class="title-wrap">
-        <h1 class="logo lockup">${logoSvg('stacked', 320, {}, 'bl-logo lock-s', { markWidth: 0.5, markOutline: 0.25 })}${logoSvg('horizontal', 120, {}, 'bl-logo lock-h', { markOutline: 0.25 })}</h1>
+        <h1 class="logo lockup">${logoSvg('stacked', 320, {}, 'bl-logo lock-s', { markWidth: 0.5 })}${logoSvg('horizontal', 120, {}, 'bl-logo lock-h')}</h1>
         ${creditHtml()}
         <button class="btn btn-go btn-xl pulse" data-a="start">TAP TO PLAY</button>
         <p class="fine">${inNativeApp() ? `Touch${sep()}Gamepad` : `Keyboard${sep()}Gamepad${sep()}Touch`}</p>
