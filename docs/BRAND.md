@@ -104,7 +104,8 @@ Every character is the game's own model, posed and cut out (`store-assets/charac
 the pictures that must carry none (Poki, and the 200x120 where it could not be read) have the cast fill the frame.
 
 The three `crazygames-*` covers are the ones live on CrazyGames (the striker and the keeper, navy and gold) and were left
-alone. `store-assets/covers/` holds the new poster in the same three sizes, ready if they are to be swapped.
+alone. `store-assets/covers/` holds the new poster in the same three sizes, ready if they are to be swapped. Those and Poki's
+show regular players only: the squads and the T Rex are not sold in the portal builds.
 
 | File | Size | Title | Spec met |
 |---|---|---|---|

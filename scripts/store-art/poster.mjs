@@ -14,8 +14,13 @@ export const LAY = {
   // no lettering: the cast fills the picture
   bareBox: { ball: [0.665, 0.775, 0.42, 10], cast: [['trex', 0.70, 0.90, 0.86], ['astro', 0.17, 0.70, 0.42], ['shark', 0.18, 1.02, 0.60], ['hero', 0.425, 1.0, 0.53]] },
   bareLand: { ball: [0.60, 0.735, 0.54, 10], cast: [['trex', 0.86, 1.04, 0.98], ['shark', 0.13, 1.06, 0.90], ['hero', 0.385, 1.02, 0.76]] },
+  // regular players only: CrazyGames and Poki do not sell the squads or the T Rex
+  plainLand: { word: [0.5, 0.045, 0.152], ball: [0.575, 0.745, 0.47, 10], cast: [['mate2', 0.265, 0.86, 0.50], ['rival', 0.90, 0.88, 0.52], ['keeper', 0.765, 0.94, 0.60], ['mate', 0.125, 1.02, 0.66], ['hero', 0.395, 0.99, 0.64]] },
+  plainBox: { word: [0.5, 0.045, 0.15, true], ball: [0.64, 0.79, 0.38, 10], cast: [['keeper', 0.86, 0.90, 0.48], ['mate', 0.15, 0.97, 0.47], ['hero', 0.385, 0.985, 0.50]] },
+  plainTall: { word: [0.5, 0.05, 0.108, true], ball: [0.65, 0.80, 0.34, 10], cast: [['keeper', 0.72, 0.68, 0.36], ['mate', 0.2, 0.72, 0.36], ['hero', 0.33, 0.975, 0.45]] },
+  plainBare: { ball: [0.665, 0.74, 0.46, 10], cast: [['keeper', 0.83, 0.72, 0.56], ['mate', 0.17, 0.80, 0.60], ['hero', 0.36, 1.0, 0.70]] },
 };
-export const layFor = (w, h, bare) => (bare ? (w / h > 1.3 ? LAY.bareLand : LAY.bareBox) : w / h > 2.2 ? LAY.wide : w / h > 1.45 ? LAY.land : w / h > 0.9 ? LAY.box : LAY.tall);
+export const layFor = (w, h, bare, plain) => (plain ? (bare ? LAY.plainBare : w / h > 1.3 ? LAY.plainLand : w / h > 0.9 ? LAY.plainBox : LAY.plainTall) : bare ? (w / h > 1.3 ? LAY.bareLand : LAY.bareBox) : w / h > 2.2 ? LAY.wide : w / h > 1.45 ? LAY.land : w / h > 0.9 ? LAY.box : LAY.tall);
 export async function poster(b, w, h, lay, dpr = 1, o = {}) {
   const U = h; let html = `<img src="${uri(await sharp(`${CAST_DIR}ground-${o.bg ?? 'day'}.jpg`).resize(Math.round(w * dpr), Math.round(h * dpr), { fit: 'cover', position: o.pos ?? 'centre' }).blur(Math.max(0.5, h * dpr * 0.0016)).png().toBuffer())}" style="position:absolute;inset:0;width:100%;height:100%">`;
   const [bx, by, bs, br] = lay.ball; const cx = bx * w, cy = by * h, B = bs * U;

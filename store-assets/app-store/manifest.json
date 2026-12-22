@@ -1,5 +1,5 @@
 {
-  "made": "2026-12-22T06:10:57.293Z",
+  "made": "2026-12-22T06:19:41.337Z",
   "by": "scripts/store-art/make.mjs, from the current game",
   "files": [
     {
@@ -399,8 +399,8 @@
       "type": "poster",
       "width": 1024,
       "height": 1024,
-      "bytes": 833258,
-      "sha256": "2cf507ed3af2b32ee614fa59e1d7908539604b8f2fdcd582ecc24ce00da4381e"
+      "bytes": 613605,
+      "sha256": "5e08e829b9eb243c8442eaf27f7e15989d5427a1e7cdbde88324d796deb1ee8c"
     },
     {
       "path": "store-assets/gamedistribution-512x512.png",
@@ -447,24 +447,24 @@
       "type": "poster",
       "width": 1920,
       "height": 1080,
-      "bytes": 1671675,
-      "sha256": "f946d2bca709ac46c3c0570363abdb3d02b8e389eb793cabb03c4ef96f5cf94a"
+      "bytes": 1328809,
+      "sha256": "f0cdff0b2e6b7254500485e86c7a773941e6de9eba9026b910c63758d964d590"
     },
     {
       "path": "store-assets/covers/portrait-800x1200.png",
       "type": "poster",
       "width": 800,
       "height": 1200,
-      "bytes": 817890,
-      "sha256": "cfaa5cb68224a30f1ff219f571ebc65fb05eeccbd5ebf70260c48e86db28cc5e"
+      "bytes": 655990,
+      "sha256": "5929f1f41e85e6dec55336ec56e5a832a55547b3bd9d5440e10acba2fa5955c8"
     },
     {
       "path": "store-assets/covers/square-800x800.png",
       "type": "poster",
       "width": 800,
       "height": 800,
-      "bytes": 546282,
-      "sha256": "6164b31580d9150ee047cccf84b2839b44b4f534ba91b33badd259a95a709a64"
+      "bytes": 459631,
+      "sha256": "bab6e2a2f294413459532450050c8b8caed932f5bff803fe03fccd16b032cc9b"
     }
   ]
 }

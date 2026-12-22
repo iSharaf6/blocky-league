@@ -2,9 +2,9 @@
   "locale": "en-US",
   "name": "Blocky League: Soccer",
   "subtitle": "Voxel football. Build a club.",
-  "promotionalText": "Build your club, climb eight divisions and score with timed skill moves. Try knockout cups, short challenges and Blitz power-ups between league matches.",
-  "description": "Blocky League brings 11-a-side soccer to a chunky voxel pitch. Play quick matches, pull off timed skill moves and build your own club from Park League to the top.\n\n- Road to Glory: climb eight divisions with transfers, training and promotion. Design your uniform and crest, develop your players and grow your stadium.\n- Quick Match: pick from eleven original clubs and four difficulty levels, from Easy to Legend.\n- Blocky Cup: play knockout ties and settle draws with penalty shootouts.\n- Club Run: take on seven matches with one life and choose perks between wins.\n- Moments: tackle eight short challenges with three stars to earn in each.\n- Blitz: collect on-pitch power-ups including Turbo, Mega Shot and Freeze.\n\nThread through balls, cross for a header, time a first-time finish or win the ball with a slide tackle. Celebrate your goals and watch instant replays. Play in daylight, at sunset or under floodlights, with rain and snow on the pitch.\n\nEarn coins, mastery badges and new celebrations, balls and club looks. Club Journeys keep your progress without a monthly reset.\n\nStart with three short practice drills. Landscape touch controls suit iPhone and iPad, with game controller support too.\n\nSingle-player matches work offline with no account required. Ads, in-app purchases and cloud saves need an internet connection.",
-  "keywords": "offline,career,manager,goal,penalty,shootout,dribble,skills,cup,transfer,tactics,controller,striker",
+  "promotionalText": "Ride a T Rex, surf the pitch and play on the moon. Build your club from the Park League to the top, face the press, and bend one into the corner.",
+  "description": "Kick a square ball into the top corner, then ride a T Rex past the crowd.\n\nBlocky League is 11 a side soccer on a chunky voxel pitch. Matches are short, the goals are loud and the club is yours to build.\n\nBUILD YOUR CLUB\nStart in the Park League and climb eight divisions in Road to Glory. Design your uniform and crest, sign and train players, grow your stadium, chase the cup and face the press before the big games.\n\nSCORE SCREAMERS\nThread a pass through, cross for a header, bend a free kick over the wall or win it back with a slide tackle. Time your skill moves, then watch it all again in the replay.\n\nMAKE IT YOURS\nPlay as sharks, dinosaurs, robots, knights, pirates or astronauts. Celebrate on a T Rex, with a jetpack or on a giant wave. Move your home ground to the moon, under the sea or into a land of candy.\n\nMORE WAYS TO PLAY\nQuick Match: eleven clubs and four levels, from Easy to Legend.\nBlocky Cup: knockout ties, and penalties when it stays level.\nBlitz: grab Turbo, Mega Shot and Freeze from the pitch.\nClub Run: one life, seven matches, a new perk after every win.\nMoments: short challenges with three stars to earn in each.\n\nFAIR FOR EVERYONE\nEvery match earns coins, and coins buy the squads, celebrations and stadiums in the shop. Nothing you can pay for is random. Optional purchases remove the ads, add a Club Pass or get you there sooner.\n\nPlay on iPhone or iPad with touch controls or a game controller. Matches work offline and you do not need an account. Ads, purchases and cloud saves need an internet connection.",
+  "keywords": "offline,career,manager,goal,penalty,shootout,dribble,skills,cup,transfer,stadium,controller,striker",
   "supportUrl": "https://isharaf6.github.io/blocky-league/support.html",
   "marketingUrl": "https://isharaf6.github.io/blocky-league/",
   "privacyPolicyUrl": "https://isharaf6.github.io/blocky-league/privacy.html",
@@ -17,8 +17,8 @@
   "characterCounts": {
     "name": 21,
     "subtitle": 29,
-    "promotional-text": 152,
-    "description": 1333,
+    "promotional-text": 145,
+    "description": 1543,
     "keywords": 99
   },
   "keywordBytes": 99

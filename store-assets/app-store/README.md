@@ -26,6 +26,9 @@ earned by playing buy them); the screenshots with buttons are the real touch lay
 moments are staged with the dev hooks and shot in Chromium, not on a device. The banners and covers are posters: the game's
 own characters, cut out and arranged round the square ball in front of the real stadium.
 
+The squads, the T Rex and the stadium worlds are only in the phone apps, so the pictures for CrazyGames and Poki
+(`../covers/`, `../poki-thumbnail-1024x1024.png`) show regular players: a cover must not promise what that build does not sell.
+
 ## Make them again
 
     npm run dev                                             # on port 5173

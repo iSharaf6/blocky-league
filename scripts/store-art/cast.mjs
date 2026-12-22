@@ -6,6 +6,11 @@ import { CAST_DIR, open, pool, sharp } from './stage.mjs';
 const S = 1300, DPR = 2;
 const CAST = {
   hero: { mood: 'shout', face: 0.12, pose: `P.legs(p, -0.75, 1.25, 0.05); P.arm(p, true, -0.7, 0.75); P.arm(p, false, 1.0, 0.9); P.lean(p, -0.22); P.head(p, 0.1, 0, 0.06); P.hip(p, 0.02);` },
+  // (Regular players, for the shops whose build does not sell the squads: CrazyGames and Poki.)
+  mate: { n: 9, mood: 'joy', face: 0.4, pose: `P.legs(p, 0.7, -0.55); P.arm(p, true, 2.6, 0.7); P.arm(p, false, 0.7, 0.7); P.lean(p, 0.06); P.head(p, -0.08, 0, 0.05);` },
+  mate2: { n: 7, mood: 'joy', face: 0.2, pose: `P.legs(p, -0.5, 0.6); P.arms(p, 2.5, 0.8); P.head(p, -0.1, 0, -0.05);` },
+  rival: { team: 1, n: 5, mood: 'shock', face: -0.45, pose: `P.legs(p, 0.5, -0.4); P.arms(p, 1.9, 0.9); P.lean(p, -0.16); P.head(p, -0.06, 0, 0.1);` },
+  keeper: { team: 1, n: 0, gk: true, mood: 'shock', face: -0.35, pose: `P.legs(p, 0.25, -0.3, 0.25); P.arms(p, 2.7, 0.65); P.lean(p, -0.1); P.head(p, -0.12);` },
   shark: { squad: 'squadshark', face: 0.35, pose: `P.legs(p, 0.7, -0.5); P.arm(p, true, 2.5, 0.95); P.arm(p, false, 0.6, 0.7); P.lean(p, 0.05); P.head(p, -0.06, 0, 0.05);` },
   dino: { squad: 'squaddino', face: 0.4, pose: `P.legs(p, 0.55, -0.65); P.arms(p, 1.5, 0.3); P.lean(p, 0.12); P.head(p, -0.12);` },
   robot: { squad: 'squadrobot', n: 8, face: -0.35, pose: `P.legs(p, -0.5, 0.6); P.arm(p, true, 0.5, 0.9); P.arm(p, false, 2.5, 0.95); P.head(p, -0.04, 0, -0.06);` },
@@ -21,12 +26,12 @@ const alpha = async (blk, wht, file) => { const A = await sharp(blk).removeAlpha
 const twice = async (p, file) => { const s = []; for (const c of [0x000000, 0xffffff]) { await p.evaluate((c) => __iso(c), c); s.push(await p.screenshot({ type: 'png' })); } return alpha(s[0], s[1], file); };
 const isoFn = `window.__iso = (c) => { const w = __art.w, sc = w.scene; if (!window.__kept) { const keep = new Set(); for (const r of window.__roots) r.traverse((o) => keep.add(o)); sc.traverse((o) => { if ((o.isMesh || o.isPoints || o.isSprite || o.isLine) && !keep.has(o)) o.visible = false; }); window.__kept = keep; sc.fog = null; } let C; sc.traverse((o) => { if (o.isLight) C = o.color.constructor; }); sc.background = new C(c); w.renderer.setClearColor(c, 1); w.renderer.setRenderTarget(null); w.renderer.clear(); w.renderer.render(sc, w.camera); }`;
 /** Every character, one picture each. */
-export const cast = (b) => pool(Object.keys(CAST), async (n) => {
+export const cast = (b, only = 'all') => pool(Object.keys(CAST).filter((n) => only === 'all' || only.split(',').includes(n)), async (n) => {
   const c = CAST[n];
   const p = await open(b, { w: S, h: S, dpr: DPR, q: 'quick=1&level=5&tod=day&wear=ball:classic' }); await p.addStyleTag({ content: '#ui,.touch{display:none!important}' });
     await p.evaluate(async ({ c }) => { const a = __art, { bl, s, w } = a; a.freeze(); bl.step(60); a.open(); const P = await __imp('/src/render/sceneStage.ts');
-      const ch = await __imp('/src/render/characters.ts'); ch.setCharacterFill(0.2); const kit = { ...s.match.teams?.[0]?.kit ?? s.cfg?.teams?.[0]?.kit ?? s.match.cfg.teams[0].kit }; kit.looks = c.squad ? { squad: c.squad } : {}; const def = s.match.players[c.n ?? 10].def;
-      const man = new P.Man({ own: (g) => g }, def, kit, false, 1); if (c.mood) man.ready(c.mood).face(c.mood); man.put(0, 0, c.face); const p = man.p; P.rest(p); new Function('P', 'p', c.pose)(P, p); man.apply(); w.scene.add(man.at); window.__roots = [man.at];
+      const ch = await __imp('/src/render/characters.ts'); ch.setCharacterFill(0.2); const T = c.team ?? 0; const kit = { ...s.match.teams?.[T]?.kit ?? s.cfg?.teams?.[T]?.kit ?? s.match.cfg.teams[T].kit }; kit.looks = c.squad ? { squad: c.squad } : {}; const def = s.match.players[T * 11 + (c.n ?? 10)].def;
+      const man = new P.Man({ own: (g) => g }, def, kit, !!c.gk, 1); if (c.mood) man.ready(c.mood).face(c.mood); man.put(0, 0, c.face); const p = man.p; P.rest(p); new Function('P', 'p', c.pose)(P, p); man.apply(); w.scene.add(man.at); window.__roots = [man.at];
       if (c.ball) { const ball = s.view.ball.clone(true); ball.traverse((o) => { o.visible = true; }); ball.position.set(c.ball[0], c.ball[1], c.ball[2]); ball.scale.setScalar(c.ball[3]); w.scene.add(ball); window.__roots.push(ball); }
       w.sunOffset.set(-16, 26, 34); w.setShadowSize(6); w.focusShadows(0, 0); a.full(); const k = w.camera; k.clearViewOffset(); k.position.set(0, 1.5, 9.5); k.lookAt(0, 1.75, 0); k.fov = 28; k.updateProjectionMatrix(); w.scene.updateMatrixWorld(true); }, { c });
     await p.evaluate(isoFn);

@@ -1,8 +1,8 @@
 # Blocky League App Store metadata
 
-Prepared 9 October 2026 for the native iPhone and iPad build. These files are ready to paste into App Store Connect; they do not change the live listing. `metadata.json` is a reference manifest, not an App Store Connect API request.
+Rewritten 22 December 2026 for version 1.0, build 8, to say what the new screenshots show. These files are ready to paste into App Store Connect; they do not change the live listing. `metadata.json` is a reference manifest, not an App Store Connect API request.
 
-The authenticated App Store Connect session saved both locales' names and subtitles, version 1.0 promotional text,
+**Not in App Store Connect yet.** What is saved there is the October text. That session saved both locales' names and subtitles, version 1.0 promotional text,
 descriptions, keywords, support and marketing URLs on 9 October 2026. Games > Sports and Casual were saved.
 Build 1.0 (7) is attached to the App Store version draft and approved separately for external TestFlight testing;
 no public App Store version has been submitted. See [APP_STORE.md](../../../docs/APP_STORE.md) for live artwork,
@@ -12,8 +12,8 @@ age-rating and private beta status. The source files remain the copy reference r
 |---|---|---|---|
 | Name | Blocky League: Football (23) | Blocky League: Soccer (21) | 30 characters |
 | Subtitle | Voxel soccer. Build your club. (30) | Voxel football. Build a club. (29) | 30 characters |
-| Promotional text | 152 characters | 152 characters | 170 characters |
-| Description | 1331 characters | 1333 characters | 4,000 characters |
+| Promotional text | 145 characters | 145 characters | 170 characters |
+| Description | 1541 characters | 1543 characters | 4,000 characters |
 | Keywords | 99 bytes | 99 bytes | 100 bytes |
 
 The brand remains Blocky League. The localized name identifies the sport; the subtitle pairs its voxel style with the club-building loop. AU copy uses football and kit; US copy uses soccer and uniform. Both descriptions name the actual modes, short match loop and offline guest play.
