@@ -160,4 +160,4 @@
 .aw-hon .fv-t { font-size: 13px; }
 
 /* LARGE text: the race's three columns keep their names whole. */
-@container app (min-height: 401px) { :root.ts-large .aw-boards .aw-lr { font-size: 10px; gap: 3px; } }
+@container app (min-height: 451px) { :root.ts-large .aw-boards .aw-lr { font-size: 10px; gap: 3px; } }

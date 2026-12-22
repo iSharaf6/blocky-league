@@ -31,7 +31,14 @@
 .mc-fxlist .mc-ys.cup.wc-ys { box-shadow: inset 6px 0 0 #2f8fd6; }
 .wc-prizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 
-@container app (min-height: 401px) { :root.ts-large .wc-head { flex-wrap: wrap; } }
+@container app (min-height: 451px) { :root.ts-large .wc-head { flex-wrap: wrap; } }
+/* (An iPhone with a notch: the name, the days left and the next round's matchday on one line.) */
+@container (max-width: 400px) {
+  .wc-head { gap: 5px; }
+  .wc-head > b { font-size: 13px; letter-spacing: 0; }
+  .wc-head .wc-days { padding: 2px 4px 1px; letter-spacing: 0; }
+  .wc-head small { font-size: max(11px, var(--fs-floor, 0px)); letter-spacing: 0; }
+}
 
 /* ---- a prize: its picture, what earns it, progress or EQUIP */
 .wc-prize { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; padding: 3px 8px 3px 3px; background: #fff; border: 3px solid #b9d9ea; box-shadow: 0 3px 0 #dcecf4; }
@@ -57,3 +64,17 @@
 .wc-liftkit span { display: grid; gap: 2px; }
 .wc-liftkit b { font: 700 14px var(--px); color: var(--ink); }
 .wc-liftkit small { font: 400 max(12px, var(--fs-floor, 0px)) var(--round); color: var(--ink-2); }
+
+/* ---- the iPhone SE, 667 wide: four rounds whole, each prize on one line */
+@container (max-width: 335px) {
+  .wc-tab { gap: 4px; padding: 5px 6px; }
+  .wc-head > b { font-size: 11px; }
+  .wc-head .wc-days { font-size: max(10px, var(--fs-floor, 0px)); }
+  .cr-scroll .wc-road { gap: 2px; }
+  .cr-scroll .wc-road .mc-ysmd { font-size: 10px; white-space: nowrap; letter-spacing: -0.3px; }
+  .wc-img { width: 28px; height: 28px; }
+  .wc-prize { gap: 4px; padding: 2px 4px 2px 2px; }
+  .wc-pt b { font-size: 12px; letter-spacing: 0; }
+  .wc-pt small { letter-spacing: 0; }
+  .wc-eq { min-height: 24px; }
+}

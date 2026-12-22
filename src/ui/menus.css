@@ -429,7 +429,7 @@
   .panel.mc.shell .mc-top .set-noads { min-height: 36px; font-size: 13px; }
 }
 /* LARGE text on a phone: the rows give up the height their words took, so the last one is still on the screen. */
-@container app (max-height: 400px) {
+@container app (max-height: 425px) {
   :root.ts-large .panel.set-panel.shell .set-grid { gap: 4px 10px; }
   :root.ts-large .panel.set-panel.shell :is(.toggles button, .set-sw, .set-row) { min-height: 33px; padding-top: 2px; padding-bottom: 1px; }
   :root.ts-large .panel.set-panel.shell .set-pane[data-pane="more"] button[data-a] { min-height: 42px; gap: 2px; }
@@ -589,7 +589,7 @@
 
 /* The bottom row: four quick actions together on the left, SECOND HALF (the thing to do next: the biggest and
    brightest button on the screen) on the right. The question QUIT asks takes the body's place (one screen). */
-.panel.ht-panel.shell .hf-actions { justify-content: flex-end; gap: 10px; }
+.panel.ht-panel.shell .hf-actions { justify-content: flex-end; gap: 10px; container-type: inline-size; }
 .panel.ht-panel.shell .hf-quick { display: flex; align-items: center; gap: 8px; margin-right: auto; min-width: 0; }
 .panel.ht-panel.shell .hf-quick .btn { min-height: 44px; padding: 9px 12px 7px; font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
 .panel.ht-panel.shell .hf-actions .btn-lg { flex: none; min-width: 240px; min-height: 54px; font-size: 22px; letter-spacing: 2px; }
@@ -619,6 +619,14 @@
 .panel .ft-xp-h .ft-title { flex: 1 0 auto; }
 /* LEVEL UP at full time and after a moment (playProgress): the toast in the level's yellow. */
 #ui > .menu-toast.level { color: var(--ink); background: var(--yellow); border-top-color: var(--yellow-d); box-shadow: 0 4px 0 var(--yellow-d); }
+
+/* (An iPhone's notch takes up to 136 of the screen's width, so the row goes by its own: at 734 to 776 wide FORFEIT
+   sat under SECOND HALF.) */
+@container (max-width: 830px) {
+  .panel.ht-panel.shell .hf-quick { gap: 6px; }
+  .panel.ht-panel.shell .hf-quick .btn { padding-left: 9px; padding-right: 9px; font-size: 12px; letter-spacing: 0.3px; }
+  .panel.ht-panel.shell .hf-actions .btn-lg { min-width: 200px; font-size: 19px; letter-spacing: 1px; }
+}
 
 @container app (max-width: 720px) {
   .panel.ht-panel.shell .hf-actions { gap: 6px; }
@@ -846,3 +854,15 @@
 .panel .sheet-x:hover { filter: brightness(1.25); }
 .panel .sheet-x:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
 .panel .sheet-x:focus-visible { outline: 4px solid var(--yellow); outline-offset: 2px; }
+
+/* Full time on a narrow phone: the next three by name and rating, the head shots stay with the man of the match. */
+@container app (max-width: 720px) {
+  .panel.mc.shell .ratings.trio .face { display: none; }
+  .panel.mc.shell .ratings.trio li { grid-template-columns: minmax(0, 1fr) auto; }
+  .panel.ft-panel.shell .ft-stats .st-row span { font-size: 11px; letter-spacing: -0.4px; }
+  .panel.ft-panel.shell .ft-stats .stats { column-gap: 12px; }
+}
+@container app (max-width: 830px) {
+  .panel.mc.shell .ratings.trio li { gap: 4px; padding-left: 4px; padding-right: 4px; }
+  .panel.mc.shell .ratings.trio span { font-size: 12px; letter-spacing: -0.2px; }
+}

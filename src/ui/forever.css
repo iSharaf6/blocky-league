@@ -474,6 +474,23 @@
   .hub-goal { gap: 6px; padding: 0 8px; }
 }
 
+/* Every phone's left pane, and an iPad's: SIGN 56+ DF and IN THE MARKET each on one line, so the strip never grows into the card. */
+@container (max-width: 430px) {
+  .fv-strip { gap: 3px; }
+  .fv-strip-h { padding: 0 3px 0 2px; }
+  .fv-strip-h b { font-size: 10px; letter-spacing: 0.3px; }
+  .fv-obj { padding: 3px 2px 2px 3px; column-gap: 3px; }
+  .fv-obj b { font-size: 11px; letter-spacing: 0; }
+  .fv-obj small { letter-spacing: 0; }
+  .fv-tick { width: 14px; height: 14px; }
+}
+
+@container app (min-height: 561px) {
+  .fv-strip-h b { font-size: 11px; }
+  .fv-obj b { font-size: 13px; }
+  .fv-obj small { font-size: 11px; }
+}
+
 /* Narrow left panes (667 wide phones): the strip keeps its count and gives the three goals the room. */
 @container (max-width: 380px) {
   .fv-strip-h b { display: none; }
@@ -501,7 +518,11 @@
 /* (The season's last news on the summary: what it was, and the coins it paid.) */
 .cr-rows .fv-high { background: #fff6d2; font-size: 13px; line-height: 1.1; }
 .cr-rows .fv-high.k-legacy { background: #f1eaff; }
-.cr-rows .fv-high .fv-t { display: block; }
+.cr-rows .fv-high .fv-t { display: block; white-space: normal; }
+/* (A prospect's age, ceiling and wage take a second line where the pane is narrow: the row has the height.) */
+@container (max-width: 400px) { .cr-rows .fv-row .fv-t, .cr-rows .fv-prospect .fv-t small { white-space: normal; } }
+/* (A scout's find on the iPhone SE: the wage whole, on a second line.) */
+@container app (max-width: 720px) { .gl-info .fv-row .fv-t small { white-space: normal; } }
 .cr-rows .fv-rec.m2 > b { color: var(--go-d); }
 .cr-rows .fv-rec.m0 > b { color: var(--red-d); }
 .cr-rows .fv-rec.fv-form > b { display: flex; gap: 3px; }
@@ -514,4 +535,4 @@
 .fv-lockpage span { max-width: 260px; font: 400 13px/1.25 var(--round); color: var(--ink-2); }
 .cr-page > .fv-fxs { display: grid; gap: 5px; }
 .cr-page .fv-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-@container app (min-height: 401px) { :root.ts-large .cr-rows .fv-prospect .fv-t :is(small) { white-space: normal; } }
+@container app (min-height: 451px) { :root.ts-large .cr-rows .fv-prospect .fv-t :is(small) { white-space: normal; } }

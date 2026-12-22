@@ -166,7 +166,9 @@
     border: 0;
     box-shadow: none;
     gap: 6px;
-    padding: max(6px, var(--sa-top)) max(10px, var(--sa-right)) max(6px, var(--sa-bottom)) max(10px, var(--sa-left));
+    /* (The iPhone's home bar is 5 px tall, 8 px off the edge, in a 21 px gap: the screen ends just above the bar, and
+       the 8 px go to its last row.) */
+    padding: max(6px, var(--sa-top)) max(10px, var(--sa-right)) max(6px, calc(var(--sa-bottom) - 8px)) max(10px, var(--sa-left));
   }
 
   .shell .mc-top,
@@ -276,10 +278,16 @@
    and 844x300 on iPhones in CrazyGames all come out 900x375), and an iPhone without the portal's bars is 852x393.
    There, as at 830 by 400 and under (style.css "text size"), the dense screens keep their MEDIUM size under LARGE:
    one step bigger cuts their columns, the season header, the journeys' reward rows, the UNLOCKS panel, half time's
-   row of buttons (SECOND HALF over QUIT) and full time's right column. */
-@container app (max-height: 400px) {
+   row of buttons (SECOND HALF over QUIT) and full time's right column. (450: the newest iPhones are 402 to 440 tall on
+   their side, and there the next match ran 35 to 86 px over THIS SEASON.) */
+@container app (max-height: 450px) {
   :root.ts-large :is(.sh-screen, .mk-screen, .mc-club-screen, .qm-screen, .bd-screen, .mc-career-screen, .mc-summary-screen, .cup-trophy-screen, .mo-screen, .rn-screen, .mc-road-screen, .mc-create-screen, .tactics-screen, .howto-screen, .online, .unlocked-screen, .screen.pause, .screen.ht, .screen.ft) .panel > :not(.btn-row:last-child),
   :root.ts-large .panel.ul > :not(.btn-row:last-child) { zoom: 1; }
+}
+
+/* (The iPhone SE, 667 wide: a header's subtitle under its title, never cut beside it.) */
+@container app (max-width: 720px) and (max-height: 425px) {
+  .shell .mc-title { display: grid; justify-items: center; align-content: center; gap: 2px; }
 }
 
 /* The item being dragged stays behind, faded; valid targets glow; the one under the finger lights up. */

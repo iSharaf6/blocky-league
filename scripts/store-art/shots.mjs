@@ -72,9 +72,17 @@ export const shots = {
       // (Without its roar's rings of sound: in a still they read as a scribble.)
       __art.s.view.celeb.props.rings.clear(); __art.w.render(); }); return p;
   },
+  /** Astronauts running at us across the moon's pitch, the Earth coming up over the far stand. */
   async moon(b, v) {
-    const p = await match(b, v, 'tod=night&wear=celebration:jetpack,look:squadastro,decor:worldmoon,ball:classic'); await hideUi(p);
-    await p.evaluate(() => { __art.freeze(); __bl.step(420); __art.score(); __bl.step(190); __art.full(); __art.w.render(); }); return p;
+    const p = await match(b, v, 'tod=night&wear=look:squadastro,decor:worldmoon,ball:classic'); await hideUi(p);
+    await p.evaluate(async ([up, back, ty, fov, cx]) => { const a = __art, { bl, s, place, open: go, HALF_L } = a, X = 60 - HALF_L, Z = 24; a.freeze(); bl.step(760); const m = s.match; go(); a.full();
+      m.players.forEach((q, i) => place(i, 0, -20 - i, 0)); const men = [[10, 0, 0, 0], [9, 1.6, -1.7, 0.12], [8, 1.6, 1.7, -0.13], [7, 3.4, -3.2, 0.07], [6, 3.4, 3.2, -0.08], [5, 3.8, 0.2, 0]];
+      men.forEach(([i, d, x, t]) => { place(i, X + x, Z - d, Math.PI / 2 + t); m.players[i].runPhase = (i * 0.23) % 1; m.players[i].vel.z = 6; });
+      m.ball.owner = -1; Object.assign(m.ball.pos, { x: X + 0.75, y: 0.35, z: Z + 1.1 }); m.ball.vel.x = m.ball.vel.y = m.ball.vel.z = 0;
+      const { setCharacterFill } = await __imp('/src/render/characters.ts'); setCharacterFill(0.5); a.w.sunOffset.set(-14, 34, 44); a.w.setShadowSize(15); a.w.focusShadows(X, Z); a.refresh();
+      ['marker', 'rivalRing', 'markerRing', 'arrow', 'powerBar', 'targetRing', 'aim', 'pipFill', 'pipEdge', 'passBar', 'passFill', 'passRing', 'passArrow', 'landingRing', 'reticle', 'nameTag'].forEach((k) => { if (s.view[k]) s.view[k].visible = false; }); s.view.setTeamRings(false); s.view.setMarkerVisible(false); s.view.referee.group.visible = false; s.view.ball.scale.setScalar(1.25);
+      m.players.forEach((q, i) => { if (!men.some((x) => x[0] === i)) s.view.players[i].group.visible = false; }); a.w.scene.traverse((o) => { if (o.isMesh && /Ring/.test(o.geometry?.type ?? '')) o.visible = false; });
+      const k = a.w.camera; k.position.set(X + cx, up, Z + back); k.lookAt(X + cx, ty, Z); k.fov = fov; k.updateProjectionMatrix(); a.w.render(); }, v.moon ?? (v.tall ? [0.6, 5.7, 2.3, 50, 0.95] : [0.6, 6.6, 2.5, 45, 1.0])); return p;
   },
   async surf(b, v) {
     const p = await match(b, v, 'tod=day&wear=celebration:surfwave,look:squadpirate,ball:classic'); await hideUi(p);
@@ -109,7 +117,7 @@ export const shots = {
     await p.evaluate(async () => { await __imp('/src/ui/pressRoom.ts'); __pressNow(__bl.app, __st, () => {}); }); await p.waitForFunction(() => window.__press?.clock.phase === 'choose', null, { timeout: 9000 }).catch(async (e) => { await p.screenshot({ path: 'dbg.png' }); console.log(await p.evaluate(() => JSON.stringify([!!window.__press, window.__press?.clock, window.__scenes?.active, document.querySelector('#ui').innerText.slice(0, 200)]))); throw e; }); await p.waitForTimeout(1400); return p;
   },
 };
-async function club(b, v, top = 0, o = {}) {
+export async function club(b, v, top = 0, o = {}) {
   const p = await open(b, { ...v, top, q: 'iap=dev' }); await past(p); await career(p, { kind: 'plain', results: [[3, 1], [2, 0], [2, 1]], name: 'Stonehaven', ...o });
   await p.evaluate(async () => { const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => new URL(x).pathname === n) ?? n; window.__imp = (n) => import(url(n)); const D = await __imp('/src/meta/data.ts'); const K = await __imp('/src/ui/club.ts'); const st = (window.__st = K.careerState(__bl.app)); const src = Object.values(D).find((x) => Array.isArray(x) && x.some?.((c) => c?.short === 'STO')).find((c) => c.short === 'STO'); st.club.name = src.name; st.club.short = 'STO'; st.club.kit = src.kit; __bl.app.save.settings.scenes = 'full'; await __imp('/src/ui/scenesMore.ts'); window.__U = await __imp('/src/ui/scenes.ts'); const U = await __imp('/src/ui/career.ts'); U.openCareer(__bl.app); });
   await p.waitForTimeout(900); return p;

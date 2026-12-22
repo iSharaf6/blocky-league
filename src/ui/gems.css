@@ -109,7 +109,7 @@ button.gems:focus-visible { outline: 4px solid var(--yellow); outline-offset: 2p
 /* NO THANKS and the replay side by side, the ad (or why there is none) under them: two rows, not three, so the pinned
    row never covers the line about the replay above it. */
 .rp-panel .btn-row > .btn-yellow { order: 1; }
-@container app (max-height: 400px) {
+@container app (max-height: 425px) {
   .rp-panel .gem-cost { margin: 0; }
 }
 

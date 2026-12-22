@@ -4591,7 +4591,7 @@ button.mc-pl:active {
 
 /* (LARGE text on a short frame zooms the pitch's narrow shirts: the number a step smaller and the badge 2 px further
    out, so a two digit number stays whole beside it, 10 not 1C, at 667x375.) */
-@container app (max-height: 400px) {
+@container app (max-height: 425px) {
   :root.ts-large .panel.tx .tx-shirt b { font-size: 13px; letter-spacing: -1px; }
   :root.ts-large .panel.tx .tx-ovr { right: -16px; }
 }
@@ -5345,7 +5345,7 @@ button.mc-pl:active {
 
 /* Phone-height screens (a 375 px tall landscape phone, a 667 px tall portrait one): the menu logo goes (the
    title screen and splash carry the branding) so PLAY NOW and the tiles fit above the fold. */
-@container app (max-height: 400px) or ((max-width: 480px) and (max-height: 700px)) {
+@container app (max-height: 425px) or ((max-width: 480px) and (max-height: 700px)) {
   .screen.main .logo.small { display: none; }
   .main-foot { gap: 10px; }
   .tile.tile-wide { min-height: 48px; padding: 6px 14px 5px; font-size: 17px; }
@@ -5359,7 +5359,7 @@ button.mc-pl:active {
   .screen.main .topbar { position: static; width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .screen.main .logo.small { display: none; }
 }
-@container app (max-height: 400px) {
+@container app (max-height: 425px) {
   .main-col { gap: 6px; }
   .main-foot { flex-wrap: nowrap; }
   .record-chip.lvl { flex: 1 1 0; min-width: 0; grid-auto-flow: row; grid-template-columns: 1fr 1fr; gap: 2px 10px; }
@@ -6457,7 +6457,7 @@ small.lock .picon.inl { margin: 0 0.25em 0 0; }
 /* Short frames (a portal's 900 by 506 iframe, a laptop's 800 by 531 window): the tiles start under the gift and coin
    bar, and the rows are tighter, so the menu and its footer sit above the fold. (Phones on their side, 400 tall and
    under, keep their own layout.) */
-@container app (min-width: 700px) and (max-height: 600px) and (min-height: 401px) {
+@container app (min-width: 700px) and (max-height: 600px) and (min-height: 426px) {
   .screen.main { padding-top: 64px; }
   .main-col { gap: 8px; }
   .tiles.t14 { gap: 8px; }
@@ -6474,7 +6474,7 @@ small.lock .picon.inl { margin: 0 0.25em 0 0; }
   .screen.main .logo.small { display: none; }
 }
 /* ...and a 16:9 frame 450 tall (800 by 450): a step tighter still. */
-@container app (min-width: 700px) and (max-height: 480px) and (min-height: 401px) {
+@container app (min-width: 700px) and (max-height: 480px) and (min-height: 426px) {
   .screen.main { padding-top: 60px; }
   .main-col, .tiles.t14 { gap: 6px; }
   .tiles.t14 > .tile.tile-wide { min-height: 50px; }
@@ -6499,7 +6499,7 @@ small.lock .picon.inl { margin: 0 0.25em 0 0; }
 /* A stacked tile's subtitle wraps under its title rather than ending in dots (MOMENTS on an upright phone). */
 .tiles.t14 > .tile-moments small, .tiles.t14 > .tile-cup small { white-space: normal; overflow: visible; text-overflow: clip; }
 /* Small phones on their side: the tiles start clear of the gift and coin bar over the captain. */
-@container app (max-height: 400px) {
+@container app (max-height: 425px) {
   .main-wrap.with-captain .main-col { padding-left: 10px; }
 }
 

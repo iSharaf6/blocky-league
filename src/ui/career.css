@@ -34,7 +34,10 @@
 }
 
 .cr-next .mc-nexttop {
-  font-size: 13px;
+  gap: 6px;
+  font-size: 12px;
+  font-size: clamp(11px, 3.1cqi, 13px);
+  letter-spacing: 0.2px;
 }
 
 /* (MATCHDAY 1/14 and the AI's level: a second line when the card is narrow, 800x450 say, never an ellipsis that
@@ -68,6 +71,15 @@
   font-size: clamp(14px, 5cqi, 22px);
   white-space: normal;
   line-height: 1.1;
+}
+
+/* With SIM beside it PLAY has that much less room: PLAY MATCHDAY 14 on one line from an iPhone SE up. (Sized for the whole
+   pane, its number went to a second line and pushed the pay line over the card's edge, or under THIS SEASON.) */
+.cr-next .gl-playrow:not(.solo) .mc-play {
+  padding-left: 6px;
+  padding-right: 6px;
+  font-size: 14px;
+  font-size: clamp(12px, calc(6.4cqi - 7.6px), 22px);
 }
 
 /* A notice takes room: the card drops the clubs' full names (the short codes stay). */
@@ -514,6 +526,37 @@ button.fx-tile:active { transform: translateY(1px); }
 
 /* ----- short phones (iPhone SE): a little tighter ----- */
 
+/* (iPhone 16 Pro and Air, 402 and 420 tall: the clubs' full names stay, everything sits closer.) */
+@container app (max-height: 425px) {
+  .cr-main .mc-next.cr-next { gap: 4px; padding: 6px 10px 5px; }
+  .cr-next .mc-play { min-height: 48px; padding-top: 11px; padding-bottom: 9px; }
+}
+
+/* (iPhone SE: QUARTER FINAL V WRE on one line, or the draw's last club went off the page; TRANSFERS inside its box.) */
+/* (An iPhone with a notch: a pane 340 to 395 wide. The club's name whole beside its score.) */
+@container (max-width: 400px) {
+  .aw-nm { letter-spacing: -0.3px; }
+  .pgr-sec { letter-spacing: 0; }
+  .fx-tile { gap: 3px; }
+  .fx-tile .fx-who { font-size: max(11px, var(--fs-floor, 0px)); letter-spacing: -0.2px; }
+  .fx-sc { min-width: 28px; padding-left: 1px; padding-right: 1px; font-size: 12px; }
+}
+
+@container (max-width: 335px) {
+  .cr-page .cup-head { gap: 8px; }
+  .cr-page .cup-status b { font-size: 12px; letter-spacing: 0; }
+  .panel .cr-quick .btn,
+  .panel .cr-quick.five .btn { padding-left: 1px; padding-right: 1px; font-size: 10.5px; letter-spacing: -0.2px; }
+  .cr-page .cup-bracket.compact .cup-ties { gap: 2px; }
+  .cr-page .cup-bracket.compact .ct-row { padding: 0 3px; font-size: 11px; line-height: 1.12; }
+  .cr-page .ct-row b small { margin-left: 1px; font-size: 10px; }
+  .cr-page .ct-row:has(b small) { letter-spacing: -0.4px; }
+  .cr-page .cup-head { padding: 1px 6px; }
+  .panel.mc .cr-scroll .cup-bracket.compact .cup-rh { padding: 2px 1px 1px; font-size: 11px; letter-spacing: 0.3px; }
+  .aw-nm { font-size: 12px; }
+  .pgr-sec { font-size: 10px; white-space: normal; text-align: center; }
+}
+
 @container app (max-height: 400px) {
   /* (852x393 too: there the derby's line under PLAY ran into THIS SEASON's strip, under it. `__uiAudit()` cover.) */
   .cr-next .mc-side small { display: none; }
@@ -521,7 +564,7 @@ button.fx-tile:active { transform: translateY(1px); }
   .cr-next .mc-play { min-height: 46px; padding-top: 10px; padding-bottom: 8px; }
 }
 
-@container app (max-height: 400px) {
+@container app (max-height: 425px) {
   /* The draw's eight clubs, whole above the pages' bar. */
   .cr-page .cup-bracket.compact .ct-row { padding: 1px 4px; font-size: 12px; line-height: 1.1; }
   .cr-page .cup-bracket.compact .cup-ties { gap: 3px; }
@@ -536,10 +579,10 @@ button.fx-tile:active { transform: translateY(1px); }
 @container app (max-height: 380px) {
   .panel .cr-quick .btn { min-height: 44px; }
   .cr-sum .mc-prize { gap: 2px; padding: 5px 10px; }
-  .cr-sum .cr-scroll .mc-table { font-size: 12px; border-spacing: 0 2px; }
+  .cr-sum .cr-scroll .mc-table { font-size: 12px; border-spacing: 0 1px; }
   .cr-sum .cr-scroll .mc-table td.club { font-size: 12px; }
   .cr-sum .cr-scroll .mc-table th { height: 14px; font-size: 11px; }
-  .cr-sum .cr-scroll .mc-table :is(td, td.pts, td.pos) { line-height: 1.05; }
+  .cr-sum .cr-scroll .mc-table :is(td, td.pts, td.pos) { padding-top: 0; padding-bottom: 0; line-height: 1; }
   .cr-next .mc-play, .panel .btn.gl-sim { min-height: 42px; padding-top: 7px; padding-bottom: 6px; }
   .cup-trophy-screen .cup-big .picon { width: 90px; height: 90px; }
   .cup-trophy-screen .panel .cup-champ-title { font-size: 30px; }
@@ -604,7 +647,7 @@ button.fx-tile:active { transform: translateY(1px); }
 
 /* A phone with a notice up (a forfeit, a cup lost): THIS SEASON's strip and the pay line make room until OK is tapped, or
    PLAY MATCHDAY ran over the row under it (31 to 50 px, on every phone). */
-@container app (max-height: 400px) {
+@container app (max-height: 425px) {
   .cr-main:has(.cr-notice) > .fv-strip,
   .cr-main:has(.cr-notice) .cr-next .mc-pay { display: none; }
 }

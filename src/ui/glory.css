@@ -167,6 +167,8 @@ button.gl-soon { appearance: none; width: 100%; margin: 0; cursor: pointer; colo
 .gl-playrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: stretch; }
 .gl-playrow.solo { grid-template-columns: minmax(0, 1fr); }
 .panel .btn.gl-sim, .btn.gl-sim { --c: var(--cream); --d: #b9b5aa; --t: var(--ink); min-width: 64px; min-height: 52px; padding: 6px 8px 5px; display: grid; align-content: center; justify-items: center; gap: 2px; font: 400 15px/1 var(--round); }
+/* (BACK TOMORROW on two lines: SIM never takes PLAY's room.) */
+.panel .gl-playrow .btn.gl-sim { max-width: 78px; white-space: normal; }
 .gl-sim small { font: 400 max(9px, var(--fs-floor, 0px))/1 var(--round); letter-spacing: 0.5px; color: var(--ink-2); }
 
 .cr-next .mc-chip.gl-len {
@@ -198,7 +200,9 @@ button.gl-soon { appearance: none; width: 100%; margin: 0; cursor: pointer; colo
 
 .gl-wages { font: 400 12px var(--round); color: var(--ink); white-space: nowrap; }
 .gl-wages.warn { color: var(--red-d); }
-.gl-staff .sd-part { min-height: 40px; }
+/* (Six of them share the height there is, 40 px each at most: on an iPhone the last was cut by the edge.) */
+.gl-staff .sd-list { flex: 1 1 auto; min-height: 0; grid-auto-rows: minmax(30px, 40px); }
+.gl-staff .sd-part { min-height: 0; }
 .gl-staff .sd-part.ready { background: #fff; }
 
 .gl-pips { flex: none; display: inline-flex; gap: 2px; }
@@ -325,7 +329,7 @@ button.gl-soon { appearance: none; width: 100%; margin: 0; cursor: pointer; colo
 .gl-meta > span { margin-right: auto; }
 .gl-trait { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px 1px; color: #fff; background: var(--ink); font: 400 max(10px, var(--fs-floor, 0px))/1 var(--round); letter-spacing: 0.5px; }
 
-@container app (max-height: 380px) {
+@container app (max-height: 400px) {
   .gl-grow { gap: 3px; }
   .gl-chart { height: 30px; }
   .gl-nums b { font-size: 11px; }
@@ -333,7 +337,6 @@ button.gl-soon { appearance: none; width: 100%; margin: 0; cursor: pointer; colo
   .gl-line { min-height: 26px; }
   .gl-focus { min-height: 30px; padding: 3px 3px 2px; }
   .panel .btn.gl-all { min-height: 30px; }
-  .gl-staff .sd-part { min-height: 36px; }
   /* (A scout's orders: what he does now is on the finds card; the next level and the wage stay.) */
   .gl-info:has(.gl-regions) .gl-facts .sd-fact:not(.next):first-child { display: none; }
   .gl-info:has(.gl-regions) .gl-facts { gap: 3px; }
@@ -348,4 +351,19 @@ button.gl-soon { appearance: none; width: 100%; margin: 0; cursor: pointer; colo
   .gl-regions { gap: 3px; }
   .gl-region { min-height: 28px; padding: 4px 5px 3px; font-size: max(10px, var(--fs-floor, 0px)); letter-spacing: 0; }
   .gl-who b { font-size: 15px; }
+}
+
+/* (The iPhone mini and SE: the grow card's last line whole.) */
+@container app (max-height: 380px) {
+  .gl-grow { gap: 2px; }
+  .gl-chart { height: 26px; }
+  .gl-line { min-height: 24px; }
+  .tr-detail .gl-seg button { padding: 7px 4px 6px; }
+  .gl-focus { min-height: 28px; }
+  .panel .btn.gl-all { min-height: 28px; }
+}
+@container app (max-width: 720px) {
+  .gl-line { gap: 4px; padding: 2px 4px; font-size: 11px; }
+  .gl-line small { letter-spacing: -0.2px; }
+  .gl-focus { min-height: 26px; padding: 2px 2px 1px; }
 }

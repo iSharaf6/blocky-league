@@ -12,30 +12,35 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { ROOT, launch, pool, sharp, sheet } from './stage.mjs';
 import { shots, shift } from './shots.mjs';
-import { CREAM, YEL, framed, full, panels, render, uri, word as W } from './compose.mjs';
+import { YEL, framed, panels, render, uri, word as W } from './compose.mjs';
 
 /** Devices: CSS pixels, density, the safe area (side, bottom), and the folder. tall = a squarer screen. */
 export const DEVICES = {
   'iphone-large': { w: 956, h: 440, dpr: 3, side: 62, bottom: 21, dir: 'app-store/screenshots/iphone-large' },
-  'iphone-medium': { w: 874, h: 402, dpr: 3, side: 47, bottom: 21, dir: 'app-store/screenshots/iphone-medium' },
+  'iphone-medium': { w: 874, h: 402, dpr: 3, side: 62, bottom: 21, dir: 'app-store/screenshots/iphone-medium' },
   'ipad-13': { w: 1376, h: 1032, dpr: 2, side: 0, bottom: 20, tall: true, dir: 'app-store/screenshots/ipad-13' },
   'play-phone': { w: 960, h: 540, dpr: 2, side: 0, bottom: 0, dir: 'screenshots/play-phone' },
 };
-const px = (v) => (v.tall ? 100 : (62 * v.h) / 440);
-const hud = (v) => (v.tall ? 0.085 : v.h > 500 ? 0.105 : 0.078);
-/** The ten, in store order. from: the moments; shift: room for the headline; make: the layout. */
+const px = (v) => (v.tall ? 92 : (54 * v.h) / 440);
+const C = { yellow: YEL, blue: '#5cc8f5', green: '#62cf6a', purple: '#a98bf5', orange: '#ff9f45', pink: '#ff8fb8' };
+const near = (dy, k, tall = k) => (p, v) => shift(p, dy, v.tall ? tall : k);
+/**
+ * The ten, in store order, all in one look (the owner's pick, 22 December 2026): the headline, and the game in a frame on a brand
+ * colour, never the same colour twice running. from: the moments; shift: how close the lens is; pic: the picture, if not the moment as it is.
+ */
 export const SET = [
-  { id: '01-score-screamers', from: ['hero'], make: ([a], v) => full(a, [[W('SCORE', CREAM), W('SCREAMERS', YEL)]], v.w, v.h, px(v)) },
-  { id: '02-pick-your-squad', from: ['squad', 'sq_dino', 'sq_robot', 'sq_knight'], shift: (p, v) => shift(p, v.tall ? 0.03 : 0.085, v.tall ? 1 : 1.1), make: (r, v) => panels(r.map((s) => [s, 0.5, 0.5, 1]), [[W('PICK YOUR'), W('SQUAD', YEL)]], v.w, v.h, px(v)) },
-  { id: '03-ride-a-t-rex', from: ['trex'], shift: (p, v) => shift(p, v.tall ? 0.03 : 0.08, v.tall ? 1.05 : 1.1), make: ([a], v) => full(a, [[W('RIDE A'), W('T REX', YEL)]], v.w, v.h, px(v)) },
-  { id: '04-win-the-cup', from: ['cup'], shift: (p) => shift(p, 0.12, 1.12), make: ([a], v) => full(a, [[W('WIN THE'), W('CUP', YEL)]], v.w, v.h, px(v)) },
-  { id: '05-build-your-club', from: ['hub'], make: ([a], v, [ar]) => framed(a, [[W('BUILD YOUR'), W('CLUB')]], v.w, v.h, px(v), YEL, ar) },
-  { id: '06-play-on-the-moon', from: ['moon'], shift: (p, v) => shift(p, v.tall ? 0 : 0.075, v.tall ? 1 : 1.04), make: ([a], v) => full(a, [[W('PLAY ON THE'), W('MOON', YEL)]], v.w, v.h, px(v)) },
-  { id: '07-face-the-press', from: ['press'], make: ([a], v) => framed(a, [[W('FACE THE'), W('PRESS')]], v.w, v.h, px(v), '#5cc8f5') },
-  { id: '08-surf-the-pitch', from: ['surf'], shift: (p, v) => shift(p, v.tall ? 0 : 0.045, 1.02), make: ([a], v) => full(a, [[W('SURF THE'), W('PITCH', YEL)]], v.w, v.h, px(v)) },
-  { id: '09-bend-it-in', from: ['bend'], make: ([a], v) => full(a, [[W('BEND'), W('IT IN', YEL)]], v.w, v.h, px(v), hud(v), false) },
-  { id: '10-power-up', from: ['blitz'], make: ([a], v) => full(a, [[W('POWER'), W('UP', YEL)]], v.w, v.h, px(v), hud(v), false) },
+  { id: '01-score-screamers', bg: C.blue, from: ['hero'], shift: near(-0.02, 0.84, 0.9) },
+  { id: '02-pick-your-squad', bg: C.orange, from: ['squad', 'sq_dino', 'sq_robot', 'sq_knight'], shift: near(-0.02, 0.9), pic: (r, v, b) => render(b, panels(r.map((s) => [s, 0.5, 0.5, 1]), [[]], v.w, v.h, 1), v.w, v.h, v.dpr) },
+  { id: '03-ride-a-t-rex', bg: C.green, from: ['trex'], shift: near(0, 0.78) },
+  { id: '04-win-the-cup', bg: C.purple, from: ['cup'], shift: near(0, 0.98, 1.1) },
+  { id: '05-build-your-club', bg: C.yellow, from: ['hub'] },
+  { id: '06-play-on-the-moon', bg: C.pink, from: ['moon'] },
+  { id: '07-face-the-press', bg: C.blue, from: ['press'] },
+  { id: '08-surf-the-pitch', bg: C.orange, from: ['surf'], shift: near(-0.02, 0.8, 1.0) },
+  { id: '09-bend-it-in', bg: C.yellow, from: ['bend'] },
+  { id: '10-power-up', bg: C.purple, from: ['blitz'] },
 ];
+const titleOf = (id) => id.slice(3).toUpperCase().split('-').map((w) => W(w));
 /**
  * The banners: the owner's CrazyGames cover (our striker, the keeper at full stretch, the ball going in), staged again at each
  * size. man: where he stands from the goal, and his turn; cam: the lens; word: the title's middle, top and height.
@@ -91,7 +96,8 @@ if (what === 'banners') {
       for (let go = 1; ; go++) try {
         const raws = [], ars = [];
         for (const n of s.from) { const p = await shots[n](b, v); if (s.shift) await s.shift(p, v); raws.push(await p.screenshot({ type: 'png', ...(p.__crop ? { clip: p.__crop } : {}) })); ars.push(p.__crop ? p.__crop.width / p.__crop.height : v.w / v.h); await p.context().close(); }
-        await put(`store-assets/${v.dir}/${s.id}.png`, await render(b, s.make(raws, v, ars), v.w, v.h, v.dpr)); return;
+        const pic = s.pic ? await s.pic(raws, v, b) : raws[0];
+        await put(`store-assets/${v.dir}/${s.id}.png`, await render(b, framed(pic, [titleOf(s.id)], v.w, v.h, px(v), s.bg, ars[0]), v.w, v.h, v.dpr)); return;
       } catch (e) { console.log(name, s.id, `try ${go}`, String(e).slice(0, 200)); if (go > 1) { bad++; return; } }
     });
   }

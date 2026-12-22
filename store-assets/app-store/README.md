@@ -17,7 +17,8 @@ art, no real players or brands, no awards, ratings or prices. No blue and red st
 
 Ten screenshots each, in filename order. The first three are what people see in search, so they carry the most: SCORE
 SCREAMERS, PICK YOUR SQUAD, RIDE A T REX. Then WIN THE CUP, BUILD YOUR CLUB, PLAY ON THE MOON, FACE THE PRESS, SURF THE
-PITCH, BEND IT IN, POWER UP. All are opaque RGB PNG. `previews/` and `index.html` are for looking at, not for upload.
+PITCH, BEND IT IN, POWER UP. Each has its words on a coloured checker, one colour a picture, with the game under them in a
+rounded frame. All are opaque RGB PNG. `previews/` and `index.html` are for looking at, not for upload.
 
 ## What they show
 

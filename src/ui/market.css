@@ -737,10 +737,14 @@
   .mk-newsmeta { margin-bottom: 2px; }
   .mk-newsl p { font-size: 13px; line-height: 1.15; }
   .panel .mk-offer .btn { min-height: 32px; padding: 4px 8px 3px; }
+  .mk-chips > button { padding-left: 5px; padding-right: 5px; font-size: 12px; }
 }
 
 /* (An iPhone, 852 wide: OPEN says it, and WAGES beside it is whole again. It read WAGES 66...) */
-@container app (max-width: 880px) {
+@container app (max-width: 830px) {
+  .mk-screen.shell .mc-title span { font-size: 11px; letter-spacing: 0; }
+}
+@container app (max-width: 930px) {
   .mk-screen .mc-title .mk-win i { display: none; }
 }
 

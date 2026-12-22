@@ -41,6 +41,7 @@ export async function open(b, o) {
     a.freeze = () => { window.requestAnimationFrame = (f) => raf((t) => (a.hold ? (a.q = f) : f(t))); a.hold = true; };
     a.full = () => { w.renderer.setPixelRatio(dpr); w.renderer.setSize(innerWidth, innerHeight, false); w.camera.aspect = innerWidth / innerHeight; w.camera.updateProjectionMatrix(); };
     s.endLineup(); s.introLeft = 0; s.holdFirst = false; s.hud?.hideIntro(); s.hud?.setSkippable(false); s.present?.hidePlate(); s.hud?.setCommentary(false); s.trainer?.hide(); bl.input.lastDevice = 'touch';
+    s.setBallSkin('classic'); // (Not the look TRY TODAY lends on the day the pictures are made.)
     a.refresh = () => { writeFrame(s.match, s.cur, s.time); s.prev.set(s.cur); s.view.ballGlide.x = s.view.ballGlide.y = s.view.ballGlide.z = 0; s.view.apply(s.prev, s.cur, 1, s.time, 0); w.render(); };
     a.place = (i, x, z, f = 0) => { const p = s.match.players[i]; p.pos.x = x; p.pos.z = z; p.vel.x = p.vel.z = 0; p.facing = p.drawFacing = f; p.state = 'move'; p.stateT = 0; p.order = null; p.y = 0; p.wantX = p.wantZ = 0; p.runPhase = (i * 0.137) % 1; p.sentOff = false; };
     a.open = () => { const m = s.match; m.phase = 'play'; m.phaseT = 0; m.restart = null; m.events.length = 0; m.offWatch = null; m.clock = 62; m.ball.held = false; m.active = 10; s.eatButtons = false; s.hitStopT = 0; s.replay = null; s.paused = false; };

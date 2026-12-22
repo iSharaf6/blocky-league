@@ -425,7 +425,7 @@
 /* A phone on its side under Safari's bars and a portal's banner (the 900 by 375 fit box, 852 by 393): the journey
    strip a line tighter and the pass card compact, so GET IT and both reward rows (FREE and PASS) show whole, with
    room under the strips for their scrollbars (ui/scrollbars.ts). */
-@container app (max-height: 400px) {
+@container app (max-height: 425px) {
   .bd-passoffer { gap: 3px; padding: 5px 6px 6px; }
   .bd-po-facts { gap: 2px; }
   .bd-po-facts li { padding: 0 4px; }
