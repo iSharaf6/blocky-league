@@ -68,25 +68,25 @@ function sync(os) {
   }
 }
 
-/** Launcher icons: the square ball on its flat yellow (values/colors.xml has the same one), small enough that every phone maker's mask clears them. */
+/** Launcher icons: the square ball on its flat sky blue (values/colors.xml has the same one), small enough that every phone maker's mask clears them. */
 async function androidArt() {
   const { default: sharp } = await import('sharp');
   const icon = join(ROOT, 'store-assets/ios-app-icon-1024.png');
   if (!existsSync(icon)) throw new Error('store-assets/ios-app-icon-1024.png is missing');
-  const yellow = { r: 0xff, g: 0xd2, b: 0x3a, alpha: 1 };
+  const sky = { r: 0x5c, g: 0xc8, b: 0xf5, alpha: 1 };
   for (const [name, k] of [['mdpi', 1], ['hdpi', 1.5], ['xhdpi', 2], ['xxhdpi', 3], ['xxxhdpi', 4]]) {
     const dir = join(ROOT, `android/app/src/main/res/mipmap-${name}`);
     const full = Math.round(108 * k);
     const art = Math.round(72 * k); // the ball's corners stay in the 66 dp circle no mask cuts
     const inset = Math.floor((full - art) / 2);
-    await sharp({ create: { width: full, height: full, channels: 4, background: yellow } })
+    await sharp({ create: { width: full, height: full, channels: 4, background: sky } })
       .composite([{ input: await sharp(icon).resize(art, art).toBuffer(), left: inset, top: inset }]).png().toFile(join(dir, 'ic_launcher_foreground.png'));
     const size = Math.round(48 * k);
     const plain = await sharp(icon).resize(size, size).ensureAlpha().png().toBuffer();
     for (const [file, r] of [['ic_launcher', size * 0.2], ['ic_launcher_round', size / 2]]) {
       const mask = Buffer.from(`<svg width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${r}" fill="#fff"/></svg>`);
       const src = file === 'ic_launcher_round'
-        ? await sharp({ create: { width: size, height: size, channels: 4, background: yellow } })
+        ? await sharp({ create: { width: size, height: size, channels: 4, background: sky } })
           .composite([{ input: await sharp(icon).resize(Math.round(size * 0.86)).toBuffer(), gravity: 'centre' }]).png().toBuffer()
         : plain;
       await sharp(src).composite([{ input: mask, blend: 'dest-in' }]).png().toFile(join(dir, `${file}.png`));

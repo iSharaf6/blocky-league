@@ -16,8 +16,8 @@ async function png(svg, path, alpha = true) { // alpha false: opaque (every such
   if (!alpha) image = image.flatten({ background: art.LOGO_SKY }).removeAlpha();
   await save(path, await image.png().toBuffer());
 }
-/** The app icon: the square ball on the game's yellow. */
-function square(size, scale = 0.8, background = art.LOGO_YELLOW) {
+/** The app icon: the square ball on the game's sky blue. */
+function square(size, scale = 0.8, background = art.LOGO_SKY) {
   const { body, box: [x, y, w, h] } = art.markBody();
   const factor = size * scale / Math.max(w, h);
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" fill="${background}"/><g transform="translate(${(size - w * factor)/2 - x*factor} ${(size-h*factor)/2-y*factor}) scale(${factor})">${body}</g></svg>`;
@@ -34,7 +34,7 @@ for (const [name, svg] of designs) {
 }
 const icon = square(1024);
 for (const path of ['store-assets/ios-app-icon-1024.png','ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png']) await png(icon, resolve(path), false);
-await png(square(1024, 0.8, art.LOGO_SKY), resolve(out, 'blocky-league-mark-on-sky-1024.png'), false);
+await png(icon, resolve(out, 'blocky-league-mark-on-sky-1024.png'), false);
 for (const size of [192, 512]) {
   await png(square(size), resolve(`public/icons/icon-${size}.png`), false);
   await png(square(size, 0.66), resolve(`public/icons/maskable-${size}.png`), false);
