@@ -66,7 +66,9 @@ Still to do before **Add for Review**:
 2. The 21 in-app products exist since 22 December 2026, each with its price, 174 countries, name, description, shop picture and
    note, and each opened again afterwards to check. Status: Prepare for Submission. The first ones must go to review **together
    with the app version**, so add all 21 to the same submission.
-3. The owner: the App Review contact's name, phone and email (Apple will not save the
+3. The 78 achievements exist since 23 December 2026, and Game Center is on for version 1.0. Like the products, each one goes
+   live only by being added to the same submission as the version (Distribution, Game Center).
+4. The owner: the App Review contact's name, phone and email (Apple will not save the
    reviewer notes without them); Publish on App Privacy; the content rights declaration; the final submit.
 
 ## How the app makes money
