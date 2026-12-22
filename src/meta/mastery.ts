@@ -129,6 +129,11 @@ function careerHonours(raw: unknown): string[] {
   return out;
 }
 
+/** Has any club of the player's earned this career honour (now, or archived when a new club was started)? */
+export function hasCareerHonour(save: Pick<SaveData, 'mastery' | 'career'>, title: string): boolean {
+  return (save.mastery?.honours ?? []).includes(title) || careerHonours(save.career).includes(title);
+}
+
 /** Keep every currently earned career honour before a club reset or its history rolls out of the save. */
 export function archiveCareerHonours(mastery: MasteryState, career: unknown): void {
   mastery.honours = [...new Set([...(mastery.honours ?? []), ...careerHonours(career)])];

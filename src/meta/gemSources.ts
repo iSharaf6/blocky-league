@@ -59,13 +59,8 @@ export function syncCareerGems(save: Pick<SaveData, 'gems'>, state: CareerState 
   return out;
 }
 
-/** Gems for an achievement worth `points` Game Center points: 5 for a 10 pointer, 10 for 30, 20 for 60. */
-export function achievementGems(points: number): number {
-  return Math.max(GEM_REWARDS.achievement, Math.round(points / 15) * 5);
-}
-
 /**
- * Gems for every achievement earned (meta/achievements.ts: read straight off the save, in every build, whether or
+ * Gems for every achievement earned that pays some (meta/achievements.ts `gems`: read straight off the save, in every build, whether or
  * not Game Center is there), each paid once. Returns what was paid now.
  */
 export function syncAchievementGems(save: SaveData): GemPayout[] {
@@ -73,8 +68,7 @@ export function syncAchievementGems(save: SaveData): GemPayout[] {
   const done = new Set(achievementProgress(save).filter((a) => a.percent >= 100).map((a) => a.id));
   for (const a of ACHIEVEMENTS) {
     if (!done.has(a.id)) continue;
-    const n = achievementGems(a.points);
-    if (grantGemsOnce(save, `ach:${a.id}`, n, 'achievement')) out.push({ what: a.title.toUpperCase(), gems: n });
+    if (a.gems > 0 && grantGemsOnce(save, `ach:${a.id}`, a.gems, 'achievement')) out.push({ what: a.title.toUpperCase(), gems: a.gems });
   }
   return out;
 }

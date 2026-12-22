@@ -5,6 +5,7 @@ import { normalizeGems, type GemState } from '../meta/gems';
 import { normalizeLoops, type LoopState } from '../meta/loops';
 import { normalizeRun, type RunState } from '../meta/run';
 import { normalizeWinter, type WinterCupState } from '../meta/winterCup';
+import { normalizeFeats, type Feats } from '../meta/feats';
 import { normalizeSeason, type SeasonState } from '../meta/season';
 import type { Quality, TimeOfDay } from '../render/world';
 import type { AssistLevel, MatchMode } from '../sim/types';
@@ -243,6 +244,8 @@ export interface SaveData {
   iap?: IapState;
   /** SHOWTIME (game/funLayer.ts): the best style grade and points by mode (see showtimeMode, recordShowtime). */
   showtime?: { [mode: string]: ShowtimeBest };
+  /** What finished matches were (src/meta/feats.ts: hat tricks, comebacks, wins in the snow). Absent until the first one. */
+  feats?: Feats;
   /**
    * GEMS, the premium currency (src/meta/gems.ts): the balance, lifetime totals, one-time rewards paid and the
    * Scouting Network tier. Always whole once loaded; a save from before gems starts with the welcome gift.
@@ -510,6 +513,7 @@ function mergeSave(raw: unknown): SaveData {
     run: normalizeRun(d.run),
     // (The Winter Cup only once a save has one: a save from before it stays without.)
     ...(d.winter !== undefined ? { winter: normalizeWinter(d.winter) } : {}),
+    ...(d.feats !== undefined ? { feats: normalizeFeats(d.feats) } : {}),
     mastery: normalizeMastery(d.mastery),
     season: normalizeSeason(d.season),
     // Saves from before the shop own nothing bought (their level unlocks stay: those come from XP).

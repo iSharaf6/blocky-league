@@ -21,6 +21,7 @@ import {
   type SaveData, momentStarsTotal, claimMomentXp } from './core/save';
 import { adoptPortalStore, challengeCounts, holdPortalWrites, portalSaveSwapped, recordShowtime, saveBaseline, showtimeMode, type ChallengeKind } from './core/save';
 import { GRADE_BONUS, type BountyKind, type DailyLive } from './game/funLayer';
+import { lastGaspOf } from './game/lastGasp';
 import { MatchSession, type MatchResult, type SessionOptions } from './game/matchSession';
 import { PRESET_CLUBS, dedupeSurnames, makeTeam, resolveKitClash } from './meta/data';
 import { CAT_LABEL, DEFAULT_ID, earnTokens, equipItem, equippedId, equippedSlots, grantItem, iapOf, inReach, lent, newInShop, shopItem, shopOf, type ShopCat, type ShopItem } from './meta/shop';
@@ -29,6 +30,7 @@ import { atmosphereOf, chantRate, withCrowd, type Atmosphere } from './meta/atmo
 import { GEM_PRICES, GEM_REWARDS, gems, rewardGems, spendGems } from './meta/gems';
 import { CALENDAR, adsLeft, advanceWeekly, calendarNext, calendarToday, claimCalendar, claimSweep, useAd, weeklyFor, weeklyObjectives } from './meta/loops';
 import { payoutText, syncAchievementGems } from './meta/gemSources';
+import { addFeats, matchFeats } from './meta/feats';
 import { syncSeasonGems, syncSignatureEntitlements, tickPassSeason } from './meta/pass';
 import { ADBLOCKER_NOTE, ads, breakDue, halfBreakDue, playIsHeld, playStep, type PlayState } from './platform/ads';
 import { adFree, coinDoubler, iap, PRODUCT_NOADS, PRODUCT_STARTER } from './platform/iap';
@@ -425,10 +427,13 @@ interface Tally {
   powerups: number;
   /** SKILL GOALs (sim/skills.ts 'skillGoal'): bonus XP and coins, a line on the full-time screen. */
   skillGoals: number;
+  /** For the feats (meta/feats.ts): the most goals behind at any time, and whether the last goal is a final-minute winner. */
+  behind: number;
+  lastGasp: boolean;
   lastShot: { player: number; kind: KickKind; x: number; z: number; at: number } | null;
 }
 
-const newTally = (): Tally => ({ headers: 0, longGoals: 0, tacklesWon: 0, skills: 0, powerups: 0, skillGoals: 0, lastShot: null });
+const newTally = (): Tally => ({ headers: 0, longGoals: 0, tacklesWon: 0, skills: 0, powerups: 0, skillGoals: 0, behind: 0, lastGasp: false, lastShot: null });
 
 /** Match seconds over both halves. */
 const matchAt = (m: Match) => (m.half - 1) * m.cfg.halfLength + m.clock;
@@ -439,6 +444,8 @@ function track(t: Tally, e: MatchEvent, m: Match, hs: Side): void {
       if (e.kind === 'shot' || e.kind === 'header') t.lastShot = { player: e.player ?? m.ball.lastTouch, kind: e.kind, x: e.x, z: e.z, at: matchAt(m) };
       break;
     case 'goal': {
+      t.behind = Math.max(t.behind, m.score[hs === 0 ? 1 : 0] - m.score[hs]);
+      t.lastGasp = e.side === hs && lastGaspOf(m, hs) === 'winner';
       if (e.side !== hs || e.own) break;
       const ls = t.lastShot;
       if (!ls || ls.player !== e.scorer || matchAt(m) - ls.at > 6) break;
@@ -1760,6 +1767,12 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
       goals: scored, assists: summary.assists, passes: summary.passes, tackles: tally.tacklesWon, cleanSheet: their === 0,
       skills: tally.skills, saves: r.match.stats.saves?.[hs] ?? 0,
     }, p.xp - xpFrom);
+    // What the match was (a hat trick, a comeback, a win in the snow): the achievements read these counts.
+    addFeats(save, matchFeats({
+      won, my, their, best: (r.ratings ?? []).reduce((n, x) => (x.side === hs ? Math.max(n, x.goals) : n), 0),
+      headers: tally.headers, longGoals: tally.longGoals, skillGoals: tally.skillGoals, behind: tally.behind, lastGasp: tally.lastGasp,
+      shootout: !!r.match.shootout, blitz, difficulty: req.difficulty, weather: s.opt.weather, timeOfDay: s.opt.timeOfDay,
+    }));
     // COMING BACK (ui/comeback.ts): the first completed match of the day moves the play streak on and pays its day,
     // and TRY TODAY's look has had its match (full time shows both, with KEEP IT at the look's price).
     try {

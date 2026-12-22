@@ -545,7 +545,7 @@ A fresh save keeps **500 coins, 50 gems and two Scout Tickets**.
 | Permanent pass, extra track | 5,560 plus 6 signature pieces | 150 | Once per unlocked Journey |
 | Mastery | 50 / 100 / 200 / 350 / 600 / 900 / 1,400 / 2,200 per track | Achievement rewards separately | Five tracks; finite one-time rewards |
 | Player level | — | 2 | Levels 2–99; 44 earned by the XP for all 12 Journeys |
-| Achievements | — | 5–20 by achievement | Once each |
+| Achievements | — | 5–20 for the hard ones, none for the easy ones (380 at most in all) | Once each |
 | Career board / legacy | Objective cash varies by division | 5/objective; 20/legacy level | Receipt protected |
 | Career trophies | Defined stage/season prizes | Promotion 15, title 30, Blocky 25, Continental 60, World 100 | Each earned trophy/season |
 | Qualified referral | **1,000 each side** | **50 each side** | New signed-in friend's first win/code; 30-day welcome; 20 invited friends + 1 welcome grant/account |

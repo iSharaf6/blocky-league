@@ -9,7 +9,7 @@ Apple is enabled, while Google setup and console achievements are still in progr
 
 - **Monetization interfaces:** Google AdMob ads (rewarded and between matches) and in-app purchases (gem packs,
   Starter Pack, NO ADS, Club Pass, Coin Doubler, PRO bundle). The design is docs/ECONOMY.md (economy v3).
-- **Game Center:** 21 achievement definitions and four leaderboard definitions are prepared; console configuration and native device verification remain pending.
+- **Game Center:** 78 achievements (900 points), made in App Store Connect on 23 December 2026. The four leaderboards are written down below and not made yet.
 - **Uploaded build:** version **1.0**, build **8** (22 December 2026), attached to version 1.0 in App Store Connect, bundle id **com.calynx.blockyleague**, iOS 15 and later, iPhone and iPad.
 
 ## TestFlight testers' build: 7, 9 October 2026
@@ -62,7 +62,7 @@ Seen saved on the page, both English (US) and English (Australia). Nothing has b
 
 Still to do before **Add for Review**:
 
-1. Build 9, with real AdMob ids in `src/platform/adUnits.json`. Build 8 shows Google's test ads, so it must not be the one submitted.
+1. Upload build 9. It is the first with his real AdMob ids (`src/platform/adUnits.json`, 23 December 2026) and the 78 achievements. Build 8 shows Google's test ads, so it must not be the one submitted.
 2. The 21 in-app products exist since 22 December 2026, each with its price, 174 countries, name, description, shop picture and
    note, and each opened again afterwards to check. Status: Prepare for Submission. The first ones must go to review **together
    with the app version**, so add all 21 to the same submission.
@@ -109,9 +109,8 @@ public-release work. TestFlight approval does not approve a public App Store ver
 4. **AdMob** (free): <https://admob.google.com>, sign in with a Google account, add payment details.
    1. Apps, Add app, iOS, "not published yet", name Blocky League.
    2. In that app, create two ad units: **Rewarded** and **Interstitial**.
-   3. Put the real ids in the code. In `src/platform/adConfig.ts`, set `interstitial` and `rewarded` to the two ad
-      unit ids (`ca-app-pub-…/…`). In `ios/App/App/Info.plist`, set `GADApplicationIdentifier` to the App ID
-      (`ca-app-pub-…~…`). Until then the app shows Google's **test** ads and earns nothing.
+   3. Put the real ids in `src/platform/adUnits.json` (done for the iPhone, 23 December 2026): `npm run ios` copies
+      them everywhere else. On Google's **test** ids the app shows test ads and earns nothing.
    4. Privacy and messaging: create the **GDPR** message (Google's consent form for Europe) and publish it.
    5. After the app is live, link it to the App Store listing in AdMob. Then add an **app-ads.txt** file with the
       line AdMob gives you at the root of your developer website: a repo named `iSharaf6.github.io` with
@@ -163,8 +162,8 @@ public-release work. TestFlight approval does not approve a public App Store ver
      Review notes for each gem pack: "Gems are the premium currency. They never buy anything random: every use is a
      stated outcome at a shown price (finish a stadium build, replay a lost cup tie, a Scouting Network tier, coins
      at a fixed rate, the Club Pass). The first purchase of each pack grants double."
-   - **Game Center:** turn it on for the app, then add the 21 achievements and the 4 leaderboards below, each
-     achievement with its image from `store-assets/game-center/<id>.png`.
+   - **Game Center:** turn it on for the app, then add the 78 achievements and the 4 leaderboards below, each
+     achievement with its image from `store-assets/game-center/<id>.png`. (Achievements: made, 23 December 2026.)
    - Fill in the fields below, pick the uploaded build, and add the in-app purchases to the version.
 7. **Try it first:** the TestFlight tab, then add yourself as an internal tester and install it on your iPhone.
    Purchases there are free sandbox ones. Check:
@@ -317,33 +316,92 @@ Already answered in the build (`ITSAppUsesNonExemptEncryption` false), so App St
 
 ## Game Center achievements
 
-Add all 21 under the app's Game Center section, with each image from `store-assets/game-center/<id>.png`
-(1024x1024). Not hidden, achievable more than once: No. The ids must match exactly: they come from
-`src/meta/achievements.ts`. 740 points of the 1000 allowed.
+**78 achievements, 900 points** (Apple allows 100 and 1,000: room for later updates). In App Store Connect they are under
+Distribution, Game Center: English (U.S.), not hidden, achievable more than once: No, each with its picture. The ids, words and
+points come from `src/meta/achievements.ts` and must match it exactly; the pictures are `store-assets/game-center/<id>.png`,
+drawn by `scripts/store-art/medals.mjs`. Every one can be earned by playing alone (`tests/achievements.test.ts` earns all 78).
+Once one is live it can never be removed, so never rename or reuse an id.
 
 | ID | Title | Points | Before earning | After earning |
 |---|---|---|---|---|
-| `bl.ach.first_win` | First Win | 10 | Win a match. | You won your first match. |
-| `bl.ach.wins_50` | Fifty Up | 50 | Win 50 matches. | You have won 50 matches. |
-| `bl.ach.streak_5` | On Fire | 30 | Win 5 matches in a row. | You won 5 matches in a row. |
-| `bl.ach.level_10` | Rising Star | 30 | Reach level 10. | You reached level 10. |
-| `bl.ach.run_champion` | Run Champion | 60 | Win all 7 matches of a Club Run. | You won all 7 matches of a Club Run. |
-| `bl.ach.moments_all` | Moment Maker | 60 | Get three stars on every Moment. | Three stars on every Moment. |
-| `bl.ach.finisher.1` | Poacher | 10 | FINISHER badge: 2 goals. | FINISHER badge earned: 2 goals. |
-| `bl.ach.finisher.3` | Sharpshooter | 30 | FINISHER badge: 20 goals. | FINISHER badge earned: 20 goals. |
-| `bl.ach.finisher.5` | Goal Machine | 60 | FINISHER badge: 55 goals. | FINISHER badge earned: 55 goals. |
-| `bl.ach.playmaker.1` | Link Player | 10 | PLAYMAKER badge: 5 playmaker points (assists, and one for every 10 passes). | PLAYMAKER badge earned: 5 playmaker points. |
-| `bl.ach.playmaker.3` | Conductor | 30 | PLAYMAKER badge: 60 playmaker points (assists, and one for every 10 passes). | PLAYMAKER badge earned: 60 playmaker points. |
-| `bl.ach.playmaker.5` | Master Architect | 60 | PLAYMAKER badge: 180 playmaker points (assists, and one for every 10 passes). | PLAYMAKER badge earned: 180 playmaker points. |
-| `bl.ach.wall.1` | Stopper | 10 | WALL badge: 4 wall points (tackles won, and 3 for a clean sheet). | WALL badge earned: 4 wall points. |
-| `bl.ach.wall.3` | Enforcer | 30 | WALL badge: 45 wall points (tackles won, and 3 for a clean sheet). | WALL badge earned: 45 wall points. |
-| `bl.ach.wall.5` | The Wall | 60 | WALL badge: 135 wall points (tackles won, and 3 for a clean sheet). | WALL badge earned: 135 wall points. |
-| `bl.ach.magician.1` | Showboat | 10 | MAGICIAN badge: 5 skill moves and men beaten. | MAGICIAN badge earned: 5 skill moves and men beaten. |
-| `bl.ach.magician.3` | Nutmeg King | 30 | MAGICIAN badge: 60 skill moves and men beaten. | MAGICIAN badge earned: 60 skill moves and men beaten. |
-| `bl.ach.magician.5` | The Magician | 60 | MAGICIAN badge: 165 skill moves and men beaten. | MAGICIAN badge earned: 165 skill moves and men beaten. |
-| `bl.ach.keeper.1` | Safe Hands | 10 | KEEPER badge: 2 saves by your keeper. | KEEPER badge earned: 2 saves by your keeper. |
-| `bl.ach.keeper.3` | Cat Reflexes | 30 | KEEPER badge: 25 saves by your keeper. | KEEPER badge earned: 25 saves by your keeper. |
-| `bl.ach.keeper.5` | Golden Glove | 60 | KEEPER badge: 65 saves by your keeper. | KEEPER badge earned: 65 saves by your keeper. |
+| `bl.ach.first_goal` | Off the Mark | 5 | Score a goal. | You scored your first goal. |
+| `bl.ach.first_win` | First Win | 5 | Win a match. | You won your first match. |
+| `bl.ach.basics` | Boots On | 5 | Finish Learn the Basics. | You finished Learn the Basics. |
+| `bl.ach.club_made` | Founder | 5 | Start your own club in Road to Glory. | You started your own club. |
+| `bl.ach.wins_10` | Winning Habit | 10 | Win 10 matches. | You have won 10 matches. |
+| `bl.ach.wins_50` | Fifty Up | 20 | Win 50 matches. | You have won 50 matches. |
+| `bl.ach.wins_100` | Hundred Up | 15 | Win 100 matches. | You have won 100 matches. |
+| `bl.ach.wins_250` | Serial Winner | 25 | Win 250 matches. | You have won 250 matches. |
+| `bl.ach.streak_5` | On Fire | 10 | Win 5 matches in a row. | You won 5 matches in a row. |
+| `bl.ach.streak_10` | Unstoppable | 20 | Win 10 matches in a row. | You won 10 matches in a row. |
+| `bl.ach.goals_100` | Century of Goals | 10 | Score 100 goals. | Your team has scored 100 goals. |
+| `bl.ach.goals_500` | Goal Avalanche | 25 | Score 500 goals. | Your team has scored 500 goals. |
+| `bl.ach.level_10` | Rising Star | 10 | Reach level 10. | You reached level 10. |
+| `bl.ach.level_20` | Big Name | 15 | Reach level 20. | You reached level 20. |
+| `bl.ach.level_30` | Superstar | 20 | Reach level 30. | You reached level 30. |
+| `bl.ach.stars_100` | Star Collector | 10 | Collect 100 match stars. | You collected 100 match stars. |
+| `bl.ach.hat_trick` | Match Ball | 10 | Score three goals with one player in a match. | One of your players scored a hat trick. |
+| `bl.ach.header` | Head First | 5 | Score with a header. | You scored with a header. |
+| `bl.ach.long_range` | From Distance | 5 | Score from outside the box. | You scored from outside the box. |
+| `bl.ach.skill_goal` | Too Easy | 10 | Score a skill goal: a skill move, then a goal. | You scored a skill goal. |
+| `bl.ach.comeback` | Turnaround | 10 | Win a match after falling behind. | You fell behind and still won. |
+| `bl.ach.comeback_2` | Never Say Die | 15 | Win a match after being two goals down. | You were two goals down and still won. |
+| `bl.ach.last_gasp` | Last Gasp | 15 | Score the winner in the final minute. | You scored the winner in the final minute. |
+| `bl.ach.big_win` | Five Star | 10 | Win a match by five goals or more. | You won a match by five goals or more. |
+| `bl.ach.clean_sheets_10` | Shut the Door | 10 | Keep 10 clean sheets. | You kept 10 clean sheets. |
+| `bl.ach.shootout` | Nerves of Steel | 10 | Win a penalty shootout. | You won a penalty shootout. |
+| `bl.ach.blitz_win` | Blitz Winner | 5 | Win a Blitz match. | You won a Blitz match. |
+| `bl.ach.legend_win` | Giant Killer | 15 | Win a match on Legend. | You won a match on Legend. |
+| `bl.ach.legend_clean` | Untouchable | 15 | Win on Legend without letting a goal in. | You won on Legend without letting a goal in. |
+| `bl.ach.all_weather` | All Weather | 10 | Win in the dry, in the rain and in the snow. | You won in the dry, in the rain and in the snow. |
+| `bl.ach.night_win` | Under the Lights | 5 | Win a match at night. | You won a match at night. |
+| `bl.ach.derby` | Derby Day | 10 | Beat your rival in Road to Glory. | You beat your rival. |
+| `bl.ach.style_s` | Showtime | 15 | Earn an S style grade in a match. | You earned an S style grade. |
+| `bl.ach.style_all` | Style Master | 20 | Earn an S grade in Quick Match, Blitz, Road to Glory and Club Run. | You earned an S grade in all four modes. |
+| `bl.ach.moments_1` | Perfect Moment | 5 | Get three stars on a Moment. | You got three stars on a Moment. |
+| `bl.ach.moments_5` | Highlight Reel | 10 | Get three stars on 5 Moments. | You got three stars on 5 Moments. |
+| `bl.ach.moments_all` | Moment Maker | 15 | Get three stars on every Moment. | You got three stars on every Moment. |
+| `bl.ach.run_3` | On a Run | 5 | Win 3 matches in one Club Run. | You won 3 matches in one Club Run. |
+| `bl.ach.run_champion` | Run Champion | 20 | Win all 7 matches of a Club Run. | You won all 7 matches of a Club Run. |
+| `bl.ach.run_champion_3` | Run Dynasty | 20 | Finish three Club Runs as champion. | You finished three Club Runs as champion. |
+| `bl.ach.days_7` | Full Week | 10 | Reach a 7 day play streak. | You reached a 7 day play streak. |
+| `bl.ach.promoted` | Going Up | 10 | Win promotion in Road to Glory. | You won promotion. |
+| `bl.ach.champion` | Champions | 15 | Finish top of your league. | You finished top of your league. |
+| `bl.ach.national` | National Stage | 10 | Reach the National League. | You reached the National League. |
+| `bl.ach.elite` | The Big Time | 15 | Reach the Elite League. | You reached the Elite League. |
+| `bl.ach.cup` | Cup Winners | 15 | Win the Blocky Cup. | You won the Blocky Cup. |
+| `bl.ach.continental` | Kings of the Continent | 20 | Win the Continental Cup. | You won the Continental Cup. |
+| `bl.ach.world` | World Champions | 30 | Win the World Club Cup. | You won the World Club Cup. |
+| `bl.ach.treble` | The Treble | 30 | Win the Elite League, the Blocky Cup and the Continental Cup in one season. | You won all three in one season. |
+| `bl.ach.stand` | Home Ground | 5 | Build your Main Stand. | You built your Main Stand. |
+| `bl.ach.facilities` | Dream Club | 10 | Build all five club facilities. | You built all five club facilities. |
+| `bl.ach.dome` | The Dome | 20 | Build The Dome over your stadium. | You built The Dome. |
+| `bl.ach.academy` | One of Our Own | 10 | Bring a youth academy player into your squad. | An academy player made your squad. |
+| `bl.ach.hall_of_fame` | Hall of Fame | 10 | Get one of your players into the Hall of Fame. | One of your players is in the Hall of Fame. |
+| `bl.ach.legacy_5` | Living Legacy | 10 | Reach legacy level 5. | You reached legacy level 5. |
+| `bl.ach.new_era` | New Era | 10 | Start a new club as a legend. | You started a new club as a legend. |
+| `bl.ach.all_rounder` | All Rounder | 10 | Reach tier III on all five badges. | You reached tier III on all five badges. |
+| `bl.ach.collector` | Fresh Look | 5 | Own 10 items from the shop. | You own 10 items from the shop. |
+| `bl.ach.finisher.1` | Poacher | 5 | FINISHER badge: 2 goals. | FINISHER badge earned: 2 goals. |
+| `bl.ach.finisher.3` | Sharpshooter | 5 | FINISHER badge: 20 goals. | FINISHER badge earned: 20 goals. |
+| `bl.ach.finisher.5` | Goal Machine | 10 | FINISHER badge: 55 goals. | FINISHER badge earned: 55 goals. |
+| `bl.ach.finisher.8` | Immortal Finisher | 15 | FINISHER badge: 350 goals. | FINISHER badge earned: 350 goals. |
+| `bl.ach.playmaker.1` | Link Player | 5 | PLAYMAKER badge: 5 playmaker points (assists, and one for every 10 passes). | PLAYMAKER badge earned: 5 playmaker points. |
+| `bl.ach.playmaker.3` | Conductor | 5 | PLAYMAKER badge: 60 playmaker points (assists, and one for every 10 passes). | PLAYMAKER badge earned: 60 playmaker points. |
+| `bl.ach.playmaker.5` | Master Architect | 10 | PLAYMAKER badge: 180 playmaker points (assists, and one for every 10 passes). | PLAYMAKER badge earned: 180 playmaker points. |
+| `bl.ach.playmaker.8` | Immortal Playmaker | 15 | PLAYMAKER badge: 1,100 playmaker points (assists, and one for every 10 passes). | PLAYMAKER badge earned: 1,100 playmaker points. |
+| `bl.ach.wall.1` | Stopper | 5 | WALL badge: 4 wall points (tackles won, and 3 for a clean sheet). | WALL badge earned: 4 wall points. |
+| `bl.ach.wall.3` | Enforcer | 5 | WALL badge: 45 wall points (tackles won, and 3 for a clean sheet). | WALL badge earned: 45 wall points. |
+| `bl.ach.wall.5` | The Wall | 10 | WALL badge: 135 wall points (tackles won, and 3 for a clean sheet). | WALL badge earned: 135 wall points. |
+| `bl.ach.wall.8` | Immortal Defender | 15 | WALL badge: 850 wall points (tackles won, and 3 for a clean sheet). | WALL badge earned: 850 wall points. |
+| `bl.ach.magician.1` | Showboat | 5 | MAGICIAN badge: 5 skill moves and men beaten. | MAGICIAN badge earned: 5 skill moves and men beaten. |
+| `bl.ach.magician.3` | Nutmeg King | 5 | MAGICIAN badge: 60 skill moves and men beaten. | MAGICIAN badge earned: 60 skill moves and men beaten. |
+| `bl.ach.magician.5` | The Magician | 10 | MAGICIAN badge: 165 skill moves and men beaten. | MAGICIAN badge earned: 165 skill moves and men beaten. |
+| `bl.ach.magician.8` | Immortal Magician | 15 | MAGICIAN badge: 1,000 skill moves and men beaten. | MAGICIAN badge earned: 1,000 skill moves and men beaten. |
+| `bl.ach.keeper.1` | Safe Hands | 5 | KEEPER badge: 2 saves by your keeper. | KEEPER badge earned: 2 saves by your keeper. |
+| `bl.ach.keeper.3` | Cat Reflexes | 5 | KEEPER badge: 25 saves by your keeper. | KEEPER badge earned: 25 saves by your keeper. |
+| `bl.ach.keeper.5` | Golden Glove | 10 | KEEPER badge: 65 saves by your keeper. | KEEPER badge earned: 65 saves by your keeper. |
+| `bl.ach.keeper.8` | Immortal Keeper | 15 | KEEPER badge: 400 saves by your keeper. | KEEPER badge earned: 400 saves by your keeper. |
 
 ## Game Center leaderboards
 

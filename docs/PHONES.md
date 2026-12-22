@@ -9,6 +9,7 @@ into the same kind of Google account. The game already uses it, on Google's **te
 
 1. Sign up at <https://admob.google.com>. Add two apps: **Blocky League (iOS)** and **Blocky League (Android)**.
 2. In each app make two ad units: one **Interstitial**, one **Rewarded**.
+   **iPhone: done, 23 December 2026** (app, full screen ad and rewarded ad; from build 9 on). Android: still Google's test ids.
 3. Put the six ids in [`src/platform/adUnits.json`](../src/platform/adUnits.json). An app id has a `~`, an ad unit has a `/`.
    `npm run ios` and `npm run android` copy them everywhere else, and stop if any are mixed up.
 4. AdMob checks you own the app with a file called `app-ads.txt` at the **root** of the website in your store listing.
