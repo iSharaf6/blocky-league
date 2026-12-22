@@ -64,7 +64,8 @@ import type { ClipSource } from './ui/menus';
 import { accountsRequired, cloudAvailable, cloudBoot, cloudSession, cloudUser, openAccount, syncSoon } from './platform/cloud';
 import { gameCenterSignInOnce, queueGameCenterSync, syncGameCenter } from './platform/gameCenter';
 import { canStart, gateNow, gateWhy, onGateChange } from './platform/online';
-import { connectOpen, markHub, openConnect } from './ui/connect';
+import { connectOpen, markHub, openConnect, withNet } from './ui/connect';
+import { checkNet, netUp } from './platform/reach';
 import { buzz, installUiHaptics, setHapticsLevel, setHapticsQuiet } from './platform/haptics';
 import { devPortal, inNativeApp, nativePlatform } from './platform/native';
 import { FULL_POWER, LAST_SEEN_KEY, PaceWatch, kickWebView, minimizeApp, paceFromShell, quickReturn, saverWanted, skipFrame, watchDevice, type PowerState } from './platform/device';
@@ -734,8 +735,9 @@ function connectPanel(go: () => void): void {
     gate: gateNow,
     why: gateWhy,
     // (The sign-in code talks to the backend: the literal check keeps it out of the portal builds altogether.)
+    // (The phone apps: a connection first, and with accounts not required that is all it takes.)
     retry: () => (!import.meta.env.VITE_PORTAL || import.meta.env.VITE_PORTAL === 'none'
-      ? import('./platform/signin').then((m) => m.connect(true), () => false)
+      ? checkNet(true).then((up) => up && (!accountsRequired() || import('./platform/signin').then((m) => m.connect(true), () => false)))
       : Promise.resolve(false)),
   });
 }
@@ -749,6 +751,8 @@ function mainMenu(): void {
   // (Whatever way led here, no match is left running underneath with its result never counted.)
   if (session) endMatch();
   atMenu = true;
+  // (The phone apps are played online: is there still a connection? The tiles change if not: onGateChange above.)
+  if (APP) void checkNet();
   // (CrazyGames' copy of the save was waiting for a match to end: it comes in now, and the hub is drawn with it.)
   if (settlePortalSave()) return;
   basicsNow = false;
@@ -809,7 +813,7 @@ function mainMenu(): void {
     about: () => menus.developerAbout(settings),
   });
   menus.main(save, {
-    playNow: () => playNow(),
+    playNow: () => withNet(playNow),
     account: cloudAvailable() ? () => openAccount({ save, persist, reload }, mainMenu) : undefined,
     invite: !PORTAL ? () => openAccount({ save, persist, reload }, mainMenu, 'friend') : undefined,
     gift: () => {
@@ -845,7 +849,7 @@ function mainMenu(): void {
         },
       }, CALENDAR);
     },
-    quick: () => quickMatch(),
+    quick: () => withNet(() => quickMatch()),
     events: online(() => eventsMenu()),
     locked: (f) => menus.toast(`SCORE YOUR FIRST GOAL TO UNLOCK ${FEATURE_NAMES[f]}`),
     unlocks: () => {
@@ -1143,7 +1147,7 @@ function quickMatch(mode?: MatchMode): void {
     const home = makeTeam(PRESET_CLUBS[h]);
     const away = makeTeam(PRESET_CLUBS[a]);
     const difficulty = save.settings.difficulty;
-    startMatch({
+    withNet(() => void startMatch({
       home, away,
       kits: [home.kit, resolveKitClash(home.kit, away.kit)],
       humanSide: 0,
@@ -1157,7 +1161,7 @@ function quickMatch(mode?: MatchMode): void {
       reward: (r) => standardReward(r, difficulty),
       onDone: () => mainMenu(),
       onQuit: () => mainMenu(),
-    });
+    }));
   }, mode, !featureOpen(onboarding(), 'blitz'));
 }
 
@@ -1271,7 +1275,8 @@ function clipOf(s: MatchSession): ClipSource | undefined {
 }
 
 async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<void> {
-  // The online rule: only exhibition (QUICK MATCH, the first match, the basics) kicks off without a connection.
+  // The online rule: only exhibition (QUICK MATCH, the first match, the basics) kicks off without a connection, and in
+  // the phone apps nothing does (platform/reach.ts). A match brought back after the app closed is always finished.
   // Reached from a screen that was open when the connection went: back to the hub, and the match starts on RETRY.
   if (!recovered && !canStart(req.kind)) {
     mainMenu();
@@ -1574,10 +1579,11 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
           // (An ad blocker, with today's ad replay still unused: the offer shows switched off and says so.)
           adNote: ads.adBlocked && adsLeft(save, 'replay', localDay()) > 0 ? ADBLOCKER_NOTE : undefined,
         }, {
-          gems: () => {
+          // (A connection first: gems are never taken for a match that then could not kick off.)
+          gems: () => withNet(() => {
             if (spendGems(save, GEM_PRICES.replayMatch, 'replayMatch')) again();
             else s.onFinish?.(r);
-          },
+          }),
           // Only an ad that played through earns the replay: one that did not uses nothing up, and the offer stays.
           ad: async () => {
             const ok = (await ads.rewarded()) && useAd(save, 'replay', localDay());
@@ -1618,7 +1624,7 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
       else {
         // The menu's live pitch behind the card (the drill's session is gone).
         if (!demo) startDemo();
-        menus.basicsDone({ play: () => firstMatch(), menu: () => mainMenu() });
+        menus.basicsDone({ play: () => withNet(firstMatch), menu: () => mainMenu() });
       }
       return;
     }
@@ -1648,7 +1654,7 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
       // The verdict's music (src/audio/sfx.ts result): a win's fanfare, or the "go again" theme.
       sfx.result(o.won ? 'win' : 'loss');
       menus.momentResult(req.scenario, o, { from: xpFrom, to: p.xp, owned: shopOf(save).owned }, {
-        retry: () => leave(() => void startMatch({ ...req, skipIntro: true })),
+        retry: () => withNet(() => leave(() => void startMatch({ ...req, skipIntro: true }))),
         next: () => leave(() => {
           menuMusic();
           handBack(() => req.onDone(r, 0));
@@ -1765,6 +1771,8 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
     persist();
     // Full time: the result goes to the cloud now (offline it waits on the device and goes up when the connection is back).
     syncSoon();
+    // (And the phone apps ask whether there still is one, so the next PLAY knows.)
+    if (APP) void checkNet();
     let doubled = false;
     let doubling = false;
     const sameRewardSave = rewardSaveGuard();
@@ -1810,10 +1818,12 @@ async function startMatch(req: MatchRequest, recovered?: PendingMatch): Promise<
       // One more: the same fixture and settings, straight to the kick-off (the coins above are already banked).
       rematch: req.rematch ? () => {
         if (doubling || leaving) return;
-        menus.close();
-        endMatch();
-        const easy = easyNow ? { difficulty: 0, reward: (x: MatchResult) => standardReward(x, 0) } : {};
-        void startMatch({ ...req, ...easy, firstMatch: false, skipIntro: true });
+        withNet(() => {
+          menus.close();
+          endMatch();
+          const easy = easyNow ? { difficulty: 0, reward: (x: MatchResult) => standardReward(x, 0) } : {};
+          void startMatch({ ...req, ...easy, firstMatch: false, skipIntro: true });
+        });
       } : undefined,
     }, r.ratings, {
       stars, xpFrom, xpTo: p.xp, streak: p.streak, mult,
@@ -2477,6 +2487,12 @@ async function boot(): Promise<void> {
     // A portal's first visit: straight into the first basics drill. Everyone else: the hub.
     if (straightToBasics(onboarding(), played(), PORTAL)) startBasics(0);
     else mainMenu();
+    // The phone apps, opened with no connection: said at once, over the hub, not at the first PLAY.
+    if (APP && !netUp()) {
+      connectPanel(() => {
+        if (atMenu && !session && document.querySelector('.hub-screen')) mainMenu();
+      });
+    }
   };
   if (PORTAL) {
     // No title screen on a portal (CrazyGames: a new player is in the game at once, no click needed): a first visit

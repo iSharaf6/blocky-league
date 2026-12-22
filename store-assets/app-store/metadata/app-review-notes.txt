@@ -1,16 +1,19 @@
 Blocky League is a single player football (soccer) game for iPhone and iPad, in landscape. No account or login is needed: everything can be played and reviewed as a guest.
 
+CONNECTION
+Starting a match needs an internet connection, because ads pay for the free game. With none, the game says CONNECT TO PLAY and carries on by itself when it is back. A match already being played is never stopped.
+
 HOW TO START
 Tap TAP TO PLAY, then the first big tile, LEARN THE BASICS (three short drills). QUICK MATCH is also open from the start. Move with the left thumb. The buttons on the right pass, shoot and tackle. Hold shoot for more power. ROAD TO GLORY, MOMENTS, CLUB RUN and BLITZ open after the first goal.
 
 IN APP PURCHASES
-They are in SHOP, on the STORE and OFFERS shelves, with a RESTORE button at the foot of the STORE. They remove the ads between matches, double match coins, add a 30 day Club Pass, sell gems, or sell sets of looks (squad looks, celebrations and stadium worlds). Everything bought is shown before buying and none of it is random. The same looks can be earned with coins from playing. Gems can also be turned into coins at a fixed rate; coins sign and train players in the career, and every match earns them.
+They are in SHOP, on the STORE and OFFERS shelves, with a RESTORE button at the foot of the STORE. They remove the full screen ads, double match coins, add a 30 day Club Pass, sell gems, or sell sets of looks (squad looks, celebrations and stadium worlds). Everything bought is shown before buying and none of it is random. The same looks can be earned with coins from playing. Gems can also be turned into coins at a fixed rate; coins sign and train players in the career, and every match earns them.
 
 SCOUT PACKS
 Scout Packs give a random player card. They cost Scout Tickets, which are earned by playing and cannot be bought with money, gems or coins. One pack a day is free, and the odds are shown before opening. The age rating questionnaire declares them.
 
 ADS
-Google AdMob, with every request marked as child directed. The app does not track and does not ask to. Rewarded videos are optional and say what they give. A full screen ad can appear between later matches, never during play.
+Google AdMob, with every request marked as child directed. The app does not track and does not ask to. Rewarded videos are optional and say what they give. From the third match on, a full screen ad can appear at half time and between matches, never while the ball is in play.
 
 OPTIONAL SIGN IN
 Sign in is only for backing progress up and moving it between devices. It can be skipped, and the account can be deleted inside the app from the ACCOUNT panel. There is no chat and no online play in the app. INVITE FRIENDS only opens the phone's own share sheet.

@@ -11,6 +11,7 @@
 import type { AdMobPlugin } from '@capacitor-community/admob';
 import { ADMOB_KID_SAFE, adTestIds, adUnits } from './adConfig';
 import { inNativeApp } from './native';
+import { netUp, onNet } from './reach';
 
 type Portal = 'none' | 'crazygames' | 'poki' | 'app';
 type AppAd = 'rewarded' | 'interstitial';
@@ -378,7 +379,18 @@ export class Ads {
     const q = new URLSearchParams(location.search).get('portal');
     try {
       if ((!import.meta.env.VITE_PORTAL || import.meta.env.VITE_PORTAL === 'none') && inNativeApp()) {
-        await this.initApp();
+        // Opened with no connection: Google's consent form and its ads can only start with one, so they wait for it.
+        if (netUp()) await this.initApp();
+        else {
+          const off = onNet((up) => {
+            if (!up) return;
+            off();
+            void this.initApp().catch(() => {});
+          });
+        }
+        onNet((up) => {
+          if (up) this.appBackOnline();
+        });
       } else if (import.meta.env.VITE_PORTAL === 'crazygames' || (!import.meta.env.VITE_PORTAL && q === 'crazygames')) {
         // Not up in time (a slow network, a slow init): the game starts without it, and it is tried again behind it.
         if (!(await this.crazyUp())) this.crazyRetry();
@@ -517,6 +529,15 @@ export class Ads {
     this.ok = true;
     this.prepareApp('rewarded');
     this.prepareApp('interstitial');
+  }
+
+  /** The connection is back: load what is missing now, not when the last failure's wait (up to 5 minutes) is over. */
+  private appBackOnline(): void {
+    if (import.meta.env.VITE_PORTAL && import.meta.env.VITE_PORTAL !== 'none') return;
+    for (const kind of ['interstitial', 'rewarded'] as const) {
+      this.appRetry[kind] = 0;
+      this.prepareApp(kind);
+    }
   }
 
   /** Load the next ad of a kind; a failed load tries again later (15 s, doubling, at most 5 min apart). */

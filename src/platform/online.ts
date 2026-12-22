@@ -9,9 +9,14 @@
  * never interrupted, and its result is saved on the device and goes up when the connection is back (cloud.ts
  * queues it). Portal builds (CrazyGames, Poki) and the itch zip have no backend, so the rule never applies there.
  *
+ * The phone apps have a second rule that needs no account: no match at all kicks off without a connection
+ * (platform/reach.ts netRule). There is no grace for it, as nothing is lost: a match being played goes on, and the next
+ * one starts by itself when the connection is back.
+ *
  * `gateOf` and `exhibition` are pure (tests/online.test.ts); the rest reads cloud.ts and the browser.
  */
 import { cloudStatus, onCloudChange } from './cloud';
+import { netRule, netUp, onNet } from './reach';
 
 /** A dropped connection is forgiven this long. */
 export const OFFLINE_GRACE_MS = 3 * 60_000;
@@ -31,9 +36,12 @@ export interface GateFacts {
   /** When a connection held earlier this session was lost (ms); null if none was, or it is back. */
   droppedAt: number | null;
   now: number;
+  /** A phone app with no connection: nothing plays, whatever the rest says. */
+  cutOff?: boolean;
 }
 
 export function gateOf(f: GateFacts): Gate {
+  if (f.cutOff) return 'connect';
   if (!f.required) return 'open';
   if (f.online && f.signedIn) return 'open';
   if (f.droppedAt !== null && f.now - f.droppedAt < OFFLINE_GRACE_MS) return 'open';
@@ -78,8 +86,10 @@ function facts(now: number): GateFacts {
     if (graceTimer) clearTimeout(graceTimer);
     graceTimer = setTimeout(check, OFFLINE_GRACE_MS + 50);
   }
-  return { required: st.required, online, signedIn, connecting, droppedAt, now };
+  return { required: st.required, online, signedIn, connecting, droppedAt, now, cutOff: cutOff() };
 }
+
+const cutOff = (): boolean => netRule() && !netUp();
 
 /** The gate right now. */
 export function gateNow(now: number = Date.now()): Gate {
@@ -88,11 +98,11 @@ export function gateNow(now: number = Date.now()): Gate {
 
 /** May a match of this kind kick off now? */
 export function canStart(kind: string | undefined): boolean {
-  return exhibition(kind) || gateNow() === 'open';
+  return !cutOff() && (exhibition(kind) || gateNow() === 'open');
 }
 
 export function gateWhy(): GateWhy {
-  return cloudStatus().offline ? 'offline' : 'account';
+  return cutOff() || cloudStatus().offline ? 'offline' : 'account';
 }
 
 function check(): void {
@@ -122,6 +132,7 @@ export function onGateChange(fn: (g: Gate) => void): () => void {
     onCloudChange(check);
     window.addEventListener('online', check);
     window.addEventListener('offline', check);
+    onNet(check);
   }
   subs.add(fn);
   return () => void subs.delete(fn);

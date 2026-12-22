@@ -1,8 +1,18 @@
 /* CONNECT TO PLAY (src/ui/connect.ts): the panel, and the hub's tiles while the game is not connected.
    Builds on .screen / .panel / .btn from style.css. */
 
+/* (Over the notes that drop from the top as well, LEVEL UP at full time: they sit at 40.) */
 .cn-screen {
-  z-index: 30;
+  z-index: 45;
+}
+
+/* It opens over a match's own screens too (REMATCH), where menus.css puts every screen low and takes its dim layer: not this one. */
+#ui:has(> .hud) > .screen.cn-screen {
+  z-index: 45;
+}
+
+#ui:has(> .hud) > .screen.cn-screen .panel-wrap.dim {
+  background: rgba(38, 38, 46, 0.55);
 }
 
 .cn-panel {
@@ -30,6 +40,17 @@
   font: 400 15px var(--round);
   letter-spacing: 0.5px;
   color: var(--ink-2);
+}
+
+/* (Two sentences break between them, never inside one.) */
+.cn-status b {
+  display: inline-block;
+  font: inherit;
+}
+
+.cn-panel h2 {
+  font-size: 26px;
+  white-space: nowrap;
 }
 
 .cn-status i {

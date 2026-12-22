@@ -202,12 +202,12 @@ The source of truth for launch copy is [store-assets/app-store/metadata](../stor
 >
 > Start with three short practice drills. Landscape touch controls suit iPhone and iPad, with game controller support too.
 >
-> Single-player matches work offline with no account required. Ads, in-app purchases and cloud saves need an internet connection.
+> You need an internet connection to play. You do not need an account.
 
 **Keywords** (100 bytes max, 99 ASCII bytes):
 
 ```
-offline,career,manager,goal,penalty,shootout,dribble,skills,cup,transfer,tactics,controller,striker
+futbol,career,manager,goal,penalty,shootout,dribble,skills,cup,transfer,tactics,controller,striker
 ```
 
 The keyword field avoids words already used in the localized name, subtitle and categories. The copy describes the native single-player build; Game Center availability is omitted until its console setup and device behavior are verified. Optional-account configuration currently permits offline guest gameplay.
@@ -296,7 +296,7 @@ sends every request as child-directed, so nothing is tracked.
 Declaring tracking without asking for permission is a common reason for rejection, so keep it No unless a later
 version adds the prompt. Apple handles purchases and Game Center. When a player explicitly uses Game Center to
 connect a cloud account, the backend additionally receives its verified user identity for that account; include the
-linked User ID entry above. Never infer "no data collected" from guest/offline play when the optional service exists.
+linked User ID entry above. Never infer "no data collected" from guest play when the optional service exists.
 
 ## Export compliance
 

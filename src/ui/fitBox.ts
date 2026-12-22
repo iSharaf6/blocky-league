@@ -122,7 +122,8 @@ function settledRects(els: HTMLElement[], scr: HTMLElement): DOMRect[] {
 }
 
 function toastSlot(ui: HTMLElement, toast: HTMLElement): ToastSlot {
-  const screens = [...ui.querySelectorAll<HTMLElement>(':scope > .screen')].filter(isShown);
+  // (Never CONNECT TO PLAY: a note belongs to the screen it lies over, and hid that panel's own title.)
+  const screens = [...ui.querySelectorAll<HTMLElement>(':scope > .screen:not(.cn-screen)')].filter(isShown);
   const scr = screens[screens.length - 1];
   const title = scr?.querySelector<HTMLElement>('.mc-top > .mc-title');
   if (scr && isShown(title)) {

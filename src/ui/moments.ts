@@ -14,6 +14,7 @@ import { makeTeam, PRESET_CLUBS, resolveKitClash } from '../meta/data';
 import { MOMENTS, firstOpenMoment, momentStarTotals, momentUnlocked, nextMoment, starRules, type Moment } from '../meta/moments';
 import { closeMeta, esc, mountMeta, topBar, type MetaScreen } from './club';
 import { coachText } from './coach';
+import { withNet } from './connect';
 import { showInPages } from './pager';
 import { pixelIcon } from './pixelIcons';
 import { scoreHtml, sep } from './text';
@@ -108,14 +109,14 @@ function listScreen(app: AppContext, scr: MetaScreen, sel: string, back: () => v
         const id = el.dataset.id ?? '';
         if (momentUnlocked(id, best) && id !== mo.id) listScreen(app, scr, id, back);
       },
-      play: () => {
+      play: () => withNet(() => {
         closeMeta();
         app.startMatch(momentRequest(app, mo, {
           // Back to the list with the next one up (or this one, to try for more stars / again).
           onDone: (won) => openMoments(app, back, won ? nextMoment(mo.id)?.id ?? mo.id : mo.id),
           onQuit: () => openMoments(app, back, mo.id),
         }));
-      },
+      }),
     },
   );
   showInPages(scr.panel.querySelector('.mo-card.sel'), false);

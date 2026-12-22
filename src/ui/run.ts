@@ -17,6 +17,7 @@ import {
 } from '../meta/run';
 import { goalsOf } from '../sim/shootout';
 import { closeMeta, esc, fmt, mountMeta, topBar, type MetaScreen, type ToastKind } from './club';
+import { withNet } from './connect';
 import { crestSvg } from './crest';
 import { difficultyLabels, playableDifficulty } from './difficulty';
 import { DIFFICULTIES, DIFF_LEVEL, pixelIcon } from './menus';
@@ -299,7 +300,8 @@ function hubScreen(app: AppContext, scr: MetaScreen, back: () => void, onBack: (
       ${actions}`,
       {
         back,
-        play: () => playRound(app, onBack),
+        // (A connection first, in the phone apps: playRound marks the round as begun.)
+        play: () => withNet(() => playRound(app, onBack)),
         abandon: () => render(true),
         keep: () => render(false),
         abandonYes: () => {

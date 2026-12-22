@@ -41,6 +41,7 @@ import { cssHex } from '../render/palette';
 import { goalsOf } from '../sim/shootout';
 import type { Kit, Side } from '../sim/types';
 import { careerState, closeMeta, clubCreate, esc, fmt, mountMeta, openClub, topBar, type ToastKind } from './club';
+import { withNet } from './connect';
 import { cupFinishText, cupSeasonRow, cupTabHtml, cupTrophyScreen, drawToCome, fixtureTile } from './cup';
 import { equipItem } from '../meta/shop';
 import { WINTER_ROUND_NAMES, WINTER_WEATHER, resolveWinterTie, winterDue, type WinterStep } from '../meta/winterCup';
@@ -572,7 +573,7 @@ function careerHub(app: AppContext, st: CareerState, tab0: HubTab, flash?: Flash
           app.persist();
           draw();
         },
-        play: () => playMatchday(app, st),
+        play: () => withNet(() => playMatchday(app, st)),
         // WINTER CUP: a prize earned goes on from the CUP tab (the ball or the kit, in every match you play).
         wcequip: (el) => {
           const k = el.dataset.k === 'kit' ? 'kit' : 'ball';

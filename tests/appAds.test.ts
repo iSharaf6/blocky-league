@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { _resetReachForTests } from '../src/platform/reach';
 import { Ads, APP_AD_GAP_MS, APP_AD_MATCH_GAP_MS, APP_AD_MOMENT_GAP_MS } from '../src/platform/ads';
 
 /**
@@ -71,6 +72,46 @@ describe('ads in the iPhone / iPad app (AdMob)', () => {
     expect(h.AdMob.prepareInterstitial).toHaveBeenCalledWith(expect.objectContaining({ npa: true }));
     expect(ads.rewardedAvailable).toBe(true);
     expect(ads.showsInterstitials).toBe(true);
+  });
+
+  it('opened with no connection: Google is asked for nothing until there is one, then both ads load', async () => {
+    const win = Object.assign(new EventTarget(), { Capacitor: { isNativePlatform: () => true } });
+    const nav = { onLine: false };
+    vi.stubGlobal('window', win);
+    vi.stubGlobal('navigator', nav);
+    vi.stubGlobal('fetch', vi.fn(async () => { if (!nav.onLine) throw new Error('offline'); return {}; }));
+    _resetReachForTests();
+    const ads = await appAds();
+    expect(h.AdMob.requestConsentInfo).not.toHaveBeenCalled();
+    expect(ads.portal).toBe('none');
+    nav.onLine = true;
+    win.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(10);
+    await flush();
+    expect(h.AdMob.requestConsentInfo).toHaveBeenCalledTimes(1);
+    expect(h.AdMob.initialize).toHaveBeenCalledTimes(1);
+    expect(ads.showsInterstitials).toBe(true);
+    expect(ads.rewardedAvailable).toBe(true);
+    _resetReachForTests();
+  });
+
+  it('back online, a missing ad loads now and not at the end of the last failure\'s wait', async () => {
+    const win = Object.assign(new EventTarget(), { Capacitor: { isNativePlatform: () => true } });
+    const nav = { onLine: true };
+    vi.stubGlobal('window', win);
+    vi.stubGlobal('navigator', nav);
+    vi.stubGlobal('fetch', vi.fn(async () => { if (!nav.onLine) throw new Error('offline'); return {}; }));
+    _resetReachForTests();
+    h.AdMob.prepareInterstitial.mockRejectedValueOnce(new Error('no network'));
+    await appAds();
+    expect(h.AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+    nav.onLine = false;
+    win.dispatchEvent(new Event('offline'));
+    nav.onLine = true;
+    win.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(h.AdMob.prepareInterstitial).toHaveBeenCalledTimes(2);
+    _resetReachForTests();
   });
 
   it('is off in a browser (no Capacitor) and in the portal builds', async () => {

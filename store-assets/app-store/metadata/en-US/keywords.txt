@@ -1,1 +1,1 @@
-offline,career,manager,goal,penalty,shootout,dribble,skills,cup,transfer,stadium,controller,striker
+futbol,career,manager,goal,penalty,shootout,dribble,skills,cup,transfer,stadium,controller,striker
