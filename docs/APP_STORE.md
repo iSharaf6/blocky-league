@@ -10,7 +10,7 @@ Apple is enabled, while Google setup and console achievements are still in progr
 - **Monetization interfaces:** Google AdMob ads (rewarded and between matches) and in-app purchases (gem packs,
   Starter Pack, NO ADS, Club Pass, Coin Doubler, PRO bundle). The design is docs/ECONOMY.md (economy v3).
 - **Game Center:** 78 achievements (900 points), made in App Store Connect on 23 December 2026. Three leaderboards, made the same day: goals, wins, win streak.
-- **Uploaded build:** version **1.0**, build **8** (22 December 2026), attached to version 1.0 in App Store Connect, bundle id **com.calynx.blockyleague**, iOS 15 and later, iPhone and iPad.
+- **In review:** version **1.0**, build **9**, submitted 23 December 2026 at 9:13 am Sydney time with 103 items. It goes live by itself once Apple approves it. App Store Connect, bundle id **com.calynx.blockyleague**, iOS 15 and later, iPhone and iPad.
 
 ## TestFlight testers' build: 7, 9 October 2026
 
@@ -19,7 +19,7 @@ TestFlight testing. It is the only build in the private **Kareem First Beta** gr
 no public link and automatic notifications off. **Notify Testers** is available; manual distribution has not
 started. Approved is distinct from Testing. The owner can choose **Notify Testers**, then **Testers > Add Testers**
 to invite the first recipient. No tester has been added and no invitation or notification has been sent.
-No public App Store release has been submitted.
+(This section is the October record. Version 1.0 was submitted on 23 December 2026, see below.)
 
 Build 7 includes the final voxel football app icon, current optional-account support and privacy copy, and the
 web-only SEO metadata and sitemap. Typecheck, all five release packages and 183 focused native/account/release
@@ -41,35 +41,40 @@ The beta uses Google test ad units. Supabase now accepts native Apple sign-in fo
 manual linking and the exact native/web redirects configured. An actual device sign-in still needs verification.
 Google remains disabled while its OAuth setup is underway. Browser Apple sign-in stays off until a Services ID
 and OAuth secret are configured and its public build flag is enabled. Game Center definitions and native purchase
-product configuration remain pending; guest gameplay and local saving are available. No public App Store version
-has been submitted.
+product configuration were pending in October; guest gameplay and local saving are available. Both are done since
+23 December 2026.
 
-## The listing draft in App Store Connect, 22 December 2026
+## Submitted for review, 23 December 2026
 
-Seen saved on the page, both English (US) and English (Australia). Nothing has been submitted.
+Apple's page says **103 items, Waiting for Review**: version 1.0 (9), 21 in-app purchases, 3 leaderboards, 78 achievements.
+The listing, in English (US) and English (Australia):
 
 | Part | State |
 |---|---|
-| Build | **8**, uploaded and processed 22 December 2026, attached in place of build 7. No tester group has it |
+| Build | **9**, uploaded 23 December 2026, attached in place of build 8 (which showed Google's test ads). Opened on the owner's iPhone 15 first: stayed running, no crash report |
+| Release | Automatic after approval (it was manual before) |
+| Reviewer notes and contact | In |
+| Content rights | Yes, has the rights |
 | Names, subtitles, promotional text, descriptions, keywords, URLs | In, the December words |
 | Header and search pictures | In: the roaring striker and the ball on fire (`creative/`), checked in Apple's Device Preview on iPhone and iPad |
 | Screenshots | In: ten each for iPhone medium, iPhone large and iPad 13"; Australia uses the same ones. All in the framed look: checker colour, title on top, the game in a rounded frame |
 | Price and countries | Free. 174 countries, all but China mainland, which wants a security assessment and an AI declaration first |
 | Privacy policy | In, both languages |
 | Age rating | In: 9+ in 171 countries, 12+ Vietnam, 16+ Australia and Brazil, All in Korea |
-| App Privacy | All 12 data types answered as in the tables below, saved as a draft, **not published** |
+| App Privacy | All 12 data types answered as in the tables below, published by the owner |
 | Paid Apps Agreement, bank, tax | Active (seen on the Business page) |
 
-Still to do before **Add for Review**:
+How the submission was put together, for the next version:
 
-1. Upload build 9. It is the first with his real AdMob ids (`src/platform/adUnits.json`, 23 December 2026) and the 78 achievements. Build 8 shows Google's test ads, so it must not be the one submitted.
-2. The 21 in-app products exist since 22 December 2026, each with its price, 174 countries, name, description, shop picture and
-   note, and each opened again afterwards to check. Status: Prepare for Submission. The first ones must go to review **together
-   with the app version**, so add all 21 to the same submission.
-3. The 78 achievements exist since 23 December 2026, and Game Center is on for version 1.0. Like the products, each one goes
-   live only by being added to the same submission as the version (Distribution, Game Center).
-4. The owner: the App Review contact's name, phone and email (Apple will not save the
-   reviewer notes without them); Publish on App Privacy; the content rights declaration; the final submit.
+1. Everything goes into one **Draft Submission** with **Add for Review**, then **Submit for Review** on the draft. New purchases,
+   leaderboards and achievements go live only this way.
+2. Adding many at once from the list lets one through and answers "Something went wrong" for the rest. Add them one at a time from
+   their own pages.
+3. Once the version is in the draft, the menu calls it "Draft iOS Submission" instead of "Draft Submission".
+4. A tab that was open before a change can show the old build number. Reload before believing it.
+5. Apple took about 24 minutes to process build 9. A build cannot be swapped while the version is in review without taking it out.
+
+After approval: link the app to its store page in AdMob, put up `app-ads.txt`, and publish AdMob's consent message for Europe.
 
 ## How the app makes money
 
