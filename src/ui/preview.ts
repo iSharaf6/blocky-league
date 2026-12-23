@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Footballer, PSTATE, type PoseInput } from '../render/characters';
 import { STADIUM_PREVIEW_VIEW, buildStadiumPreview, stadiumPreviewLights, type Stadium, type StadiumParts } from '../render/stadium';
+import { OVERDRAW, pngOf, smallRenderer } from '../render/smallPicture';
 import { BoxBuilder, voxelMaterial } from '../render/voxel';
 import type { Kit, PlayerDef } from '../sim/types';
 
@@ -43,9 +44,7 @@ export class KitPreview {
 
   constructor() {
     try {
-      this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer = smallRenderer(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.shadowMap.enabled = true;
     } catch {
       this.renderer = null; // No second context available: the pixel shirt stays.
@@ -94,7 +93,7 @@ export class KitPreview {
       const w = s.canvas.clientWidth;
       const h = s.canvas.clientHeight;
       if (w === 0 || h === 0) continue;
-      const dpr = r.getPixelRatio();
+      const dpr = r.getPixelRatio() / OVERDRAW;
       if (s.canvas.width !== Math.round(w * dpr) || s.canvas.height !== Math.round(h * dpr)) {
         s.canvas.width = Math.round(w * dpr);
         s.canvas.height = Math.round(h * dpr);
@@ -177,10 +176,8 @@ export class StadiumPreview {
 
   constructor(private readonly look: StadiumLook = {}) {
     try {
-      this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       // (2x like the kit previews: a small card, sharp on a phone's 3x screen.)
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer = smallRenderer(Math.min(window.devicePixelRatio || 1, 2));
     } catch {
       this.renderer = null; // No second WebGL context: the caller keeps its flat drawing.
     }
@@ -255,7 +252,7 @@ export class StadiumPreview {
       const h = s.canvas.clientHeight;
       if (w === 0 || h === 0) continue;
       drawn++;
-      const dpr = r.getPixelRatio();
+      const dpr = r.getPixelRatio() / OVERDRAW;
       const bw = Math.round(w * dpr);
       const bh = Math.round(h * dpr);
       if (s.canvas.width !== bw || s.canvas.height !== bh) {
@@ -436,9 +433,7 @@ function faceTick(): void {
 function faceRenderer(): typeof faceRig {
   if (faceRig || faceFailed) return faceRig;
   try {
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.setPixelRatio(1);
+    const renderer = smallRenderer(1, true);
     renderer.setSize(FACE_PX, FACE_PX, false);
     renderer.setClearColor(0x000000, 0);
     const scene = new THREE.Scene();
@@ -494,7 +489,7 @@ function shootFace(def: PlayerDef, kit: Kit): string | null {
     cam.updateProjectionMatrix();
     try {
       rig.renderer.render(rig.scene, cam);
-      url = rig.renderer.domElement.toDataURL('image/png');
+      url = pngOf(rig.renderer);
     } catch {
       url = null;
     }

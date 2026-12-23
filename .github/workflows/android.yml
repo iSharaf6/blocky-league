@@ -81,6 +81,12 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each comes with the web view of its day: 83 (too old for the game: told to update), 113 (once cut the picture to
+        # a corner, src/render/smallPicture.ts) and 124.
+        api: [30, 34, 35]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v7
@@ -97,7 +103,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           # (Plain Android: the Google image's own services crash on this little machine and take apps down with them.)
           target: default
           arch: x86_64
@@ -107,5 +113,5 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: android-smoke
+          name: android-smoke-${{ matrix.api }}
           path: smoke

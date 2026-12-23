@@ -81,6 +81,14 @@ For every later upload raise `phone.build` in `package.json` by one first.
 5. Target audience: children can play, so answer the Families questions that way. The app asks for no advertising id
    and only ever requests child-directed, G-rated, non-personalised ads.
 
+**Which phones it runs on.** Android 7 and later, with Android System WebView 111 or later. Google Play updates that by itself, so
+nearly every phone has it. One that has never been updated (Android 11 and 12 as shipped) gets a screen that says what to update and a
+button to Google Play (`src/boot.ts`).
+
+**The test in the cloud.** The Android app workflow opens the game on Android 11, 14 and 15 and keeps the pictures (`android-smoke-30`,
+`-34`, `-35`). It checks that the 3D picture is drawn out to its corners: on web views before 124 the captain's own small picture on
+the menu once cut the stadium to a corner of the screen (`src/render/smallPicture.ts`). Look at the pictures as well as the tick.
+
 ## 5. Try on a real phone before submitting
 
 Everything below was checked on a computer. These are the parts only a phone can show.

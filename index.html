@@ -73,7 +73,12 @@
          downloads); everything else is styled once the game's own CSS arrives. */
       #boot {
         position: fixed;
-        inset: 0;
+        /* (No `inset`, nor all four sides, which the build turns into it: a web view too old for the game does not know
+           it, and this screen has to tell it so.) */
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
         z-index: 10;
         display: flex;
         align-items: center;

@@ -22,7 +22,7 @@ async function ask() {
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   try {
     return await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('no answer')), 5000);
+      const timer = setTimeout(() => reject(new Error('no answer')), 15000);
       ws.onerror = () => reject(new Error('socket'));
       ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: code, returnByValue: true, awaitPromise: true } }));
       ws.onmessage = (m) => {

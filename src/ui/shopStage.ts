@@ -19,6 +19,7 @@ import { WorldStage } from '../render/worldStage';
 import { Walkout, isWalkout } from '../render/walkouts';
 import { crestFor, type CrestDesign } from '../core/crest';
 import { stripeSafeSecond } from '../core/noStripeClash';
+import { OVERDRAW, pngOf, smallRenderer } from '../render/smallPicture';
 import { BoxBuilder, voxelMaterial } from '../render/voxel';
 import type { Kit, PlayerDef } from '../sim/types';
 import { signatureMonth } from '../render/signatureStyle';
@@ -431,9 +432,7 @@ export class ShopStage {
 
   constructor(private readonly club: StageClub) {
     try {
-      this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer = smallRenderer(Math.min(window.devicePixelRatio || 1, 2), true);
       this.renderer.setClearColor(0x000000, 0);
       this.renderer.shadowMap.enabled = true;
     } catch {
@@ -1454,7 +1453,7 @@ export class ShopStage {
     if (!w || !h) return;
     this.t += dt;
     this.frame(this.t, dt);
-    const dpr = r.getPixelRatio();
+    const dpr = r.getPixelRatio() / OVERDRAW;
     const bw = Math.round(w * dpr);
     const bh = Math.round(h * dpr);
     if (c.width !== bw || c.height !== bh) {
@@ -1514,7 +1513,7 @@ export class ShopStage {
     let url: string | null = null;
     try {
       this.draw(r);
-      url = r.domElement.toDataURL('image/png');
+      url = pngOf(r);
     } catch {
       url = null;
     }
