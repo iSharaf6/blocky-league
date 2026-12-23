@@ -38,6 +38,23 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      - name: Fetch the build parts from Google's copy of Maven Central
+        # (Maven Central itself often refuses this shared machine with "429 Too Many Requests". Same files, same checksums.)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'EOF'
+          def central = 'https://repo.maven.apache.org/maven2'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def swap = { repos ->
+            repos.all { r ->
+              if (r instanceof MavenArtifactRepository && r.url.toString().startsWith(central)) r.setUrl(mirror)
+            }
+          }
+          allprojects {
+            swap(buildscript.repositories)
+            swap(repositories)
+          }
+          EOF
       - name: Test build
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon --console=plain
