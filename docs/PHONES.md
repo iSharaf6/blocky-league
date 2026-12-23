@@ -64,6 +64,8 @@ For every later upload raise `phone.build` in `package.json` by one first.
 
 ## 4. Android
 
+**The full plan, the listing words and the form answers: [GOOGLE_PLAY.md](GOOGLE_PLAY.md).**
+
 1. A Play Console account: $25, once. **A new personal account must run a closed test with at least 12 people opted in
    for 14 days in a row before Google allows a public release.** Start this first, it is the longest wait.
 2. Make the upload key once, and keep a copy somewhere safe:

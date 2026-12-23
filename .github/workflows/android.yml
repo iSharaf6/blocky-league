@@ -30,6 +30,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # (The build parts are kept between runs: Maven Central answers "Too Many Requests" now and then.)
+          cache: gradle
       - run: npm ci
       - name: Game bundle into the Android project
         run: npm run android
