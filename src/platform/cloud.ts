@@ -23,7 +23,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { normalizeFriendReceipts } from '../meta/referrals';
 import { defaultSave, levelOf, normalizeIap, normalizeProgress, normalizeSettings, normalizeShop, type SaveData } from '../core/save';
-import { inNativeApp } from './native';
+import { inNativeApp, nativePlatform } from './native';
 import { carryPurchases } from './iap';
 
 export interface CloudContext {
@@ -273,6 +273,8 @@ export function authProviders(): AuthProviders | null {
   // The server can accept native Apple ID tokens while its web OAuth Services ID/secret is still absent.
   // Do not advertise a web redirect simply because external.apple is enabled for the iPhone app.
   if (!inNativeApp() && env().appleWeb !== 'on') return { ...providers, apple: false };
+  // Apple's own sign-in sheet is on iPhone and iPad only: nothing answers for it on Android.
+  if (nativePlatform() === 'android') return { ...providers, apple: false };
   return providers;
 }
 

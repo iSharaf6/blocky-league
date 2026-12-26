@@ -15,7 +15,7 @@ import { gemArt } from './gemUi';
 import './menus.css';
 import './rewards.css';
 import { buzz, hapticsAvailable, type HapticLevel } from '../platform/haptics';
-import { devPortal, inNativeApp } from '../platform/native';
+import { devPortal, inNativeApp, nativePlatform } from '../platform/native';
 import { coachText } from './coach';
 import { clubRating as presetRating } from '../meta/cup';
 import { PRESET_CLUBS, makeTeam, type ClubSeed } from '../meta/data';
@@ -179,6 +179,9 @@ export const MODE_WHY: Record<MatchMode, string> = {
   classic: 'Pure football: no pickups, just you and the ball.',
   blitz: 'Grab power-ups on the pitch: turbo, mega shot, freeze, magnet, shield.',
 };
+
+/** The small line under SAVE PROGRESS. (Android has no Apple sign-in, and Google only once the server has it on: ui/account.ts.) */
+const signInWords = (): string => (nativePlatform() === 'android' ? 'CLOUD SAVE' : 'GOOGLE / APPLE');
 
 /** Pixel-art shirt drawn as a CSS grid, so kit previews match the voxel look. */
 export function shirtArt(shirtKit: Kit, size = 8): string {
@@ -783,7 +786,7 @@ export class Menus {
           ${h.gift && info?.gift ? `<button class="btn btn-yellow hub-gift" data-a="gift" aria-label="Daily gift, ${info.gift.amount} coins${info.gift.gems ? ` and ${info.gift.gems} gems` : ''}">${pixelIcon('gift', '#26262e', 2, 'inl')}<span class="hg-w">GIFT</span><b>+${info.gift.amount}</b>${giftExtra}</button>` : tomorrow}
         </div>
         <div class="hub-acts">
-          ${h.account ? `<button class="btn btn-white hub-acct" data-a="account" aria-label="Account and cloud saves. Google or Apple sign-in"><b class="ha-full">${info?.account ? escHtml(info.account.toUpperCase()) : 'SAVE PROGRESS'}</b><b class="ha-short" aria-hidden="true">${info?.account ? 'ACCOUNT' : 'SAVE'}</b><b class="ha-mini" aria-hidden="true">${info?.account ? 'CLOUD' : 'SAVE'}</b><small>GOOGLE / APPLE</small></button>` : ''}
+          ${h.account ? `<button class="btn btn-white hub-acct" data-a="account" aria-label="Account and cloud saves${nativePlatform() === 'android' ? '' : '. Google or Apple sign-in'}"><b class="ha-full">${info?.account ? escHtml(info.account.toUpperCase()) : 'SAVE PROGRESS'}</b><b class="ha-short" aria-hidden="true">${info?.account ? 'ACCOUNT' : 'SAVE'}</b><b class="ha-mini" aria-hidden="true">${info?.account ? 'CLOUD' : 'SAVE'}</b><small>${signInWords()}</small></button>` : ''}
           ${h.removeAds && info?.noAds ? `<button class="btn btn-red hub-noads" data-a="noads" aria-label="Remove ads, ${escHtml(info.noAds.price)}">${pixelIcon('film', '#fff', 2, 'inl')}<span class="hn-full">REMOVE ADS</span><span class="hn-short" aria-hidden="true">AD FREE</span><b class="hn-p">${escHtml(info.noAds.price)}</b></button>` : ''}
           ${gemChip}
           ${wallet}
@@ -2175,7 +2178,7 @@ export class Menus {
             <div class="set-pane set-grid toggles" data-pane="more" role="tabpanel">
               <button data-k="ballSkin"></button>
               <button data-k="celebration"></button>
-              ${opts.account ? '<button data-a="account" aria-label="Account and cloud saves"><span>SAVE PROGRESS</span><b class="link">GOOGLE / APPLE</b></button>' : ''}
+              ${opts.account ? `<button data-a="account" aria-label="Account and cloud saves"><span>SAVE PROGRESS</span><b class="link">${signInWords()}</b></button>` : ''}
               ${opts.invite ? '<button data-a="invite" aria-label="Invite friends"><span>INVITE FRIENDS</span><b class="link">SHARE THE GAME</b></button>' : ''}
               ${opts.about ? '<button data-a="about" aria-label="About the developer"><span>THE DEVELOPER</span><b class="link">MEET ISLAM</b></button>' : ''}
               ${!(import.meta.env.VITE_PORTAL === 'crazygames' || import.meta.env.VITE_PORTAL === 'poki') && opts.backup

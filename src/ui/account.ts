@@ -3,7 +3,8 @@
  * the logic and loads this file on demand; this file owns the DOM. Panels mount into #ui on top of whatever
  * screen is open and never block play: BACK (or Escape) always closes them.
  *
- * Accounts are optional. The native panel offers Apple / Google and Game Center / this device; the web panel also
+ * Accounts are optional. The iPhone panel offers Apple / Google and Game Center / this device, the Android one Google
+ * (once the server has it on) and this device; the web panel also
  * offers an email link. Both show cloud-save status, invitations and deletion after the player connects.
  */
 import './account.css';
@@ -12,7 +13,7 @@ import {
   PROVIDER_LABEL, authProviders, cloudAvailable, cloudProfile, cloudSession, cloudStatus, cloudUser, deleteCloudSave, loadFromCloud, onCloudChange, refreshAuthProviders, signInAsGuest,
   signInWith, signInWithEmail, signOutCloud, syncNow, upgradeGuest, upgradeGuestEmail, type CloudContext, type CloudToastKind, type SaveSummary,
 } from '../platform/cloud';
-import { inNativeApp } from '../platform/native';
+import { inNativeApp, nativePlatform } from '../platform/native';
 import { shareInvite } from '../platform/invite';
 import { FRIEND_LIMIT, FRIEND_REWARD_LABEL, FRIEND_WINDOW_DAYS } from '../meta/referrals';
 import { claimFriendCode, collectFriendCoins, connect, deleteAccount, friendCodeSeen, friendRewardStatus, type ClaimResult, type FriendStatus } from '../platform/signin';
@@ -74,6 +75,13 @@ const emailForm = (action: string, label: string, dis: string): string => `
 
 const providerButtons = (prefix: string, dis: string): string => {
   const providers = authProviders();
+  // Android: Google once the server says it is on, and never Apple. A dead button is worse than none.
+  if (nativePlatform() === 'android') {
+    return providers?.google ? `
+    <div class="ac-providers">
+      <button class="btn btn-white" data-a="${prefix}google" ${dis}>SIGN IN WITH GOOGLE</button>
+    </div>` : '';
+  }
   const unavailable = (['google', 'apple'] as const).filter((p) => providers?.[p] === false);
   const note = unavailable.length ? `${unavailable.map((p) => PROVIDER_LABEL[p]).join(' and ')} sign-in ${unavailable.length > 1 ? 'are' : 'is'} not available yet. ${inNativeApp() ? 'Use Game Center or this device to back up your club.' : 'Use an email link or a device account to back up your club.'}` : '';
   return `
@@ -105,6 +113,17 @@ function signedOutHtml(mode: Mode, working: string): string {
   const dis = working ? 'disabled' : '';
   const busy = working ? `<div class="ac-status busy"><i></i><span>${esc(working)}...</span></div>` : '';
   // Native identities are chosen by the player; opening this panel never creates an account.
+  if (nativePlatform() === 'android') {
+    const google = providerButtons('', dis);
+    return `
+      <h2>PROTECT YOUR CLUB</h2>
+      <p class="fine big ac-lead">${google ? 'Sign in to back up your club and open it on another device.' : 'Keep a copy of your club online and get your own friend code.'}</p>
+      ${busy}
+      ${google}
+      <button class="btn btn-blue" data-a="connect" ${dis}>BACK UP THIS DEVICE</button>
+      <p class="fine ac-note">Your progress stays on this device while you choose. You can keep playing without signing in.</p>
+      ${backRow}`;
+  }
   if (inNativeApp()) {
     return `
       <h2>PROTECT YOUR CLUB</h2>
@@ -246,7 +265,7 @@ function signedInHtml(mode: Mode, working: string, friend: FriendView): string {
         <button class="btn btn-red" data-a="delete" ${dis}>DELETE CLOUD SAVE</button>
         <button class="btn btn-red" data-a="account" ${dis}>DELETE ACCOUNT</button>`;
     body = `
-      ${canLink ? `<p class="fine ac-note">Sign in to keep your club across devices. If that account already has a club, you choose which save to keep.</p>${providerButtons('link-', dis)}${native ? '' : `<button class="btn btn-blue" data-a="link-email" ${dis}>EMAIL LINK</button>`}` : ''}
+      ${canLink && (nativePlatform() !== 'android' || authProviders()?.google) ? `<p class="fine ac-note">Sign in to keep your club across devices. If that account already has a club, you choose which save to keep.</p>${providerButtons('link-', dis)}${native ? '' : `<button class="btn btn-blue" data-a="link-email" ${dis}>EMAIL LINK</button>`}` : ''}
       <div class="menu-col ac-actions">${actions}</div>`;
   }
   return `<h2>YOUR ACCOUNT</h2>${who}${status}${body}${backRow}`;
