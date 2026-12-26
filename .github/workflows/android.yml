@@ -6,7 +6,7 @@ name: Android app
 on:
   push:
     branches: ['release/**']
-    paths: ['android/**', 'scripts/android-smoke.sh', 'scripts/webview.mjs', '.github/workflows/android.yml']
+    paths: ['android/**', 'src/platform/**', 'src/ui/account.ts', 'package.json', 'scripts/android-smoke.sh', 'scripts/webview.mjs', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
