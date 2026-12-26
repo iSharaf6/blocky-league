@@ -7,11 +7,11 @@ _23 December 2026. The Android app is built and tested in the cloud (the **Andro
 
 | # | Step | Who |
 |---|---|---|
-| 1 | Play Console account, $25 once: <https://play.google.com/console/signup> | Owner: payment, identity document, terms |
+| 1 | Play Console account, $25 once: <https://play.google.com/console/signup> | Done, 27 December 2026 |
 | 2 | Device check in the Play Console app on a real Android phone (a borrowed one is fine, once) | Owner |
 | 3 | Payments profile with bank and tax details | Owner |
-| 4 | Upload key, stored as the repository secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD` | Needs the owner's yes |
-| 5 | AdMob: an Android app with one interstitial and one rewarded unit, ids into `src/platform/adUnits.json` | Needs the owner's yes |
+| 4 | Upload key, stored as the repository secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD` | Done, 27 December 2026 (the owner's backup is on the Mac, outside this repository) |
+| 5 | AdMob: an Android app with one interstitial and one rewarded unit, ids into `src/platform/adUnits.json` | Done, 27 December 2026 |
 | 6 | App record, listing, forms below, first upload to internal testing | |
 | 7 | The 21 products ([PHONES.md](PHONES.md), section 2). They need an uploaded build first | |
 | 8 | **Closed test: 12 people opted in for 14 days in a row**, then Apply for production | Owner finds the people |

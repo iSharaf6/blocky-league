@@ -4,5 +4,5 @@
     <string name="title_activity_main">Blocky League</string>
     <string name="package_name">com.calynx.blockyleague</string>
     <string name="custom_url_scheme">com.calynx.blockyleague</string>
-    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_app_id" translatable="false">ca-app-pub-8768671423042114~7929650690</string>
 </resources>

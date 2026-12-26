@@ -5,18 +5,19 @@ _21 December 2026. The game side is built. What follows needs your own accounts,
 ## 1. Google ads (AdMob)
 
 AdSense is Google's product for websites and is not allowed inside an app. AdMob is the same thing for apps, and pays
-into the same kind of Google account. The game already uses it, on Google's **test** ads, which earn nothing.
+into the same kind of Google account. Both apps carry the real ids.
 
 1. Sign up at <https://admob.google.com>. Add two apps: **Blocky League (iOS)** and **Blocky League (Android)**.
 2. In each app make two ad units: one **Interstitial**, one **Rewarded**.
-   **iPhone: done, 23 December 2026** (app, full screen ad and rewarded ad; from build 9 on). Android: still Google's test ids.
+   **iPhone: done, 23 December 2026** (app, full screen ad and rewarded ad; from build 9 on). **Android: done, 27 December 2026.**
 3. Put the six ids in [`src/platform/adUnits.json`](../src/platform/adUnits.json). An app id has a `~`, an ad unit has a `/`.
    `npm run ios` and `npm run android` copy them everywhere else, and stop if any are mixed up.
 4. AdMob checks you own the app with a file called `app-ads.txt` at the **root** of the website in your store listing.
    **Done:** it is live at <https://isharaf6.github.io/app-ads.txt> (repository `iSharaf6.github.io`), with the publisher
    number both apps use. AdMob checks it once the app has a store page to link to. Ads can be limited until then.
 
-Never tap your own real ads to test them: Google closes accounts for it. Test with the ids that are in there now.
+Never tap your own real ads to test them: Google closes accounts for it. To test ads on a phone, add it as a test device in AdMob
+(Settings, Test devices) first. Emulators are test devices by themselves.
 
 ## 2. The 21 products
 
