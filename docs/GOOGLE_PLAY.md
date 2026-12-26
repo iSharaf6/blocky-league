@@ -12,8 +12,8 @@ _23 December 2026. The Android app is built and tested in the cloud (the **Andro
 | 3 | Payments profile with bank and tax details | Owner |
 | 4 | Upload key, stored as the repository secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD` | Done, 27 December 2026 (the owner's backup is on the Mac, outside this repository) |
 | 5 | AdMob: an Android app with one interstitial and one rewarded unit, ids into `src/platform/adUnits.json` | Done, 27 December 2026 |
-| 6 | App record, listing, forms below, first upload to internal testing | |
-| 7 | The 21 products ([PHONES.md](PHONES.md), section 2). They need an uploaded build first | |
+| 6 | App record, listing, forms below, first upload to internal testing | 27 December 2026: 9 of 12 dashboard steps done, all as drafts. Build 9 is a draft release in internal testing, not rolled out. Left: content rating (its page makes you agree to IARC's terms, so it waits for the owner's yes), then target audience, then the last save of data safety |
+| 7 | The 21 products ([PHONES.md](PHONES.md), section 2). The One-time products page is locked until step 3 is done | After step 3 |
 | 8 | **Closed test: 12 people opted in for 14 days in a row**, then Apply for production | Owner finds the people |
 
 Google's own pages: [testing rule](https://support.google.com/googleplay/android-developer/answer/14151465),
@@ -32,10 +32,17 @@ Words: `store-assets/google-play/` (title, short and full description). Pictures
 |---|---|
 | App or game, free or paid | Game, Free |
 | Category | Sports |
-| Website, privacy policy | <https://isharaf6.github.io/blocky-league/>, <https://isharaf6.github.io/blocky-league/privacy.html> |
+| Tags | Arcade, Football, Sports, Sports management |
+| Contact email | The studio's public address, as on the support page. Phone and website left empty (both optional) |
+| Privacy policy | <https://isharaf6.github.io/blocky-league/privacy.html> |
+| Pictures | Google takes eight, so 07 (press) and 09 (free kick) are left out, on phone and both tablet sizes |
+| AI label on the pictures | Not needed: they are the game drawn by its own engine. The older Imagegen posters in `store-assets/campaign-*` are not used |
 | Contains ads | Yes |
 | In-app purchases | Yes, $0.99 to $19.99 |
-| App access | Everything is open without an account |
+| App access | No sign-in details needed: everything is open without an account |
+| Advertising ID | No. The permission is taken out of the app, with the two ad services ones (`AD_ID`, `TOPICS`) |
+| Government, financial, health | None |
+| Trader (EU) | Yes |
 
 ## Data safety
 
@@ -48,12 +55,14 @@ Collected data is encrypted in transit: **Yes**. People can ask for deletion: **
 | App interactions | Yes | Yes, Google ads | Advertising, analytics, fraud prevention | No |
 | Crash logs, diagnostics | Yes | Yes, Google ads | Advertising, analytics, fraud prevention | No |
 | Device or other IDs (never the advertising id: the permission is taken out) | Yes | Yes, Google ads | Advertising, analytics, fraud prevention | No |
-| Email, name, user IDs | Yes | No | App functionality, account management | Yes, sign-in only |
-| Purchase history | Yes | No | App functionality | Yes, sign-in only |
-| Other user content (the saved game) | Yes | No | App functionality | Yes, sign-in only |
+| User IDs | Yes | No | App functionality, account management | Yes, backup only |
+| Purchase history | Yes | No | App functionality | Yes, backup only |
+| Other user-generated content (the club's name), other actions (the saved game) | Yes | No | App functionality | Yes, backup only |
 
-Check the ad rows against [Google's list for its ad SDK](https://developers.google.com/admob/android/privacy/play-data-disclosure)
-on the day the form is filled in.
+**Email and name are not ticked, because Google sign-in is off.** Android's only account is the backup with no name, email or
+password. If Google sign-in is ever switched on in Supabase, add email and name here first, and change the account method.
+
+The ad rows follow [Google's list for its ad SDK](https://developers.google.com/admob/android/privacy/play-data-disclosure).
 
 ## Content rating and audience
 
