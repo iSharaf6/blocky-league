@@ -30,6 +30,6 @@ Please stay in for the full 14 days and play a match or two most days. There's p
 
 Then tell me the one thing you'd fix. Be harsh, I want it.
 
-It has ads. Please don't tap them to be nice, that can get me in trouble.
+The game has ads. Please don't click them just to support me, Google can ban my ad account for that.
 
 I can't swap tests, so this one's for people who actually like football games. Comment "joined" when you're in.
