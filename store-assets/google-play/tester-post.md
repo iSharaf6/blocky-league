@@ -11,7 +11,7 @@ Blocky League: 11 a side voxel football where you build your own club. Looking f
 
 I made Blocky League, an 11 a side football game with a chunky voxel look. Matches are short and you do it all yourself: through balls, crosses, bending free kicks, slide tackles, skill moves. Then there's the club side. You start in the Park League, sign and train players, grow your stadium and try to climb eight divisions.
 
-Free, under 10 MB, no account needed. Android 7 or newer, and you need to be online.
+Free, under 10 MB to download, no account needed. Android 7 or newer, and you need to be online.
 
 **Join (takes a minute, same Google account for all three)**
 
