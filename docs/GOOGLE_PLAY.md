@@ -14,7 +14,7 @@ _23 December 2026. The Android app is built and tested in the cloud (the **Andro
 | 5 | AdMob: an Android app with one interstitial and one rewarded unit, ids into `src/platform/adUnits.json` | Done, 27 December 2026 |
 | 6 | App record, listing, forms below, first upload to internal testing | Done, 27 December 2026: 12 of 12 dashboard steps. Build 9 is still a draft in internal testing |
 | 7 | The 21 products ([PHONES.md](PHONES.md), section 2). The One-time products page is locked until step 3 is done | After step 3 |
-| 8 | **Closed test: 12 people opted in for 14 days in a row**, then Apply for production | Submitted 28 December 2026 with the owner's yes: build 9, all countries, store page and forms. Testers join through the public Google Group `blocky-league-testers@googlegroups.com` (anyone can join, only the owner sees members or posts). The post to find them is `store-assets/google-play/tester-post.md`; the Play links work only once Google has published the test |
+| 8 | **Closed test: 12 people opted in for 14 days in a row**, then Apply for production | **Live since 28 December 2026** (approved the same day it was sent, with the owner's yes): build 9, all countries, store page and forms. Testers join through the public Google Group `blocky-league-testers@googlegroups.com` (anyone can join, only the owner sees members or posts). The post to find them is `store-assets/google-play/tester-post.md`; the Play links work only once Google has published the test |
 
 Google's own pages: [testing rule](https://support.google.com/googleplay/android-developer/answer/14151465),
 [device check](https://support.google.com/googleplay/android-developer/answer/14316361),
