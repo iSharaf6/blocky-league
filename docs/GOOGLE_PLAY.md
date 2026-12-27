@@ -12,9 +12,9 @@ _23 December 2026. The Android app is built and tested in the cloud (the **Andro
 | 3 | Payments profile with bank and tax details | Owner |
 | 4 | Upload key, stored as the repository secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD` | Done, 27 December 2026 (the owner's backup is on the Mac, outside this repository) |
 | 5 | AdMob: an Android app with one interstitial and one rewarded unit, ids into `src/platform/adUnits.json` | Done, 27 December 2026 |
-| 6 | App record, listing, forms below, first upload to internal testing | 27 December 2026: 9 of 12 dashboard steps done, all as drafts. Build 9 is a draft release in internal testing, not rolled out. Left: content rating (its page makes you agree to IARC's terms, so it waits for the owner's yes), then target audience, then the last save of data safety |
+| 6 | App record, listing, forms below, first upload to internal testing | Done, 27 December 2026: 12 of 12 dashboard steps, nothing sent for review. Build 9 is a draft release in internal testing and in the closed test (Alpha, 178 countries) |
 | 7 | The 21 products ([PHONES.md](PHONES.md), section 2). The One-time products page is locked until step 3 is done | After step 3 |
-| 8 | **Closed test: 12 people opted in for 14 days in a row**, then Apply for production | Owner finds the people |
+| 8 | **Closed test: 12 people opted in for 14 days in a row**, then Apply for production | The draft release is ready. Left: the owner's list of testers' Google emails, then sending it to Google for review |
 
 Google's own pages: [testing rule](https://support.google.com/googleplay/android-developer/answer/14151465),
 [device check](https://support.google.com/googleplay/android-developer/answer/14316361),
@@ -68,5 +68,13 @@ The ad rows follow [Google's list for its ad SDK](https://developers.google.com/
 
 - Questionnaire: a game. No violence beyond slide tackles, no fear, sex, language, drugs or gambling. Players cannot talk or share
   content with each other (the apps have no online matches). Digital purchases: **Yes**. Nothing random can be bought.
+- The owner completed it on 27 December 2026 (No to everything except Purchases of digital goods). Ratings given: Australia G, North
+  America Everyone, Europe PEGI 3, Germany all ages, South Korea all ages, Taiwan general, Saudi Arabia 3, Indonesia 3+, Brazil 14+, 3+
+  elsewhere.
+- Two judgement calls. Violence is No because nobody fights and the ninjas' swords stay on their backs (Apple's form says infrequent
+  cartoon violence). Random items is No because scout tickets are only earned (Apple's form says Yes, as a disclosure). **If tickets or
+  packs are ever sold for money, coins or gems, the questionnaire must be answered again.**
 - Target audience: **9 to 12 and every older group**, which matches Apple's 9+. This puts the game under Google's Families policy: every
   ad request is already child-directed, G rated and non-personalised, and the app asks for no advertising id.
+- Saved 27 December 2026: ages 9 and up, ads suitable for children Yes (AdMob is on Google's certified list from SDK 19.0.0; the app
+  uses 25.4), not in the Expert Approved programme (optional).
