@@ -17,7 +17,7 @@ Free, under 10 MB, no account needed. Android 7 or newer, and you need to be onl
 
 1. Join the group: https://groups.google.com/g/blocky-league-testers
 2. Become a tester: https://play.google.com/apps/testing/com.calynx.blockyleague
-3. Install it: https://play.google.com/store/apps/details?id=com.calynx.blockyleague
+3. Install it (says "not found" until you've done 1 and 2): https://play.google.com/store/apps/details?id=com.calynx.blockyleague
 
 **What I need**
 
