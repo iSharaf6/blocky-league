@@ -1,7 +1,8 @@
 # More places to find Android testers
 
 Written 30 December 2026, rewritten the same day in a plainer voice. Clip for all of them: `two-goals-clip.mp4`. Check the CrazyGames
-score and the tester count before posting, both move.
+score and the tester count before posting, both move. The 340k is the owner's own number (30 December); "played 340k times" holds whether
+his dashboard counts players or plays.
 
 ## 1. itch.io, "Help Wanted or Offered" board
 
@@ -9,11 +10,11 @@ https://itch.io/board/10020/help-wanted-or-offered
 
 Title:
 
-[LFS] Need Android testers for my football game, most of my mates have iPhones
+[LFS] My football game's been played 340k times and I can't find 12 people with an Android
 
 Post:
 
-Hey, I made a football game called Blocky League. It's been on CrazyGames since October and it's sitting at 8.9 from about 4,000 votes, so now I'm trying to get it on Google Play.
+Hey, I made a football game called Blocky League. It's been on CrazyGames since October, it's been played 340k times and it's sitting at 8.9 from about 4,000 votes. Now I'm trying to get it on Google Play.
 
 Problem is Google wants 12 people testing it for 14 days before they'll let me release it, and most of my mates have iPhones. I've got 2 so far lol
 
@@ -38,13 +39,13 @@ Comment if you join so I know who you are. Cheers
 
 Title:
 
-I made an 11 a side voxel football game, what would you change?
+My voxel football game's been played 340k times, what would you change?
 
 Post:
 
 You can play it in your browser: https://www.crazygames.com/game/blocky-league
 
-It's called Blocky League. You can just jump into a quick match, or start a club in the Park League and try to get it to the top.
+It's called Blocky League. It's been played 340k times on there since October. You can just jump into a quick match, or start a club in the Park League and try to get it to the top.
 
 Mostly I want to know if the controls made sense in your first match, and what made you stop playing.
 
@@ -54,11 +55,11 @@ I'm trying to get it on Android as well, and Google needs 12 people testing it f
 
 Same as the itch.io post, with this title:
 
-[Unpaid] Need Android testers for my football game, most of my mates have iPhones
+[Unpaid] My football game's been played 340k times and I can't find 12 people with an Android
 
 ## 4. Message for people you know
 
-yo have you got an android? my football game's nearly on google play but they need 12 people testing it for 2 weeks first. takes a minute, use the same google account for all 3
+yo have you got an android? my football game's had 340k plays on crazygames and it's nearly on google play but they need 12 people testing it for 2 weeks first. takes a minute, use the same google account for all 3
 
 1. join https://groups.google.com/g/blocky-league-testers
 2. press become a tester https://play.google.com/apps/testing/com.calynx.blockyleague
@@ -68,11 +69,11 @@ just play a match or two most days and don't leave it for the 2 weeks. if you've
 
 ## 5. Caption for TikTok, Shorts or a story
 
-google won't let me release my football game till 12 people with androids test it for 2 weeks. most of my mates have iphones. help
+my football game's been played 340k times but google won't release it till 12 people with androids test it for 2 weeks. most of my mates have iphones. help
 
 ## Add to the top of the first Reddit post
 
-edit: forgot to say it's already on CrazyGames (8.9 from about 4,000 votes), so you can try it in your browser before you join: https://www.crazygames.com/game/blocky-league
+edit: forgot to say it's already on CrazyGames, played 340k times and 8.9 from about 4,000 votes, so you can try it in your browser before you join: https://www.crazygames.com/game/blocky-league
 
 ## Not usable
 
