@@ -7,24 +7,26 @@ dashboard. Clip: `two-goals-clip.mp4`. Picture: `store-assets/screenshots/play-p
 
 https://itch.io/board/10020/help-wanted-or-offered
 
-Title (itch.io): [LFS] Android testers for my football game, Blocky League
-Title (r/playtesters): [Unpaid] Android testers for my football game, Blocky League
+Title (itch.io): [LFS] Android testers for my pixel 3D football game, Blocky League
+Title (r/playtesters): [Unpaid] Android testers for my pixel 3D football game, Blocky League
 
-What's up, I'm the dev of Blocky League, an 11 a side voxel football game. It's on CrazyGames with 340k total players and I'm bringing it to Android now.
+What's up everyone! I'm the dev of Blocky League, an 11-a-side pixel 3D football game. You can jump into a quick match, or start your own club at the bottom and take it up through eight divisions.
 
-Google needs 12 people to test it for 14 days before I can release it, so I'm looking for people with an Android phone.
+It's on CrazyGames with 340k total players and I'm bringing it to Android now. Google needs 12 people to test it for 14 days before I can release it, so I'm looking for anyone with an Android phone who likes football games.
 
-You can try it in your browser first: https://www.crazygames.com/game/blocky-league
+Try it in your browser first: https://www.crazygames.com/game/blocky-league
 
-To join, use the same Google account for all three:
+If you want to help test it, use the same Google account for all three:
 
 1. Join the group: https://groups.google.com/g/blocky-league-testers
+
 2. Become a tester: https://play.google.com/apps/testing/com.calynx.blockyleague
+
 3. Install it: https://play.google.com/store/apps/details?id=com.calynx.blockyleague (won't open until you've done 1 and 2)
 
-Stay in for the 14 days, play when you can and tell me what you think.
+It's free and under 10 MB. Stay in for the 14 days, play a match when you can, and tell me what's good and what's annoying.
 
-I'm still setting up the socials, so just reply here if you need anything. Cheers
+Drop a comment when you're in, or if anything doesn't work. I'm still setting up the socials, so this is the best place to reach me. Cheers!
 
 ## 2. r/playmygame
 
