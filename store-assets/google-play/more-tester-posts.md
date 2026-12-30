@@ -1,79 +1,58 @@
 # More places to find Android testers
 
-Written 30 December 2026, rewritten the same day in a plainer voice. Clip for all of them: `two-goals-clip.mp4`. Check the CrazyGames
-score and the tester count before posting, both move. The 340k is the owner's own number (30 December); "played 340k times" holds whether
-his dashboard counts players or plays.
+Third version, 30 December 2026: short and straight, the way the owner wants it. 340k is "total players" on the owner's CrazyGames
+dashboard. Clip: `two-goals-clip.mp4`. Picture: `store-assets/screenshots/play-phone/01-score-screamers.png`.
 
-## 1. itch.io, "Help Wanted or Offered" board
+## 1. itch.io, "Help Wanted or Offered" board, and r/playtesters
 
 https://itch.io/board/10020/help-wanted-or-offered
 
-Title:
+Title (itch.io): [LFS] Android testers for my football game, Blocky League
+Title (r/playtesters): [Unpaid] Android testers for my football game, Blocky League
 
-[LFS] My football game's been played 340k times and I can't find 12 people with an Android
+What's up, I'm the dev of Blocky League, an 11 a side voxel football game. It's on CrazyGames with 340k total players and I'm bringing it to Android now.
 
-Post:
+Google needs 12 people to test it for 14 days before I can release it, so I'm looking for people with an Android phone.
 
-Hey, I made a football game called Blocky League. It's been on CrazyGames since October, it's been played 340k times and it's sitting at 8.9 from about 4,000 votes. Now I'm trying to get it on Google Play.
+You can try it in your browser first: https://www.crazygames.com/game/blocky-league
 
-Problem is Google wants 12 people testing it for 14 days before they'll let me release it, and most of my mates have iPhones. I've got 2 so far lol
+To join, use the same Google account for all three:
 
-You can play it in your browser first, no point joining if you don't like it:
-https://www.crazygames.com/game/blocky-league
+1. Join the group: https://groups.google.com/g/blocky-league-testers
+2. Become a tester: https://play.google.com/apps/testing/com.calynx.blockyleague
+3. Install it: https://play.google.com/store/apps/details?id=com.calynx.blockyleague (won't open until you've done 1 and 2)
 
-If you've got an Android and you're up for it:
+Stay in for the 14 days, play when you can and tell me what you think.
 
-1. Join the group https://groups.google.com/g/blocky-league-testers
-2. Press Become a tester https://play.google.com/apps/testing/com.calynx.blockyleague
-3. Install it https://play.google.com/store/apps/details?id=com.calynx.blockyleague (says not found until you've done the first two)
-
-Use the same Google account for all of it. It's free, under 10 MB, and needs Android 7 or newer and internet.
-
-Play a match or two most days if you can, and please don't leave before the 14 days are up or I might have to start again. If anything's broken or just annoying, tell me.
-
-There are ads in it. Don't click them to help me out though, Google can ban my account for that.
-
-Comment if you join so I know who you are. Cheers
+I'm still setting up the socials, so just reply here if you need anything. Cheers
 
 ## 2. r/playmygame
 
-Title:
+Title: Blocky League, my 11 a side voxel football game
 
-My voxel football game's been played 340k times, what would you change?
+What's up, this is my football game. It's free in your browser: https://www.crazygames.com/game/blocky-league
 
-Post:
+You can play a quick match or start a club in the Park League and take it up the divisions. Let me know what you'd change.
 
-You can play it in your browser: https://www.crazygames.com/game/blocky-league
+It's coming to Android too, so if you've got one and want to test it, comment and I'll send you the links.
 
-It's called Blocky League. It's been played 340k times on there since October. You can just jump into a quick match, or start a club in the Park League and try to get it to the top.
+## 3. Message for people you know
 
-Mostly I want to know if the controls made sense in your first match, and what made you stop playing.
+yo have you got an android? i need 12 people to test my football game for 2 weeks so google lets me release it. use the same google account for all 3
 
-I'm trying to get it on Android as well, and Google needs 12 people testing it for 14 days first. If you've got one and want to help, comment and I'll send you the links.
+1. https://groups.google.com/g/blocky-league-testers
+2. https://play.google.com/apps/testing/com.calynx.blockyleague
+3. https://play.google.com/store/apps/details?id=com.calynx.blockyleague
 
-## 3. r/playtesters
+just play it when you can and don't leave the test till the 2 weeks are up
 
-Same as the itch.io post, with this title:
+## 4. Caption for TikTok or Shorts
 
-[Unpaid] My football game's been played 340k times and I can't find 12 people with an Android
-
-## 4. Message for people you know
-
-yo have you got an android? my football game's had 340k plays on crazygames and it's nearly on google play but they need 12 people testing it for 2 weeks first. takes a minute, use the same google account for all 3
-
-1. join https://groups.google.com/g/blocky-league-testers
-2. press become a tester https://play.google.com/apps/testing/com.calynx.blockyleague
-3. install https://play.google.com/store/apps/details?id=com.calynx.blockyleague
-
-just play a match or two most days and don't leave it for the 2 weeks. if you've got an iphone ask your mum or dad lol
-
-## 5. Caption for TikTok, Shorts or a story
-
-my football game's been played 340k times but google won't release it till 12 people with androids test it for 2 weeks. most of my mates have iphones. help
+my football game's coming to android. need a few testers, comment if you've got one
 
 ## Add to the top of the first Reddit post
 
-edit: forgot to say it's already on CrazyGames, played 340k times and 8.9 from about 4,000 votes, so you can try it in your browser before you join: https://www.crazygames.com/game/blocky-league
+edit: it's on CrazyGames too (340k total players) if you want to try it in your browser first: https://www.crazygames.com/game/blocky-league
 
 ## Not usable
 
