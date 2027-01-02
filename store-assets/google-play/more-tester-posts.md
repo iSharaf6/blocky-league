@@ -105,3 +105,34 @@ Google needs 12 people to test it for 14 days before I can release it. If you ha
 
 It's free and under 10 MB. Stay in for the 14 days, play a match when you can, and tell me what's good and what's annoying. Cheers!
 ```
+
+### Alpha Beta Gamer, channel "playtests browser mobile and other" (a post with a title)
+
+Tags: Android, Mobile, Browser, Sport, Action. Not "Non-AI". Pictures: the four in `discord/`, in number order (made so the channel's crop does not cut the titles). Put `two-goals-clip.mp4` in the first reply.
+
+Title:
+
+```text
+[Android] Blocky League, 3D pixel football game
+```
+
+```text
+**You take over a tiny football club in the bottom league. Can you get it to the very top?**
+
+Blocky League is a football game where everything is made of blocks. You play the matches, sign the players, build up your stadium and fight your way through eight divisions. There's even a press conference where a reporter tells you their gran thinks you're too soft.
+
+Only got a few minutes? Play a quick match, or try Blitz, where you grab power ups off the pitch and smash in a mega shot.
+
+It has 340k total players on CrazyGames, and now I'm bringing it to Android. Google won't let me release it until 12 people have tested it for 14 days, so I need your help!
+
+**How to join (use the same Google account for all three)**
+1. Join the group: <https://groups.google.com/g/blocky-league-testers>
+2. Press Become a tester: <https://play.google.com/apps/testing/com.calynx.blockyleague>
+3. Install it: <https://play.google.com/store/apps/details?id=com.calynx.blockyleague> (won't open until you've done 1 and 2)
+
+**Want a go first?** Play it in your browser: <https://www.crazygames.com/game/blocky-league>
+
+It's free with some ads, and under 10 MB. Stay in for the 14 days and play a match when you can.
+
+Then tell me one thing: **what annoyed you first?**
+```
