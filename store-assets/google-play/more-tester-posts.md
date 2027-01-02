@@ -141,10 +141,14 @@ Cheers!
 
 One Discord server removed his post: no Google Play links or closed test requests there. Needs an Android phone he can install other apps on. For r/AndroidClosedTesting, then https://groups.google.com/g/google-play-test-users (mostly test for test, active daily).
 
-Title: `Test for test: 3D pixel football game, I'll stay in yours for the full 14 days`
+Title: `I made a pixel football game and need Android testers, I'll test yours back`
+
+Video: `reddit-goals-clip.mp4` (6 s, two goals, no blue wipes, starts on the shot).
 
 ```text
-Hey, I made a 3D pixel football game called Blocky League and I need 10 more Android testers. I'll test yours back and stay in for the full 14 days.
+Hey everyone! I made a 3D pixel football game called Blocky League and I need Android testers, but basically everyone I know has an iPhone lol. I've got 2 and I need 12.
+
+Do mine and I'll do yours. Comment when you're in, drop your link, and I'll stay in yours for the full 14 days.
 
 Use the same Google account for all 3:
 
@@ -154,9 +158,7 @@ Use the same Google account for all 3:
 
 3. Install it: https://play.google.com/store/apps/details?id=com.calynx.blockyleague (won't work till you've done the first 2)
 
-Comment when you're in and drop your link. I'll join yours and reply once I've done it.
-
-It's free with some ads and under 10 MB. Just play a match every couple of days and I'll do the same with yours. If something's broken or annoying, tell me.
+It's free with some ads and under 10 MB. Just play a match every couple of days and I'll do the same with yours. If something's broken or annoying, tell me, be as harsh as you want.
 
 Cheers!
 ```
