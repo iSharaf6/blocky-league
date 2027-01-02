@@ -21,12 +21,12 @@ iPhone and Android soon
 
 Post the six photos in order, `photo-1` first. On a computer pick 4:5 when it asks about cropping.
 
-1. `photo-1-ride-a-t-rex`: `Normal goal celebration.`
-2. `photo-2-play-on-the-moon`: `Long trip for the away fans.`
-3. `photo-3-win-the-cup`: `Cup's ours.`
-4. `photo-4-build-your-club`: `Start at the bottom, sign players, go up. Don't get used to being top after 3 games.`
-5. `photo-5-pick-your-squad`: `Yes, that's a duck on his helmet.`
-6. `photo-6-score-screamers`: `Keeper had no chance.`
+1. `photo-1-normal-celebration`: `He does this after tap ins as well.`
+2. `photo-2-tough-place-to-go`: `No away fans made it back in time for work.`
+3. `photo-3-never-giving-it-back`: `The cup sleeps in his bed tonight.`
+4. `photo-4-screenshot-the-table`: `Top after 3 games. Cancel the rest of the season.`
+5. `photo-5-the-duck`: `He's been wearing it since preseason. Nobody's said anything.`
+6. `photo-6-sorry-keeper`: `He did get a hand to it. He can't feel the hand now.`
 
 ## Then one video a day
 

@@ -40,20 +40,22 @@ const ROWS = [...fs.readFileSync(ROOT + 'src/core/calynxArt.ts', 'utf8').split('
 /** The Calynx wordmark, from the game's own pixel copy of it. */
 export const calynx = (h, colour = CREAM) => { const w = ROWS[0].length; let r = ''; ROWS.forEach((row, y) => { for (const m of row.matchAll(/#+/g)) r += `<rect x="${m.index}" y="${y}" width="${m[0].length}" height="1.02"/>`; }); return `<svg viewBox="0 0 ${w} ${ROWS.length}" height="${h}" width="${(h * w) / ROWS.length}" shape-rendering="crispEdges" fill="${colour}" style="display:block">${r}</svg>`; };
 export const LEGAL = '© 2027 Calynx. All rights reserved.';
-// ---- the modern layout: the game edge to edge, one wide headline, both logos small, one line of small print
+// ---- the posts: the game edge to edge, a funny line in the game's own lettering, both logos small, one line of small print
 const fontDir = process.env.BLOCKY_ART_FONTS ?? process.env.HOME + '/Library/Fonts', face = (w, f) => `@font-face{font-family:Clash;font-weight:${w};src:url(data:font/otf;base64,${fs.readFileSync(`${fontDir}/${f}`).toString('base64')})}`;
-/** Clash Display (Fontshare, free for commercial work; not kept in this repository). */
-export const clash = () => face(700, 'ClashDisplay-Bold.otf') + face(600, 'ClashDisplay-Semibold.otf');
+/** Lilita One, the game's own; Clash Display for the small print (Fontshare, free for commercial work; not kept in this repository). */
+export const clash = () => face(600, 'ClashDisplay-Semibold.otf') + `@font-face{font-family:Lil;src:url(data:font/woff2;base64,${LIL})}`;
 /** Draw html (w x h css) with the modern fonts; .fit elements shrink until they are no wider than their data-w. */
 export async function draw(p, html, w, h, file, clear = false) {
   await p.setViewportSize({ width: w, height: h }); await p.setContent(`<style>${clash()}*{box-sizing:border-box}body{margin:0;width:${w}px;height:${h}px;position:relative;overflow:hidden;font-family:Clash;color:#fff;-webkit-font-smoothing:antialiased}</style>${html}`);
-  await p.evaluate(async () => { await Promise.all(['700 60px Clash', '600 10px Clash'].map((f) => document.fonts.load(f))); await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); for (const e of document.querySelectorAll('.fit')) { const k = Math.min(1, e.dataset.w / e.scrollWidth); e.style.fontSize = parseFloat(getComputedStyle(e).fontSize) * k + 'px'; } });
+  await p.evaluate(async () => { await Promise.all(['400 60px Lil', '600 10px Clash'].map((f) => document.fonts.load(f))); await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); for (const e of document.querySelectorAll('.fit')) { const k = Math.min(1, e.dataset.w / e.scrollWidth); e.style.fontSize = parseFloat(getComputedStyle(e).fontSize) * k + 'px'; } });
   const s = await p.screenshot({ type: 'png', omitBackground: clear }); fs.writeFileSync(file, clear ? s : await sharp(s).removeAlpha().png({ compressionLevel: 9 }).toBuffer());
 }
-export const big = (lines, px, w = 476) => `<div class="fit" data-w="${w}" style="display:inline-block;font:700 ${px}px/0.9 Clash;letter-spacing:-0.022em;word-spacing:0.13em;text-transform:uppercase;white-space:nowrap">${lines.join('<br>')}</div>`;
-/** One post: bg fills the page (w x H); the post itself is the 675 (or the profile's 720) in the middle, from y0. */
-export const modern = (bg, lines, ball, { H = 675, y0 = 0, h = 675, px = 92, dark = 0.8 } = {}) => `${bg}<div style="position:absolute;inset:0;background:linear-gradient(#060a1e66 ${y0}px,#060a1e00 ${y0 + 130}px,#060a1e00 ${y0 + h * 0.5}px,rgba(6,10,30,${dark}) ${y0 + h}px)"></div>
-  <div style="position:absolute;left:34px;top:${y0 + 30}px">${logoWide(ball, 27)}</div><div style="position:absolute;right:34px;top:${y0 + 33}px">${calynx(21, '#fff')}</div>
-  <div style="position:absolute;left:31px;bottom:${H - y0 - h + 54}px">${big(lines, px)}</div>
-  <div style="position:absolute;left:34px;right:34px;bottom:${H - y0 - h + 26}px;display:flex;justify-content:space-between;font:600 9.5px/1 Clash;letter-spacing:0.02em"><span style="opacity:.72">${LEGAL}</span><span>Free on CrazyGames</span></div>`;
+const EDGE = '#1b1b2b', LIL = fs.readFileSync(ROOT + 'node_modules/@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2').toString('base64');
+export const POP = '#ffe14a';
+/** The headline: the game's own chunky lettering as a sticker, a little crooked. lines: text, or [text, colour]; the last line is yellow. */
+export const pop = (lines, px, rot = -4, w = 462) => { const L = lines.map((l, i) => (Array.isArray(l) ? l : [l, i === lines.length - 1 && lines.length > 1 ? POP : '#fff'])), t = (c) => L.map(([s, col]) => `<div style="color:${c ?? col}">${s}</div>`).join(''), base = 'line-height:.9;text-align:center;white-space:nowrap;text-transform:uppercase'; let u = ''; for (let i = 0; i <= 8; i++) u += `<div style="${base};position:absolute;inset:0;transform:translateY(${0.0125 * i}em);-webkit-text-stroke:.18em ${EDGE};stroke-linejoin:round">${t(EDGE)}</div>`; return `<div class="fit" data-w="${w}" style="position:relative;display:inline-block;font:400 ${px}px Lil;transform:rotate(${rot}deg)">${u}<div style="${base};position:relative">${t()}</div></div>`; };
+/** One post, 540 x 675 in the middle of a page H tall, from y0: the picture, the words, whatever stands in front of them, the two logos, the small print. */
+export const post = (back, words, front, ball, { H = 675, y0 = 0, h = 675, top, low } = {}) => `${back}<div style="position:absolute;left:0;right:0;${low ? `bottom:${H - y0 - h + low}px` : `top:${y0 + top}px`};text-align:center">${words}</div>${front}
+  <div style="position:absolute;left:32px;top:${y0 + 26}px">${logoWide(ball, 26)}</div><div style="position:absolute;right:32px;top:${y0 + 29}px;filter:drop-shadow(0 1px 2px #0006)">${calynx(20, '#fff')}</div>
+  <div style="position:absolute;left:32px;right:32px;bottom:${H - y0 - h + 18}px;display:flex;justify-content:space-between;font:600 9.5px/1 Clash;letter-spacing:.01em;text-shadow:0 0 5px #000a,0 1px 2px #000c"><span>${LEGAL}</span><span>Free on CrazyGames</span></div>`;
 export const fill = (src, css = '') => `<img src="${src}" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;${css}">`;

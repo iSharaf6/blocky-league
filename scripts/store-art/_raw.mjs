@@ -1,5 +1,0 @@
-import { writeFileSync, mkdirSync } from 'node:fs'; import { launch, pool } from './stage.mjs'; import { shots, shift } from './shots.mjs';
-const out = process.argv[2]; mkdirSync(out, { recursive: true }); const V = { w: 540, h: 675, dpr: 2, side: 0, bottom: 0, tall: true };
-const L = [['hero', V, -0.1, 1], ['trex', V, -0.13, 0.8], ['cup', V, -0.1, 1], ['moon', V, -0.1, 1], ['surf', V, -0.12, 0.95, 30], ['squad', V, -0.16, 1.12], ['sq_dino', V, -0.16, 1.12], ['sq_robot', V, -0.16, 1.12], ['sq_knight', V, -0.16, 1.12], ['hub', { w: 852, h: 393, dpr: 2.2, side: 0, bottom: 0 }]];
-const only = process.argv[3]?.split(','), b = await launch();
-await pool(L.filter((l) => !only || only.includes(l[0])), async ([n, v, dy, k, st]) => { try { const p = await shots[n](b, v); if (st) await p.evaluate((n) => { __bl.step(n); __art.w.render(); }, st); if (dy !== undefined) await shift(p, dy, k); writeFileSync(`${out}/${n}.png`, await p.screenshot({ type: 'png' })); await p.context().close(); console.log(n); } catch (e) { console.log(n, String(e).slice(0, 200)); } }); await b.close(); process.exit(0);

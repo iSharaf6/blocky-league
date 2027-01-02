@@ -7,14 +7,14 @@
  * Music: the game's own goal songs, so nothing here belongs to anybody else.
  */
 import { execFile } from 'node:child_process'; import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'; import { promisify } from 'node:util';
-import { ROOT, launch, open, pool } from './stage.mjs'; import { shots } from './shots.mjs'; import { LEGAL, YEL, big, calynx, draw, fill, logoTall, logoWide, pixelBall, uri } from './compose.mjs';
+import { ROOT, launch, open, pool, sharp } from './stage.mjs'; import { layers, shots } from './shots.mjs'; import { LEGAL, POP, calynx, draw, fill, logoTall, logoWide, pixelBall, pop, uri } from './compose.mjs';
 const run = promisify(execFile), [takes, which] = process.argv.slice(2), out = ROOT + 'store-assets/social/shorts/'; mkdirSync(out, { recursive: true });
 /** cuts: [take, from, to, the headline's lines (or 0), its number and name in a list]. bed: the song, from the hook; at: when it starts. The
  *  headline is there from the first picture and gone before the thing it promises, so nothing covers that. */
 export const SHORTS = {
   '1-abducted': { bed: 'songchip', at: 1.9, cuts: [['super', 0.45, 2.5, ['He scored', 'then got', 'abducted']], ['cele_ufolift', 1.15, 4.35]] },
   '2-rate-this-free-kick': { bed: 'songtrumpet', at: 2.1, cuts: [['kick', 0.2, 3.7, ['Rate this free', 'kick out of 10']]] },
-  '3-celebrations-ranked': { bed: 'songsamba', at: 0, cuts: [['cele_racecar', 1.45, 3.6, ['Celebrations', 'ranked'], [5, 'Race car']], ['cele_cannon', 1.75, 4.0, 0, [4, 'Cannon']], ['cele_trexride', 1.9, 4.0, 0, [3, 'T Rex']], ['surf', 1.3, 3.3, 0, [2, 'Surfing']], ['cele_ufolift', 1.3, 4.35, 0, [1, 'Abducted']]] },
+  '3-celebrations-ranked': { bed: 'songsamba', at: 0, cuts: [['cele_racecar', 1.45, 3.6, ['Celebrations', 'ranked'], [5, 'Race car']], ['cele_cannon', 1.75, 4.0, 0, [4, 'Cannon']], ['cele_trexride', 1.9, 4.0, 0, [3, 'T Rex']], ['surf', 1.3, 3.3, 0, [2, 'Surfing']], ['cele_ufolift', 1.3, 2.3, 0, [1, 'Abducted']], ['cele_ufolift', 2.3, 4.35]] },
   '4-pray-for-the-keeper': { bed: 'songrock', at: 1.3, cuts: [['mega', 0.1, 3.0, ['Pray for', 'the keeper']]] },
   '5-pick-one': { bed: 'songdrop', at: 0, cuts: [['fx_whale', 0.25, 1.95, ['Pick one for', 'your goals'], [1, 'Whale']], ['fx_beanstalk', 0.45, 2.05, 0, [2, 'Beanstalk']], ['fx_kraken', 0.15, 1.85, 0, [3, 'Kraken']], ['fx_jackbox', 0.5, 2.15, 0, [4, 'Jack in the box']], ['fx_candyrain', 0.5, 2.1, 0, [5, 'Candy machine']], ['fx_trex', 0.05, 1.8, 0, [6, 'T Rex']]] },
   '6-away-on-the-moon': { bed: 'songdisco', at: 1.7, cuts: [['moon', 0.3, 3.0, ['Away days', 'on the moon']], ['moon', 3.95, 5.1]] },
@@ -33,11 +33,12 @@ if (need.length) {
   }, id), 'base64'));
   await p.context().close();
 }
-const BALL = await pixelBall(26), bg = `${tmp}/endbg.png`;
-if (!existsSync(bg)) { const q = await shots.hero(b, { w: 540, h: 960, dpr: 2, side: 0, bottom: 0, tall: true }); writeFileSync(bg, await q.screenshot({ type: 'png' })); await q.context().close(); }
-const p = await (await b.newContext({ deviceScaleFactor: 2 })).newPage(), SH = 'text-shadow:0 2px 20px #060a1e8c,0 1px 3px #060a1e80';
-await draw(p, `${fill(uri(readFileSync(bg)), 'filter:blur(7px) saturate(1.1);transform:scale(1.06)')}<div style="position:absolute;inset:0;background:#2230d6c7"></div><div style="position:absolute;left:0;right:0;top:190px;text-align:center">${logoTall(BALL, 300)}<div style="margin-top:44px">${big(['Play free on', 'CrazyGames'], 58)}</div><div style="margin-top:20px;font:600 19px/1 Clash">iPhone and Android soon</div><div style="margin-top:46px;display:flex;justify-content:center">${calynx(28, '#fff')}</div><div style="margin-top:14px;font:600 10.5px/1 Clash;opacity:.75">${LEGAL}</div></div>`, 540, 960, `${tmp}/end.png`);
-for (const n of names) { const s = SHORTS[n]; for (let i = 0; i < s.cuts.length; i++) { const [, , , h, l] = s.cuts[i]; await draw(p, `${h || l ? `<div style="position:absolute;left:0;right:0;top:0;height:${h ? 470 : 330}px;background:linear-gradient(#060a1e9e,#060a1e6b 45%,#060a1e00)"></div>` : ''}<div style="position:absolute;left:36px;top:112px">${logoWide(BALL, 21)}</div><div style="position:absolute;left:33px;top:150px;${SH}">${h ? big(h, 66, 440) : ''}${l ? `<div style="margin-top:${h ? 12 : 0}px">${big([`<span style="color:${YEL};margin-right:.22em">${l[0]}</span>${l[1]}`], h ? 40 : 54, 440)}</div>` : ''}</div>`, 540, 960, `${tmp}/${n}_${i}.png`, true); } }
+const BALL = await pixelBall(26), team = `${tmp}/team.png`;
+if (!existsSync(team)) { const q = await shots.cup(b, { w: 540, h: 675, dpr: 2, side: 0, bottom: 0, tall: true }); writeFileSync(team, (await layers(q, sharp, 0.15, 0.98, 12))[1]); await q.context().close(); }
+const p = await (await b.newContext({ deviceScaleFactor: 2 })).newPage();
+// The end: the team with the cup, under the logo.
+await draw(p, `<div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#ffffff47,#ffffff00 62%),#19a7ff"></div><img src="${uri(readFileSync(team))}" style="position:absolute;left:0;bottom:-40px;width:540px"><div style="position:absolute;left:0;right:0;top:112px;text-align:center"><div style="transform:rotate(-3deg)">${logoTall(BALL, 250)}</div><div style="margin-top:22px">${pop([['Play free on', '#fff'], ['CrazyGames', POP]], 56, -3)}</div><div style="margin-top:20px;font:600 17px/1 Clash">iPhone and Android soon</div><div style="margin-top:9px;font:600 10.5px/1 Clash">${LEGAL}</div></div><div style="position:absolute;right:30px;top:118px;filter:drop-shadow(0 1px 2px #0006)">${calynx(18, '#fff')}</div>`, 540, 960, `${tmp}/end.png`);
+for (const n of names) { const s = SHORTS[n]; for (let i = 0; i < s.cuts.length; i++) { const [, , , h, l] = s.cuts[i]; await draw(p, `<div style="position:absolute;left:36px;right:36px;top:112px;display:flex;justify-content:${h ? 'center' : 'flex-start'}">${logoWide(BALL, 20)}</div><div style="position:absolute;left:0;right:0;top:152px;text-align:center">${h ? pop(h, s.px ?? 78, -3, 450) : ''}${l ? `<div style="margin-top:${h ? 22 : 2}px">${pop([[`${l[0]}. ${l[1]}`, h ? '#7ff0ff' : POP]], h ? 44 : 64, -3, 450)}</div>` : ''}</div>`, 540, 960, `${tmp}/${n}_${i}.png`, true); } }
 await b.close();
 await pool(names, async (n) => {
   const s = SHORTS[n], k = s.cuts.length, len = s.cuts.reduce((t, c) => t + c[2] - c[1], 0), all = len + TAIL, a = ['-v', 'error', '-y'];

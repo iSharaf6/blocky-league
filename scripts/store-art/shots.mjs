@@ -9,6 +9,23 @@ const match = (b, v, q, top = 0, o = {}) => open(b, { ...v, top, q: 'quick=1&lev
 export const shift = (p, dy, k = 1) => p.evaluate(([dy, k]) => { const st = __bl.session ? null : __bl.world.overlay, c = st?.cam ?? st?.stage?.cam;
   if (c) { const W = innerWidth, H = innerHeight; c.setViewOffset(W, H, (W * (1 - k)) / 2, H * ((1 - k) / 2 - dy * k), W * k, H * k); c.updateProjectionMatrix(); return; }
   const m = __art.w.camera, T = Math.PI / 360; const f = 2 * Math.atan(Math.tan(m.fov * T) * k); m.rotateX(Math.atan(2 * dy * Math.tan(f / 2))); m.fov = f / (2 * T); m.updateProjectionMatrix(); m.updateMatrixWorld(true); const g = __art.w.renderer; g.setRenderTarget(null); const draw = g.render.bind(g); draw(__art.w.scene, m); __art.w.render = () => {}; g.render = () => {}; __art.w.renderer.clear = () => {}; }, [dy, k]);
+/** The picture in two layers: everything, and only what stands nearer than `far` metres (clear of the grass), cut out on nothing: for words that go
+ *  behind the players. dy, k: as in shift. Two flat grounds, black and white, give the cut out its soft edges. floor: what is fainter than this is not there (a
+ *  vignette). Returns two PNG buffers. */
+export async function layers(p, sharp, dy = 0, k = 1, far = 12, floor = 0.04, lift = 0.05) {
+  const got = await p.evaluate(async ([dy, k, far, lift]) => {
+    const st = __bl.session ? null : __bl.world.overlay, q = st?.stage ?? st, over = !__bl.session && q?.cam, cam = over ? q.cam : __art.w.camera, scene = over ? q.scene : __art.w.scene, g = __bl.world.renderer, THREE = await __imp('/node_modules/.vite/deps/three.js').catch(() => null);
+    const W = innerWidth, H = innerHeight; g.setPixelRatio(3); g.setSize(W, H, false);
+    if (over) { cam.setViewOffset(W, H, (W * (1 - k)) / 2, H * ((1 - k) / 2 - dy * k), W * k, H * k); cam.updateProjectionMatrix(); } else { const T = Math.PI / 360, f = 2 * Math.atan(Math.tan(cam.fov * T) * k); cam.rotateX(Math.atan(2 * dy * Math.tan(f / 2))); cam.fov = f / (2 * T); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }
+    const snap = () => { g.setRenderTarget(null); g.render(scene, cam); return g.domElement.toDataURL('image/png').split(',')[1]; };
+    const all = snap(), was = [scene.background, scene.fog, cam.far]; const C = (was[0]?.isColor ? was[0] : scene.children.find((c) => c.isLight).color).constructor, Pl = cam.position.constructor; scene.fog = null; cam.far = far; cam.updateProjectionMatrix();
+    const plane = { normal: new Pl(0, 1, 0), constant: -lift, isPlane: true }; plane.copy = (o) => { plane.normal.copy(o.normal); plane.constant = o.constant; return plane; }; if (THREE?.Plane) g.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -lift)]; else g.clippingPlanes = [plane];
+    scene.background = new C(0x000000); const dark = snap(); scene.background = new C(0xffffff); const light = snap(); return [all, dark, light, !!THREE?.Plane];
+  }, [dy, k, far, lift]);
+  const [a, b] = await Promise.all([got[1], got[2]].map((s) => sharp(Buffer.from(s, 'base64')).removeAlpha().raw().toBuffer({ resolveWithObject: true }))), n = a.info.width * a.info.height, o = Buffer.alloc(n * 4);
+  for (let i = 0; i < n; i++) { const d = (b.data[i * 3] - a.data[i * 3] + b.data[i * 3 + 1] - a.data[i * 3 + 1] + b.data[i * 3 + 2] - a.data[i * 3 + 2]) / 3, raw = Math.max(0, Math.min(1, 1 - d / 250)), al = Math.max(0, (raw - floor) / (1 - floor)); for (let c = 0; c < 3; c++) o[i * 4 + c] = raw > 0.02 ? Math.min(255, a.data[i * 3 + c] / raw) : 0; o[i * 4 + 3] = al * 255; }
+  return [Buffer.from(got[0], 'base64'), await sharp(o, { raw: { width: a.info.width, height: a.info.height, channels: 4 } }).png().toBuffer(), got[3]];
+}
 const camAt = `(c,abs)=>{const a=__art,k=a.w.camera,G=abs?0:-a.HALF_L;k.position.set(G+c[0],c[1],c[2]);k.lookAt(G+c[3],c[4],c[5]);k.fov=c[6];k.updateProjectionMatrix();a.w.render();}`;
 export const shots = {
   async hero(b, v) {
