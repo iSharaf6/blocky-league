@@ -59,3 +59,49 @@ edit: it's on CrazyGames too (340k total players) if you want to try it in your 
 ## Not usable
 
 The three.js forum only lets active members post in Showcase.
+
+## Discord (2 January 2027)
+
+State that day: still 2 opted in, nobody new in the group since 28 December, the itch.io post had 88 views and no replies and was on page 10 of the board. So the posts are not being seen or clicked; nobody is stuck on the steps.
+
+Attach `two-goals-clip.mp4` (6 MB) to every one. The < > around a link stops Discord filling the message with previews.
+
+### CrazyGames (official, 28,826 members), https://discord.com/servers/1110572076517044354
+
+Ask staff first:
+
+```text
+Hey, I'm the dev of Blocky League on CrazyGames. I'm looking for a few people to test the Android version, am I allowed to post that here and which channel?
+```
+
+Then post:
+
+```text
+What's up everyone! I'm the dev of Blocky League, the pixel 3D football game on CrazyGames. I'm bringing it to Android now, and Google needs 12 people to test it for 14 days before I can release it.
+
+If you're 13 or over and have an Android phone, use the same Google account for all three:
+1. Join the group: <https://groups.google.com/g/blocky-league-testers>
+2. Press Become a tester: <https://play.google.com/apps/testing/com.calynx.blockyleague>
+3. Install it: <https://play.google.com/store/apps/details?id=com.calynx.blockyleague> (won't open until you've done 1 and 2)
+
+It's free and under 10 MB. Stay in for the 14 days, play a match when you can, and tell me what's good and what's annoying. Message me if you get stuck. Cheers!
+```
+
+### Alpha Beta Gamer (8,598 members), Playtester (3,343 members), Indie Game Joe
+
+https://discord.com/servers/alpha-beta-gamer-1335117595573092382
+https://discord.com/servers/playtester-1289324663117320295
+https://discord.gg/indiegamejoe
+
+```text
+What's up everyone! I'm the dev of Blocky League, an 11-a-side pixel 3D football game. It's on CrazyGames with 340k total players and I'm bringing it to Android now.
+
+Try it in your browser first: https://www.crazygames.com/game/blocky-league
+
+Google needs 12 people to test it for 14 days before I can release it. If you have an Android phone, use the same Google account for all three:
+1. Join the group: <https://groups.google.com/g/blocky-league-testers>
+2. Press Become a tester: <https://play.google.com/apps/testing/com.calynx.blockyleague>
+3. Install it: <https://play.google.com/store/apps/details?id=com.calynx.blockyleague> (won't open until you've done 1 and 2)
+
+It's free and under 10 MB. Stay in for the 14 days, play a match when you can, and tell me what's good and what's annoying. Cheers!
+```
