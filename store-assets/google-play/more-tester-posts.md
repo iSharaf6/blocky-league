@@ -119,18 +119,20 @@ Need Android testers for my football game
 ```
 
 ```text
-Hey, I made a 3D pixel football game called Blocky League and I need people with an Android phone to test it.
+Hey everyone! I made a 3D pixel football game called Blocky League and I need Android testers, but basically everyone I know has an iPhone lol
 
-Google won't let me release it until 12 people have been testing it for 14 days. I still need 10 more.
+Google won't let me release it until 12 people have tested it for 14 days. I've got 2. So if you've got an Android you'd honestly be saving me here.
 
-It's 11 a side. You can play a quick match, or start a club and work your way up the leagues. It's already on CrazyGames with 340k total players, so you can try it there first if you want: <https://www.crazygames.com/game/blocky-league>
+It's 11 a side and everyone's a little block person. You can jump into a quick match, or start a club right at the bottom and try to drag it up the leagues. It's already on CrazyGames with 340k total players, so have a go there first if you don't trust me yet: <https://www.crazygames.com/game/blocky-league>
 
 To get it on your phone, use the same Google account for all 3:
 1. Join this group: <https://groups.google.com/g/blocky-league-testers>
 2. Press "Become a tester": <https://play.google.com/apps/testing/com.calynx.blockyleague>
-3. Install it: <https://play.google.com/store/apps/details?id=com.calynx.blockyleague> (this one won't work until you've done the first 2)
+3. Install it: <https://play.google.com/store/apps/details?id=com.calynx.blockyleague> (won't work till you've done the first 2)
 
-It's free with some ads. Play it whenever you feel like it, just please don't leave the test before the 14 days are up. If something's broken or annoying, tell me here.
+It's free with some ads. Play it whenever you feel like it, just please don't leave before the 14 days are up or I'm back here begging again.
 
-Thanks!
+If something's broken or annoying, tell me. Be as harsh as you want, I'd rather hear it from you now than in the reviews. And if you score a screamer, I wanna see it.
+
+Cheers!
 ```
