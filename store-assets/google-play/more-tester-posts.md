@@ -136,3 +136,39 @@ If something's broken or annoying, tell me. Be as harsh as you want, I'd rather 
 
 Cheers!
 ```
+
+## Test for test (2 January 2027, the owner now agrees to test back)
+
+One Discord server removed his post: no Google Play links or closed test requests there. Needs an Android phone he can install other apps on. For r/AndroidClosedTesting, then https://groups.google.com/g/google-play-test-users (mostly test for test, active daily).
+
+Title: `Test for test: 3D pixel football game, I'll stay in yours for the full 14 days`
+
+```text
+Hey, I made a 3D pixel football game called Blocky League and I need 10 more Android testers. I'll test yours back and stay in for the full 14 days.
+
+Use the same Google account for all 3:
+
+1. Join the group: https://groups.google.com/g/blocky-league-testers
+
+2. Press "Become a tester": https://play.google.com/apps/testing/com.calynx.blockyleague
+
+3. Install it: https://play.google.com/store/apps/details?id=com.calynx.blockyleague (won't work till you've done the first 2)
+
+Comment when you're in and drop your link. I'll join yours and reply once I've done it.
+
+It's free with some ads and under 10 MB. Just play a match every couple of days and I'll do the same with yours. If something's broken or annoying, tell me.
+
+Cheers!
+```
+
+Reply for other people's posts, only after really joining and installing theirs:
+
+```text
+Just joined yours and installed it, I'll stay in for the 14 days. Could you do mine? It's a 3D pixel football game.
+
+1. Join: https://groups.google.com/g/blocky-league-testers
+
+2. Become a tester: https://play.google.com/apps/testing/com.calynx.blockyleague
+
+3. Install: https://play.google.com/store/apps/details?id=com.calynx.blockyleague
+```
