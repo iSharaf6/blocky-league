@@ -143,7 +143,7 @@ One Discord server removed his post: no Google Play links or closed test request
 
 Title: `I made a pixel football game and need Android testers, I'll test yours back`
 
-Video: `reddit-goals-clip.mp4` (6 s, two goals, no blue wipes, starts on the shot).
+Video: `reddit-goals-clip.mp4` (13 s: super shot, free kick, the club screen, mega shot with the T Rex, the moon). Made by `scripts/store-art/clip.mjs`, 12 MB, so too big for a free Discord upload: use `two-goals-clip.mp4` there.
 
 ```text
 Hey everyone! I made a 3D pixel football game called Blocky League and I need Android testers, but basically everyone I know has an iPhone lol. I've got 2 and I need 12.
