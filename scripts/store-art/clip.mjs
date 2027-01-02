@@ -9,14 +9,17 @@ import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { launch, open, pool, sharp } from './stage.mjs';
 import { club } from './shots.mjs';
-const V = { w: 960, h: 540, dpr: 4 / 3, side: 0, bottom: 0 };
+// --tall: an upright Reel (1080x1920), nothing over the picture, the lens behind the striker until the goal is in.
+const TALL = process.argv.includes('--tall'), SIZE = TALL ? '1080:1920' : '1280:720';
+const V = TALL ? { w: 540, h: 960, dpr: 2, side: 0, bottom: 0 } : { w: 960, h: 540, dpr: 4 / 3, side: 0, bottom: 0 };
 const shot = (x, z, aim, o = {}) => ({ x, z, aim, hold: [0.5, 0.82], ...o });
 /** q: the match; skip: steps before the moment; kind: super | mega | freekick | party; s: how long. */
 const SCENES = {
   super: { q: 'tod=day&wear=celebration:knee,ball:classic', kind: 'super', s: 4.4, shot: shot(20, 0, 0.16) },
   bend: { q: 'tod=sunset&wear=celebration:knee,ball:classic', kind: 'freekick', s: 4.6, fk: [3, 2.1, 0.8] },
-  mega: { q: 'blitz=1&tod=night&wear=celebration:trexride,ball:classic', kind: 'mega', s: 5, shot: shot(21, 0, 0.1, { hold: [0.3, 0.6] }) },
-  moon: { q: 'tod=night&wear=celebration:knee,look:squadastro,decor:worldmoon,ball:classic', kind: 'super', s: 5.4, shot: shot(16, 5, -0.3) },
+  mega: { q: 'blitz=1&tod=night&wear=celebration:trexride,ball:classic', kind: 'mega', s: 5, near: 9, shot: shot(21, 0, 0.1, { hold: [0.3, 0.6] }) },
+  moon: { q: 'tod=night&wear=celebration:knee,look:squadastro,decor:worldmoon,ball:classic', kind: 'super', s: 5.6, near: 1.3, shot: shot(16, 5, -0.3) },
+  surf: { q: 'tod=day&wear=celebration:surfwave,look:squadpirate,ball:classic', kind: 'party', s: 5 },
   hub: { kind: 'hub', s: 1.6 },
 };
 const [out, which] = process.argv.slice(2); const DRY = out === 'try';
@@ -28,7 +31,8 @@ async function stage(b, c) {
   if (c.kind === 'hub') { const p = await club(b, V); await p.waitForTimeout(2600); await p.evaluate(() => { window.__next = () => {}; }); return p; }
   const p = await open(b, { ...V, top: 0, q: 'quick=1&level=5&' + c.q });
   await p.addStyleTag({ content: '.trainer,.trainer-tag,.rp-key,.rp-tap{display:none!important}' });
-  await p.evaluate(async (c) => {
+  if (TALL) await p.addStyleTag({ content: '#ui,.hud,.touch,.trainer,.present-hud,.fun-hud,.skill-hud,#boot,#ui *,.touch *,.hud *{visibility:hidden!important}' });
+  await p.evaluate(async ([c, tall]) => {
     const a = __art, { bl, s, place, HALF_L } = a, m = s.match; a.freeze(); bl.step(760);
     const X = HALF_L - (c.shot?.x ?? 21), Z = c.shot?.z ?? 0; a.open();
     const ours = [[-90, 0], [-20, -17], [-15, -7], [-16, 9], [-20, 18], [-8, -14], [-6, 11], [4, -15], [3, 10], [7, 14], [0, 0]], th = [[c.shot?.x - 1.2, 0], [9, -14], [11, -9], [9, 10], [10, 17], [-9, -7], [-10, 6], [-6, -9], [-7, 9], [-16, 1], [-22, 9]];
@@ -40,14 +44,18 @@ async function stage(b, c) {
       m.ball.owner = 10; m.ball.lastTouch = 10; Object.assign(m.ball.pos, { x: X + 0.65, y: a.BALL_R, z: Z }); m.ball.vel.x = m.ball.vel.y = m.ball.vel.z = 0;
       a.refresh(); s.cam.cut(); if (c.kind === 'mega') m.heldPower[0] = 'mega'; else bl.superShot(0);
     }
-    bl.input.read = () => ctl; bl.input.lastDevice = 'touch'; bl.step(1); a.full(); s.cam.cut(); a.w.render();
+    let bx = m.ball.pos.x, bz = m.ball.pos.z, won = 0;
+    const behind = () => { if (!tall) return; if (s.view.nameTag) s.view.nameTag.visible = false;
+      if (c.kind === 'party') { const k = a.w.camera; if (s.cam.mode === 'celebrate') { k.fov *= 0.62; k.updateProjectionMatrix(); } return; } if (!c.shot) return; if (m.phase === 'goal') won += 1 / 30; if (won > (c.near ?? 0.9) || !['play', 'goal'].includes(m.phase)) return;
+      bx += (Math.min(m.ball.pos.x, HALF_L - 11) - bx) * 0.16; bz += (m.ball.pos.z - bz) * 0.12; const k = a.w.camera; k.position.set(bx - 7.5, 3.7, bz * 1.15 + 1.2); k.lookAt(HALF_L, 1.9, bz * 0.35); k.fov = 56; k.updateProjectionMatrix(); k.updateMatrixWorld(true); };
+    bl.input.read = () => ctl; bl.input.lastDevice = 'touch'; bl.step(1); a.full(); s.cam.cut(); behind(); a.w.render();
     window.__next = () => {
       Object.assign(ctl, { sx: 0, sy: 0, sprint: false, shoot: false, power: false });
       if (c.kind === 'freekick') ctl.shoot = t >= 0.5 && t < 0.85;
       else if (c.shot && m.phase === 'play') { const [h0, h1] = c.shot.hold, yaw = s.cam.yaw, x = 1, z = c.shot.aim; if (t < h1) { ctl.sx = x * Math.cos(yaw) + z * Math.sin(yaw); ctl.sy = x * Math.sin(yaw) - z * Math.cos(yaw); } ctl.sprint = t < h0; ctl.power = c.kind === 'mega' && t < 0.1; ctl.shoot = t >= h0 && t < h1; }
-      bl.step(2); t += 1 / 30; a.w.render(); return [t.toFixed(2), m.phase, m.score.join()];
+      bl.step(2); t += 1 / 30; behind(); a.w.render(); return [t.toFixed(2), m.phase, m.score.join()];
     };
-  }, c); await p.waitForTimeout(300);
+  }, [c, TALL]); await p.waitForTimeout(300);
   return p;
 }
 // The page's own moving letters keep the game's time: each picture is a thirtieth of a second later for them too.
@@ -66,7 +74,7 @@ async function film(n, take = 1) {
     }
     await p.context().close();
     if (!goal) { if (take < 8) return film(n, take + 1); throw new Error('no goal in 8 takes'); }
-    const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', '30', '-i', 'pipe:0', '-an', '-c:v', 'libx264', '-crf', '14', '-preset', 'fast', '-vf', 'scale=1280:720:out_range=tv,setsar=1,format=yuv420p', `${out}/${n}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
+    const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', '30', '-i', 'pipe:0', '-an', '-c:v', 'libx264', '-crf', '14', '-preset', 'fast', '-vf', 'scale=' + SIZE + ':out_range=tv,setsar=1,format=yuv420p', `${out}/${n}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
     for (const f of pics) if (!ff.stdin.write(f)) await once(ff.stdin, 'drain');
     ff.stdin.end(); await once(ff, 'close'); console.log(n, 'take', take, pics.length, 'pictures,', cut, 'wipe;', log.join(' '));
   } catch (e) { bad++; console.log(n, String(e.stack ?? e).slice(0, 400)); }
