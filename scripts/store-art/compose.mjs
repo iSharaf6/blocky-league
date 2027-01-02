@@ -23,3 +23,37 @@ export async function render(b, html, w, h, dpr = 1) {
 export const framed = (shot, words, w, h, px, bg = YEL, ar = w / h) => { const top = h * 0.045 + px * 1.55, room = h * 0.955 - top, H = Math.min(room, (w * 0.9) / ar), W = H * ar, y = top + (room - H) / 2; return `<div style="position:absolute;inset:0;background:${bg};background-image:linear-gradient(45deg,#ffffff24 25%,transparent 25%,transparent 75%,#ffffff24 75%),linear-gradient(45deg,#ffffff24 25%,transparent 25%,transparent 75%,#ffffff24 75%);background-size:${w * 0.12}px ${w * 0.12}px;background-position:0 0,${w * 0.06}px ${w * 0.06}px"></div><div style="position:absolute;left:0;right:0;top:${h * 0.045}px;text-align:center">${headline(words, px)}</div><img src="${uri(shot)}" style="position:absolute;left:${(w - W) / 2}px;top:${y}px;width:${W}px;height:${H}px;border:${w * 0.006}px solid ${INK};border-radius:${w * 0.016}px;box-shadow:0 ${w * 0.009}px 0 ${INK}">`; };
 /** Slanted panels side by side, one picture each: [shot, cx (0..1 of the shot), zoom]. */
 export const panels = (list, words, w, h, px, cap = '') => { const n = list.length, sl = h * 0.16, pw = w / n; return `<div style="position:absolute;inset:0;background:${CREAM}"></div>` + list.map(([s, cx, cy, z], i) => { const x0 = i * pw - sl / 2, W = pw + sl, g = w * 0.004; return `<div style="position:absolute;left:${x0}px;top:0;width:${W}px;height:${h}px;clip-path:polygon(${i ? sl + g : 0}px 0,${i < n - 1 ? W - g : W}px 0,${i < n - 1 ? W - sl - g : W}px 100%,${i ? g : 0}px 100%);overflow:hidden"><img src="${uri(s)}" style="position:absolute;width:${w * z}px;height:${h * z}px;left:${W / 2 - cx * w * z}px;top:${h * 0.5 - cy * h * z}px"></div>`; }).join('') + `<div style="position:absolute;left:0;right:0;top:${h * 0.045}px;text-align:center">${headline(words, px)}</div>`; };
+// ---- the studio's furniture: the game's logo as pixel art, the Calynx mark, and the small print
+const INKC = [[38, 38, 46], [251, 251, 244], [205, 205, 210]];
+/** The square ball on an n x n grid, in the wordmark's own three colours, its outline closed. */
+export async function pixelBall(n = 26) {
+  const { data: d, info } = await sharp(ROOT + 'store-assets/logo/blocky-league-mark.png').trim().resize(n, n, { fit: 'contain', background: '#00000000' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const on = []; for (let i = 0; i < n * n; i++) { const o = i * 4; on[i] = d[o + 3] >= 128; if (!on[i]) { d[o + 3] = 0; continue; } let b = 0, bd = 1e9; INKC.forEach((c, k) => { const e = ((c[0] - d[o]) ** 2 + (c[1] - d[o + 1]) ** 2 + (c[2] - d[o + 2]) ** 2) * (k ? 1 : 0.55); if (e < bd) { bd = e; b = k; } }); d.set([...INKC[b], 255], o); }
+  for (let i = 0; i < n * n; i++) { const x = i % n, y = (i / n) | 0; if (on[i] && (!x || !y || x === n - 1 || y === n - 1 || !on[i - 1] || !on[i + 1] || !on[i - n] || !on[i + n])) d.set([...INKC[0], 255], i * 4); }
+  return sharp(d, { raw: info }).resize(n * 24, n * 24, { kernel: 'nearest' }).png().toBuffer();
+}
+const WORDMARK = fs.readFileSync(ROOT + 'store-assets/logo/blocky-league-wordmark.svg');
+/** The game's logo, ball and lettering side by side on one pixel grid, h tall. line: a cream edge for dark grounds. */
+export const logoWide = (ball, h) => `<div style="display:inline-flex;align-items:center;gap:${h * 0.16}px;height:${h}px"><img src="${uri(ball)}" style="height:${h * 1.12}px;image-rendering:pixelated"><img src="${uri(WORDMARK, 'svg+xml')}" style="height:${h}px"></div>`;
+export const logoTall = (ball, w) => `<div style="display:inline-block;width:${w}px;text-align:center;font-size:0"><img src="${uri(ball)}" style="width:${w * 0.6}px;image-rendering:pixelated"><br><img src="${uri(WORDMARK, 'svg+xml')}" style="width:${w}px;margin-top:${w * 0.03}px"></div>`;
+const ROWS = [...fs.readFileSync(ROOT + 'src/core/calynxArt.ts', 'utf8').split('LOGO_ROWS')[1].split('];')[0].matchAll(/'([.#]+)'/g)].map((m) => m[1]);
+/** The Calynx wordmark, from the game's own pixel copy of it. */
+export const calynx = (h, colour = CREAM) => { const w = ROWS[0].length; let r = ''; ROWS.forEach((row, y) => { for (const m of row.matchAll(/#+/g)) r += `<rect x="${m.index}" y="${y}" width="${m[0].length}" height="1.02"/>`; }); return `<svg viewBox="0 0 ${w} ${ROWS.length}" height="${h}" width="${(h * w) / ROWS.length}" shape-rendering="crispEdges" fill="${colour}" style="display:block">${r}</svg>`; };
+export const LEGAL = '© 2027 Calynx. All rights reserved.';
+// ---- the modern layout: the game edge to edge, one wide headline, both logos small, one line of small print
+const fontDir = process.env.BLOCKY_ART_FONTS ?? process.env.HOME + '/Library/Fonts', face = (w, f) => `@font-face{font-family:Clash;font-weight:${w};src:url(data:font/otf;base64,${fs.readFileSync(`${fontDir}/${f}`).toString('base64')})}`;
+/** Clash Display (Fontshare, free for commercial work; not kept in this repository). */
+export const clash = () => face(700, 'ClashDisplay-Bold.otf') + face(600, 'ClashDisplay-Semibold.otf');
+/** Draw html (w x h css) with the modern fonts; .fit elements shrink until they are no wider than their data-w. */
+export async function draw(p, html, w, h, file, clear = false) {
+  await p.setViewportSize({ width: w, height: h }); await p.setContent(`<style>${clash()}*{box-sizing:border-box}body{margin:0;width:${w}px;height:${h}px;position:relative;overflow:hidden;font-family:Clash;color:#fff;-webkit-font-smoothing:antialiased}</style>${html}`);
+  await p.evaluate(async () => { await Promise.all(['700 60px Clash', '600 10px Clash'].map((f) => document.fonts.load(f))); await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); for (const e of document.querySelectorAll('.fit')) { const k = Math.min(1, e.dataset.w / e.scrollWidth); e.style.fontSize = parseFloat(getComputedStyle(e).fontSize) * k + 'px'; } });
+  const s = await p.screenshot({ type: 'png', omitBackground: clear }); fs.writeFileSync(file, clear ? s : await sharp(s).removeAlpha().png({ compressionLevel: 9 }).toBuffer());
+}
+export const big = (lines, px, w = 476) => `<div class="fit" data-w="${w}" style="display:inline-block;font:700 ${px}px/0.9 Clash;letter-spacing:-0.022em;word-spacing:0.13em;text-transform:uppercase;white-space:nowrap">${lines.join('<br>')}</div>`;
+/** One post: bg fills the page (w x H); the post itself is the 675 (or the profile's 720) in the middle, from y0. */
+export const modern = (bg, lines, ball, { H = 675, y0 = 0, h = 675, px = 92, dark = 0.8 } = {}) => `${bg}<div style="position:absolute;inset:0;background:linear-gradient(#060a1e66 ${y0}px,#060a1e00 ${y0 + 130}px,#060a1e00 ${y0 + h * 0.5}px,rgba(6,10,30,${dark}) ${y0 + h}px)"></div>
+  <div style="position:absolute;left:34px;top:${y0 + 30}px">${logoWide(ball, 27)}</div><div style="position:absolute;right:34px;top:${y0 + 33}px">${calynx(21, '#fff')}</div>
+  <div style="position:absolute;left:31px;bottom:${H - y0 - h + 54}px">${big(lines, px)}</div>
+  <div style="position:absolute;left:34px;right:34px;bottom:${H - y0 - h + 26}px;display:flex;justify-content:space-between;font:600 9.5px/1 Clash;letter-spacing:0.02em"><span style="opacity:.72">${LEGAL}</span><span>Free on CrazyGames</span></div>`;
+export const fill = (src, css = '') => `<img src="${src}" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;${css}">`;

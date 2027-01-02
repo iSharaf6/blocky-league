@@ -1,81 +1,43 @@
-# Instagram: first nine posts
+# Blocky League: what to post and when
 
-Post them in number order, 1 first. Number 9 is the Reel, so it ends up top left.
+## The profile
 
-On a computer Instagram crops to a square at first: press the crop button at the bottom left of the picture and pick 4:5.
-
-**Name:** Blocky League Football Game
+**Name:** `Blocky League Football Game`
 
 **Bio:**
 ```text
-3D pixel football game
-Build a club, win the league, score silly goals
-Play free on CrazyGames
+Football, but your striker might get abducted
+Build your club, win the league
+Free on CrazyGames now
 iPhone and Android soon
 ```
 **Link:** https://www.crazygames.com/game/blocky-league
 
-## 1-surf-the-pitch.png
-```text
-Yes, you can score and then surf across the pitch.
+**Category:** Video game
 
-#indiegame #footballgame #pixelart
-```
+**Highlights:** Goals, Looks, Worlds, Club. Put each picture in `highlights/` up as a story, then save it as a highlight with that name.
 
-## 2-face-the-press.png
-```text
-Her gran says you're too soft. What are you saying back?
+## Day 1: fill the page
 
-#indiegame #footballgame #gamedev
-```
+Post the six photos in order, `photo-1` first. On a computer pick 4:5 when it asks about cropping.
 
-## 3-bend-it-in.png
-```text
-Over the wall or round it?
+1. `photo-1-ride-a-t-rex`: `Normal goal celebration.`
+2. `photo-2-play-on-the-moon`: `Long trip for the away fans.`
+3. `photo-3-win-the-cup`: `Cup's ours.`
+4. `photo-4-build-your-club`: `Start at the bottom, sign players, go up. Don't get used to being top after 3 games.`
+5. `photo-5-pick-your-squad`: `Yes, that's a duck on his helmet.`
+6. `photo-6-score-screamers`: `Keeper had no chance.`
 
-#footballgame #freekick #indiegame
-```
+## Then one video a day
 
-## 4-play-on-the-moon.png
-```text
-Away game on the moon. Long trip for the fans.
+Same video on Instagram Reels, TikTok and YouTube Shorts. Always upload the file from `shorts/`, never one saved back out of TikTok (it has their logo on it). Cover: the picture with the same number in `posts/`.
 
-#indiegame #footballgame #voxelart
-```
+1. `1-abducted`: `Worst transfer of the season. #footballgame #indiegame #gaming`
+2. `2-rate-this-free-kick`: `Be honest, out of 10? #freekick #footballgame #gaming`
+3. `3-celebrations-ranked`: `Tell me this order is wrong. #footballgame #indiegame #gaming`
+4. `4-pray-for-the-keeper`: `He's got a family. #goalkeeper #footballgame #gaming`
+5. `5-pick-one`: `1 to 6, which one are you having? #footballgame #indiegame #gaming`
+6. `6-away-on-the-moon`: `And you moan about a Tuesday night away. #footballgame #indiegame #gaming`
+7. `7-would-you-play-it`: `I made this. It's free on CrazyGames, link in bio. Be as harsh as you want. #indiegame #gamedev #footballgame`
 
-## 5-build-your-club.png
-```text
-Start at the bottom, sign players, train them, go up. Top of the table after 3 games, don't get used to it.
-
-#footballmanager #footballgame #indiegame
-```
-
-## 6-win-the-cup.png
-```text
-Cup's ours.
-
-#footballgame #indiegame #pixelart
-```
-
-## 7-ride-a-t-rex.png
-```text
-A shark riding a T. rex. Normal goal celebration.
-
-#indiegame #footballgame #voxelart
-```
-
-## 8-pick-your-squad.png
-```text
-Shark, dino, robot or the duck knight. Who's starting up front?
-
-#indiegame #footballgame #characterdesign
-```
-
-## 9-reel.mp4 (cover: 9-reel-cover.png)
-```text
-I made a 3D pixel football game. It's called Blocky League and it's free on CrazyGames right now, link in bio.
-
-Phone version is coming. If you've got an Android and want to try it early, message me.
-
-#indiegame #footballgame #gamedev #pixelart
-```
+Reply to every comment in the first hour. After a few days, whichever one did best gets three more like it with new openings.
