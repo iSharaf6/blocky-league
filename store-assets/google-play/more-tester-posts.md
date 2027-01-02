@@ -110,29 +110,27 @@ It's free and under 10 MB. Stay in for the 14 days, play a match when you can, a
 
 Tags: Android, Mobile, Browser, Sport, Action. Not "Non-AI". Pictures: the four in `discord/`, in number order (made so the channel's crop does not cut the titles). Put `two-goals-clip.mp4` in the first reply.
 
+The first version was turned down as jargon that sounded like AI. Keep it to who he is, what he needs and the steps.
+
 Title:
 
 ```text
-[Android] Blocky League, 3D pixel football game
+Need Android testers for my football game
 ```
 
 ```text
-**You take over a tiny football club in the bottom league. Can you get it to the very top?**
+Hey, I made a 3D pixel football game called Blocky League and I need people with an Android phone to test it.
 
-Blocky League is a football game where everything is made of blocks. You play the matches, sign the players, build up your stadium and fight your way through eight divisions. There's even a press conference where a reporter tells you their gran thinks you're too soft.
+Google won't let me release it until 12 people have been testing it for 14 days. I still need 10 more.
 
-Only got a few minutes? Play a quick match, or try Blitz, where you grab power ups off the pitch and smash in a mega shot.
+It's 11 a side. You can play a quick match, or start a club and work your way up the leagues. It's already on CrazyGames with 340k total players, so you can try it there first if you want: <https://www.crazygames.com/game/blocky-league>
 
-It has 340k total players on CrazyGames, and now I'm bringing it to Android. Google won't let me release it until 12 people have tested it for 14 days, so I need your help!
+To get it on your phone, use the same Google account for all 3:
+1. Join this group: <https://groups.google.com/g/blocky-league-testers>
+2. Press "Become a tester": <https://play.google.com/apps/testing/com.calynx.blockyleague>
+3. Install it: <https://play.google.com/store/apps/details?id=com.calynx.blockyleague> (this one won't work until you've done the first 2)
 
-**How to join (use the same Google account for all three)**
-1. Join the group: <https://groups.google.com/g/blocky-league-testers>
-2. Press Become a tester: <https://play.google.com/apps/testing/com.calynx.blockyleague>
-3. Install it: <https://play.google.com/store/apps/details?id=com.calynx.blockyleague> (won't open until you've done 1 and 2)
+It's free with some ads. Play it whenever you feel like it, just please don't leave the test before the 14 days are up. If something's broken or annoying, tell me here.
 
-**Want a go first?** Play it in your browser: <https://www.crazygames.com/game/blocky-league>
-
-It's free with some ads, and under 10 MB. Stay in for the 14 days and play a match when you can.
-
-Then tell me one thing: **what annoyed you first?**
+Thanks!
 ```
